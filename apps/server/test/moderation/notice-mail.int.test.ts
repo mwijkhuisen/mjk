@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { seal } from '../../src/auth/crypto.ts';
 import { BUCKETS, hit } from '../../src/auth/limiter.ts';
 import { memoryLogger } from '../../src/lib/log.ts';
-import { memoryMailer } from '../../src/mail/mailer.ts';
+import { MailError, type Mailer, memoryMailer } from '../../src/mail/mailer.ts';
 import { aad, MAIL_MODERATION_JOB, type ModerationMail } from '../../src/mail/payloads.ts';
 import { verifyReference } from '../../src/moderation/reference.ts';
 import { mailJobs } from '../../src/worker/mail.ts';
@@ -47,6 +47,7 @@ async function run(
   mail: ModerationMail,
   id: string,
   env: Record<string, string | undefined> = {},
+  mailer?: Mailer,
 ): Promise<{
   sent: ReturnType<ReturnType<typeof memoryMailer>['sent']>;
   lines: Record<string, unknown>[];
@@ -54,9 +55,13 @@ async function run(
 }> {
   const m = memoryMailer();
   const log = memoryLogger('worker');
-  const handler = mailJobs({ db: a.worker, keys, mailer: m.mailer, logger: log.logger, env: { ...ENV, ...env } })[
-    MAIL_MODERATION_JOB
-  ];
+  const handler = mailJobs({
+    db: a.worker,
+    keys,
+    mailer: mailer ?? m.mailer,
+    logger: log.logger,
+    env: { ...ENV, ...env },
+  })[MAIL_MODERATION_JOB];
   const r = await handler?.({ mail, id }, { signal: new AbortController().signal });
   return { sent: m.sent(), lines: log.lines(), r };
 }
@@ -222,6 +227,23 @@ describe('receipt', () => {
     expect(await count(BUCKETS.anonMailSiteDay.name)).toBe(BUCKETS.receiptSiteDay.limit);
     // A sign-up's hit (as POST /auth/signup makes it) is still allowed.
     expect((await hit(a.worker, BUCKETS.anonMailSiteDay, 'site')).allowed).toBe(true);
+  });
+
+  it('a failed send gives both anonymous slots back and fails the job (P3c review L1)', async () => {
+    const failing: Mailer = {
+      async send() {
+        throw new MailError('mail_unavailable');
+      },
+    };
+    const id = await notice();
+    await expect(run('receipt', id, {}, failing)).rejects.toMatchObject({ code: 'mail_unavailable' });
+    for (const b of [BUCKETS.receiptSiteDay, BUCKETS.anonMailSiteDay]) {
+      const r = await q(`SELECT count FROM rate_limit WHERE bucket = $1`, [b.name]);
+      expect(r.rows[0]?.count, b.name).toBe(0);
+    }
+    expect(await column('notice', 'ack_sent_at', id)).toBeNull();
+    // The retry sends it.
+    expect((await run('receipt', id)).sent).toHaveLength(1);
   });
 
   it('a receipt refused by the shared bucket gives its share slot back', async () => {

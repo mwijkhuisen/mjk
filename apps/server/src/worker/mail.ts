@@ -307,11 +307,17 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
       }
       const held = await gate(p, 'receipt');
       if (held === 'consumed') return held;
-      const path = await pathOf(n.target_kind, n.target_id);
-      await deliver(n.notifier_email, 'notice_receipt', n.locale as Locale, {
-        reference: n.id,
-        ...(path === undefined ? {} : { path }),
-      });
+      try {
+        const path = await pathOf(n.target_kind, n.target_id);
+        await deliver(n.notifier_email, 'notice_receipt', n.locale as Locale, {
+          reference: n.id,
+          ...(path === undefined ? {} : { path }),
+        });
+      } catch (err) {
+        // Not sent: the day's anonymous slots go back, so an outage never uses them up (P3c review L1).
+        for (const s of held) await refund(db, s.bucket, 'site', s.windowStart);
+        throw err;
+      }
       return marked(() => db.updateTable('notice').set({ ack_sent_at: sql`now()` }).where('id', '=', p.id).execute());
     }
 
