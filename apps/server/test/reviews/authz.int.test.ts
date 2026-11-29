@@ -61,9 +61,7 @@ describe('POST /reviews', () => {
     await p.admin.query("UPDATE app_user SET status = 'banned' WHERE id = $1", [banned.id]);
     expect((await t.call('/reviews', { token: banned.token, body: body(banned) })).status).toBe(401);
     const viaBan = await mk();
-    expect(
-      await banUser(p.db, { userId: viaBan.id, until: null, reason: 'test', actorId: null, actorKind: 'system' }),
-    ).toBe(true);
+    expect(await banUser(p.db, { userId: viaBan.id, until: null, reason: 'test' })).toBe(true);
     expect((await t.call('/reviews', { token: viaBan.token, body: body(viaBan) })).status).toBe(401);
 
     const terms = await mk();
