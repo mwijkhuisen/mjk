@@ -30,7 +30,7 @@
 
 - The browser only meets `<domain>` and `media.<domain>`. The tunnel carries uploads but never media downloads.
 - Within or near R2's free tier in year one: ~9 GB of derivatives with video, ~50 GB of originals at home [U] (A§19).
-- Deleting a photo (by the member, a moderator or account deletion) deletes the variants and the original at once. The edge copy expires within the 4 h edge TTL. Urgent removals (CSAM, Art. 18, a court order) are also purged by URL in the dashboard (runbook `takedown-and-purge`). A scoped purge token for the worker stays [U P3c].
+- Deleting a photo (by the member, a moderator or account deletion) deletes the variants and the original at once. The edge copy expires within the 4 h edge TTL. Urgent removals (CSAM, Art. 18, a court order) are also purged by URL in the dashboard (runbook `takedown-and-purge`). There is no purge token in v1 (owner, P3c Q4); a scoped purge token for the worker stays [U] for later.
 - A second Cloudflare product in the stack (accepted, D7), and a Transform Rule to keep in the runbook.
 - Open for P3b: sharp's `allowBuilds` decision and glibc in distroless [U].
 
