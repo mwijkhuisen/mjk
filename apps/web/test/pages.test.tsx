@@ -145,6 +145,9 @@ const PATHS = [
   '/paspoort',
   '/inloggen',
   '/account',
+  `/melden?item=review:${REVIEW_ID}`,
+  '/melden',
+  '/bezwaar',
   '/bestaat-niet',
 ];
 const EN_PATHS = [
@@ -164,6 +167,9 @@ const EN_PATHS = [
   '/en/passport',
   '/en/sign-in',
   '/en/account',
+  `/en/report?item=review:${REVIEW_ID}`,
+  '/en/report',
+  '/en/appeal',
   '/en/does-not-exist',
 ];
 

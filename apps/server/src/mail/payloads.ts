@@ -40,6 +40,26 @@ export const MailNoticePayload = z.strictObject({
 });
 export const MailExportPayload = z.strictObject({ user_id: Id, export_id: Id, locale: LocaleSchema });
 
+/**
+ * P3c's moderation mails (A§13.1): a notice's receipt and decision, a statement of reasons, an appeal's decision,
+ * and the admins' alert on an urgent notice. Ids only, nothing sealed: the worker reads the address and the locale
+ * from the row when it sends (the notice, the action's member, or the admin for `urgent_alert`).
+ */
+export const MAIL_MODERATION_JOB = 'mail_moderation';
+export const MODERATION_MAILS = ['receipt', 'decision', 'sor', 'appeal_decision', 'urgent_alert'] as const;
+export type ModerationMail = (typeof MODERATION_MAILS)[number];
+/** `id` is the notice's (receipt, decision, appeal_decision), the action's (sor) or the admin's user id (urgent_alert). */
+export const MailModerationPayload = z.strictObject({ mail: z.enum(MODERATION_MAILS), id: Id });
+
+export function enqueueMailModeration(trx: Db, a: { mail: ModerationMail; id: string; runAt?: Date }): Promise<string> {
+  return enqueueIn(
+    trx,
+    MAIL_MODERATION_JOB,
+    { mail: a.mail, id: a.id },
+    a.runAt === undefined ? {} : { runAt: a.runAt },
+  );
+}
+
 export const aad = {
   code: (emailCodeId: string) => `mail_code:${emailCodeId}`,
   inviteCode: (inviteId: string) => `mail_invite:code:${inviteId}`,

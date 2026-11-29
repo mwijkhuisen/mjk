@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { Logger } from '../../src/lib/log.ts';
-import { purge } from '../../src/worker/purge.ts';
+import { auditPurgeJob, purge } from '../../src/worker/purge.ts';
 import { type AuthDb, openAuthDb } from '../auth/fixtures.ts';
 
 let a: AuthDb;
@@ -239,4 +239,36 @@ it('fails a stuck export, deletes rows after 7 days, and removes orphan, failed,
 
   const again = await purge(a.worker, quiet, { exportsDir: dir });
   expect(again).toMatchObject({ data_export_stuck: 0, data_export: 0, export_bundles: 0, export_tmp: 0 });
+});
+
+it('the 10-minute purge lifts expired bans and reports them as bans_lifted', async () => {
+  const expired = await a.newUser({ status: 'banned' });
+  const running = await a.newUser({ status: 'banned' });
+  await q("UPDATE app_user SET banned_until = now() - interval '1 minute' WHERE id = $1", [expired.id]);
+  await q("UPDATE app_user SET banned_until = now() + interval '1 day' WHERE id = $1", [running.id]);
+  expect((await purge(a.worker, quiet)).bans_lifted).toBe(1);
+  const status = async (id: string) => (await q('SELECT status FROM app_user WHERE id = $1', [id])).rows[0].status;
+  expect([await status(expired.id), await status(running.id)]).toEqual(['active', 'banned']);
+  expect((await purge(a.worker, quiet)).bans_lifted).toBe(0);
+});
+
+it('lifts expired bans first, so a later step that throws keeps no ban past its end', async () => {
+  const expired = await a.newUser({ status: 'banned' });
+  await q("UPDATE app_user SET banned_until = now() - interval '1 minute' WHERE id = $1", [expired.id]);
+  // A file where the exports directory should be: the export step throws (ENOTDIR).
+  await expect(purge(a.worker, quiet, { exportsDir: import.meta.filename })).rejects.toThrow();
+  expect((await q('SELECT status FROM app_user WHERE id = $1', [expired.id])).rows[0].status).toBe('active');
+});
+
+it('the audit_purge job deletes audit rows older than three years and logs only the count', async () => {
+  await q('DELETE FROM audit_log');
+  await q(
+    "INSERT INTO audit_log (at, actor_kind, action) VALUES (now() - interval '3 years 2 days', 'system', 'old.row')",
+  );
+  await q("INSERT INTO audit_log (at, actor_kind, action) VALUES (now() - interval '1 year', 'system', 'young.row')");
+  const lines: [unknown, string][] = [];
+  const logger: Logger = { ...quiet, info: (f, msg) => lines.push([f, msg]) };
+  await auditPurgeJob(a.worker, logger)({}, { signal: new AbortController().signal });
+  expect(lines).toEqual([[{ deleted: 1 }, 'audit_purge']]);
+  expect((await q('SELECT action FROM audit_log')).rows).toEqual([{ action: 'young.row' }]);
 });

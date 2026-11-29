@@ -148,7 +148,7 @@ To rotate one key, edit the file as root and keep the other three lines. What ea
 - `otp_pepper`: pending email codes, and the email keys of the open rate-limit windows (those counters start again).
 - `invite_pepper`: every unused invite (create new ones with `admin invite create`).
 - `code_seal`: mail jobs not yet sent; they fail as `seal_invalid` and the member asks for a new code.
-- `altcha_hmac`: open ALTCHA challenges, for at most 5 minutes (the page fetches a new one). It also signs WebAuthn challenges (label `webauthn`), so a rotation voids open passkey ceremonies for at most 5 minutes (the page fetches new options).
+- `altcha_hmac`: open ALTCHA challenges, for at most 5 minutes (the page fetches a new one). It also signs WebAuthn challenges (label `webauthn`), so a rotation voids open passkey ceremonies for at most 5 minutes (the page fetches new options). It also signs the appeal references in statement-of-reasons and decision mails (label `reference`, P3c), so a rotation voids the appeal links in mails sent before it. A member's account page (`/account`, the "Moderatie" section) shows fresh links; a notifier without an account asks through the contact address, and the owner answers by hand.
 
 Restart `api` and `worker` (they read the file at start); `admin` reads it on each run. A malformed file makes them exit 78 naming the key, never its value.
 

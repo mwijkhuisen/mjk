@@ -94,6 +94,24 @@ export function mailbox(request: APIRequestContext, to: string) {
         .toMatch(/^\d{6}$/);
       return code;
     },
+    /** The text of the next mail to `to` (newer than the last one `code()` or `text()` returned). */
+    async text(): Promise<string> {
+      let text = '';
+      await expect
+        .poll(
+          async () => {
+            const res = await request.get(`${url}/messages`, { params: { to } });
+            const list = (await res.json()) as { text: string }[];
+            if (list.length <= seen) return '';
+            seen = list.length;
+            text = list[0]?.text ?? '';
+            return text;
+          },
+          { message: 'a mail', timeout: 30_000 },
+        )
+        .not.toBe('');
+      return text;
+    },
   };
 }
 

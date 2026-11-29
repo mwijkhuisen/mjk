@@ -4,6 +4,7 @@ import { museumName } from '../../lib/names.ts';
 import { Link } from '../../lib/router.tsx';
 import { type Locale, pathOf } from '../../lib/routes.ts';
 import { m } from '../../paraglide/messages.js';
+import { ReportLink } from '../moderation/ReportLink.tsx';
 import { PhotoGrid } from '../photos/Picture.tsx';
 import { HowWeCheck } from './HowWeCheck.tsx';
 import { RatingFold } from './RatingFold.tsx';
@@ -21,7 +22,8 @@ const ASPECT_LABEL: Record<Aspect, () => string> = {
 function Author({ review, locale }: { review: PublicReview; locale: Locale }) {
   const { author } = review;
   if (author.former_member) return m.review_former_member();
-  const name = author.display_name ?? '';
+  // No name (a restricted profile, P3c review L3): a fixed "een lid", never an empty name before the separator.
+  const name = author.display_name ?? m.review_a_member();
   // A banned member's name stays as text, never a link to a profile that no longer answers.
   return author.handle !== null && author.active ? (
     <Link href={pathOf({ page: 'profile', locale, handle: author.handle })}>{name}</Link>
@@ -75,7 +77,12 @@ export function ReviewCard({
               {review.body}
             </p>
           )}
-          <PhotoGrid photos={review.photos} museum={museumName(review.museum, locale)} handle={review.author.handle} />
+          <PhotoGrid
+            photos={review.photos}
+            museum={museumName(review.museum, locale)}
+            handle={review.author.handle}
+            locale={locale}
+          />
           <p className="muted review-meta">
             <Author review={review} locale={locale} />
             {' · '}
@@ -98,6 +105,8 @@ export function ReviewCard({
       </RatingFold>
       <p>
         <HowWeCheck locale={locale} />
+        {' · '}
+        <ReportLink kind="review" id={review.id} locale={locale} />
       </p>
     </article>
   );

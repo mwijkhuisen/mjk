@@ -58,6 +58,8 @@ describe('routeOf: the A§15.2 table', () => {
       { page: 'museum-reviews', slug: 'rijksmuseum-amsterdam' },
     ],
     [`/reviews/${UUID}`, `/en/reviews/${UUID}`, { page: 'review', id: UUID }],
+    ['/melden', '/en/report', { page: 'report', item: '' }],
+    ['/bezwaar', '/en/appeal', { page: 'appeal' }],
     [`/u/${'a'.repeat(30)}`, `/en/u/${'a'.repeat(30)}`, { page: 'profile', handle: 'a'.repeat(30) }],
   ];
 
@@ -99,7 +101,12 @@ describe('routeOf: the A§15.2 table', () => {
     '/en/u',
     '/welcome',
     '/en/welkom',
-    '/melden',
+    '/melden/x',
+    '/bezwaar/x',
+    '/en/melden',
+    '/en/bezwaar',
+    '/report',
+    '/appeal',
     '/enx',
     '//evil.example',
     'musea',
@@ -190,6 +197,73 @@ describe('query parameters', () => {
   it('keeps only the cursor on a province page and q and the cursor on search', () => {
     expect(route('/provincie/utrecht?cursor=abc&q=x')).toMatchObject({ query: 'cursor=abc' });
     expect(route('/zoeken?q=rijks&province=NL-NH&cursor=c')).toMatchObject({ query: 'q=rijks&cursor=c' });
+  });
+});
+
+describe('the report and appeal pages (P3c)', () => {
+  const ITEMS = [`review:${UUID}`, `media:${UUID}`, 'profile:anna_b'];
+
+  it.each(ITEMS)('keeps the item %s and drops every other parameter', (item) => {
+    const query = new URLSearchParams({ item }).toString();
+    for (const [path, locale] of [
+      [`/melden?utm=x&item=${encodeURIComponent(item)}&q=1`, 'nl'],
+      [`/en/report?item=${encodeURIComponent(item)}&lat=52`, 'en'],
+    ] as const) {
+      const r = route(path);
+      expect(r).toEqual({ page: 'report', locale, item });
+      expect(pathOf(r)).toBe(`${locale === 'en' ? '/en/report' : '/melden'}?${query}`);
+      expect(routeOf(pathOf(r))).toEqual({ kind: 'route', route: r });
+      expect(pathOf(inLocale(r, locale === 'en' ? 'nl' : 'en'))).toBe(
+        `${locale === 'en' ? '/melden' : '/en/report'}?${query}`,
+      );
+    }
+  });
+
+  it.each([
+    'item=',
+    'item=review',
+    'item=review:',
+    'item=review:x',
+    `item=review:${UUID}0`,
+    `item=media:${UUID.slice(1)}`,
+    `item=profile:${'a'.repeat(31)}`,
+    'item=profile:Anna',
+    'item=user:anna_b',
+    `item=${'a'.repeat(16_000)}`,
+    '',
+  ])('treats a malformed item (%s) as none', (search) => {
+    const r = route(`/melden${search === '' ? '' : `?${search}`}`);
+    expect(r).toEqual({ page: 'report', locale: 'nl', item: '' });
+    expect(pathOf(r)).toBe('/melden');
+  });
+
+  it('never keeps a query on the appeal page and ignores its fragment-like text', () => {
+    expect(route('/bezwaar?item=x&ref=y')).toEqual({ page: 'appeal', locale: 'nl' });
+    expect(pathOf(route('/en/appeal?x=1'))).toBe('/en/appeal');
+  });
+
+  it('redirects a trailing slash to the canonical path', () => {
+    expect(routeOf('/melden/?utm=x')).toEqual({ kind: 'redirect', location: '/melden' });
+    expect(routeOf(`/en/report/?item=review:${UUID}`)).toEqual({
+      kind: 'redirect',
+      location: `/en/report?item=review%3A${UUID}`,
+    });
+    expect(routeOf('/bezwaar/')).toEqual({ kind: 'redirect', location: '/bezwaar' });
+  });
+
+  it.each([
+    ['slashes after the report path', `/melden${'/'.repeat(16_000)}x/`],
+    ['a long report query', `/melden?${'item=a&'.repeat(2_500)}`],
+    ['a long appeal path', `/bezwaar/${'a/'.repeat(8_000)}`],
+  ])('resolves a hostile 16 KB path (%s) in linear time', (_n, path) => {
+    const start = performance.now();
+    routeOf(path);
+    expect(performance.now() - start).toBeLessThan(50);
+  });
+
+  it('needs no API data', () => {
+    expect(apiPathsOf(route(`/melden?item=review:${UUID}`))).toEqual([]);
+    expect(apiPathsOf(route('/en/appeal'))).toEqual([]);
   });
 });
 

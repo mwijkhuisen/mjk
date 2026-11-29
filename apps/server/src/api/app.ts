@@ -3,7 +3,7 @@ import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import type { AppKeys } from '../auth/keys.ts';
 import type { Db } from '../db/kysely.ts';
 import type { Logger } from '../lib/log.ts';
-import { adminRoutes, publicOnly } from './admin.ts';
+import { type AdminMount, adminRoutes, publicOnly } from './admin.ts';
 import { CACHE_NONE } from './cache.ts';
 import { ApiError, ContractMismatch, respondError } from './errors.ts';
 import { type AccessDeps, accessJwt } from './middleware/access-jwt.ts';
@@ -117,8 +117,11 @@ function onError(err: Error, c: Context, logger: Logger): Response {
   return respondError(c, 'internal');
 }
 
-/** The app with the shared middleware, healthz and the routes `mount` adds (tests mount their own). */
-export function buildApp(deps: ApiDeps, mount: Mount): ApiApp {
+/**
+ * The app with the shared middleware, healthz and the routes `mount` adds (tests mount their own). `adminMounts` are
+ * the admin host's routes behind adminRoutes()'s gate (P3c); only the api role's createApp passes them.
+ */
+export function buildApp(deps: ApiDeps, mount: Mount, adminMounts: readonly AdminMount[] = []): ApiApp {
   const app = new Hono<ApiEnv>();
   app.use('*', requestLog(deps.logger));
   if (deps.clientAddress !== undefined) app.use('*', clientAddress(deps.clientAddress));
@@ -153,9 +156,16 @@ export function buildApp(deps: ApiDeps, mount: Mount): ApiApp {
     const onWrite: MiddlewareHandler<ApiEnv> = (c, next) =>
       c.req.method === 'GET' || c.req.method === 'HEAD' ? next() : withSession(c, next);
     for (const path of ['/api/v1/reviews', '/api/v1/reviews/*']) app.use(path, onWrite);
-    // Sign-up, uploads and the member's photo routes do not exist on the admin host (A§14).
+    // Sign-up, uploads, the member's photo routes, notices and appeals do not exist on the admin host (A§14).
     const notOnAdmin = publicOnly(deps.site);
-    for (const path of ['/api/v1/auth/signup', '/api/v1/uploads', '/api/v1/uploads/*', '/api/v1/media/*'])
+    for (const path of [
+      '/api/v1/auth/signup',
+      '/api/v1/uploads',
+      '/api/v1/uploads/*',
+      '/api/v1/media/*',
+      '/api/v1/reports',
+      '/api/v1/appeals',
+    ])
       app.use(path, notOnAdmin);
   }
 
@@ -168,7 +178,7 @@ export function buildApp(deps: ApiDeps, mount: Mount): ApiApp {
   });
   mount(v1, deps);
   app.route('/api/v1', v1);
-  if (deps.site !== undefined && deps.keys !== undefined) app.route('/api/admin', adminRoutes());
+  if (deps.site !== undefined && deps.keys !== undefined) app.route('/api/admin', adminRoutes(deps, adminMounts));
 
   app.notFound((c) => {
     c.set('unmatched', true);

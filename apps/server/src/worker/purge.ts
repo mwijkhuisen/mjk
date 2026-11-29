@@ -9,9 +9,10 @@ import { markRemoved } from '../media/remove.ts';
 import { removeTree } from '../media/remove-tree.ts';
 import { MEDIA_DELETE_JOB, MEDIA_PROCESS_JOB } from '../media/types.ts';
 import { purgeExportFiles } from '../passport/export/files.ts';
+import type { JobHandler } from './types.ts';
 
 // The retention purge (A§13.2), every 10 minutes, as mjk_worker, on the database clock. Counts only in the
-// log (invariant 8). audit_log is never touched here (its purge function comes in P3c).
+// log (invariant 8). audit_log is purged once a day by the `audit_purge` job below, not here.
 
 const STEPS: Record<string, RawBuilder<unknown>> = {
   session: sql`DELETE FROM session WHERE expires_at < now() OR absolute_expires_at < now()`,
@@ -104,6 +105,16 @@ async function liveIds(db: Db, names: string[]): Promise<Set<string>> {
   return new Set(rows.map((r) => r.id));
 }
 
+/** The daily audit_log retention purge (P3c): the database function is the only way a row of it goes. */
+export const AUDIT_PURGE_JOB = 'audit_purge';
+
+export function auditPurgeJob(db: Db, logger: Logger): JobHandler {
+  return async () => {
+    const { rows } = await sql<{ n: string }>`SELECT public.audit_log_purge() AS n`.execute(db);
+    logger.info({ deleted: Number(rows[0]?.n ?? 0) }, 'audit_purge');
+  };
+}
+
 export type PurgeOpts = {
   /** The worker's `/srv/mjk/exports`: the bundles whose row is gone, failed or expired go too. */
   exportsDir?: string;
@@ -115,6 +126,11 @@ export type PurgeOpts = {
 
 export async function purge(db: Db, logger: Logger, opts: PurgeOpts = {}): Promise<Record<string, number>> {
   const counts: Record<string, number> = {};
+  // P3c: a temporary ban that has run out is lifted, with its audit row, in one statement. First, so a later step
+  // that throws never keeps a ban past its end (P3c review L2).
+  counts.bans_lifted = Number(
+    (await sql<{ n: number }>`SELECT public.lift_expired_bans() AS n`.execute(db)).rows[0]?.n,
+  );
   for (const [name, stmt] of Object.entries(STEPS)) {
     counts[name] = Number((await stmt.execute(db)).numAffectedRows ?? 0);
   }

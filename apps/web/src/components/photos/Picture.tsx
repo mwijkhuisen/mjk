@@ -1,6 +1,8 @@
 import type { OwnPhoto, PublicPhoto } from '@mjk/contracts';
 import { useConfig } from '../../lib/config.ts';
+import type { Locale } from '../../lib/routes.ts';
 import { m } from '../../paraglide/messages.js';
+import { ReportLink } from '../moderation/ReportLink.tsx';
 
 // A published photo (P3b, A§12): AVIF first, WebP as the fallback, from `media.<domain>` (the CSP's `img-src`). The
 // alt is the member's plain text or, when there is none, a generated one. Nothing here touches HTML: React escapes
@@ -44,15 +46,17 @@ export function Picture({ photo, alt, sizes = SIZES }: { photo: Pic; alt: string
   );
 }
 
-/** The photos of a public review. */
+/** The photos of a public review, each with its report link (P3c). */
 export function PhotoGrid({
   photos,
   museum,
   handle,
+  locale,
 }: {
   photos: readonly PublicPhoto[];
   museum: string;
   handle: string | null;
+  locale: Locale;
 }) {
   if (photos.length === 0) return null;
   return (
@@ -60,6 +64,9 @@ export function PhotoGrid({
       {photos.map((p) => (
         <li key={p.id}>
           <Picture photo={p} alt={photoAlt(p, museum, handle)} />
+          <p>
+            <ReportLink kind="media" id={p.id} locale={locale} />
+          </p>
         </li>
       ))}
     </ul>

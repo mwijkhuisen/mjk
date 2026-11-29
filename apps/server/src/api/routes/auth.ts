@@ -143,8 +143,8 @@ export function mountAuth(v1: ApiApp, deps: ApiDeps): void {
     if (taken !== undefined) throw new ApiError('conflict', ['handle']);
     // A§17.7: anonymous-triggered mails a day, site-wide. Counted per accepted request, whatever the
     // email, so the budget never tells whether an account exists (the worker may still drop the mail).
-    const budget = await hit(deps.db, BUCKETS.signupSiteDay, 'site');
-    enforce(deps.logger, BUCKETS.signupSiteDay, budget);
+    const budget = await hit(deps.db, BUCKETS.anonMailSiteDay, 'site');
+    enforce(deps.logger, BUCKETS.anonMailSiteDay, budget);
     await deps.db.transaction().execute((trx) =>
       issueCode(trx, keys, {
         email: body.email,

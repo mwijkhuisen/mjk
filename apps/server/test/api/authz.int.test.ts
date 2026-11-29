@@ -159,9 +159,7 @@ describe('the /me authorization table', () => {
     // And through banUser: the same, with the rows gone.
     const v = await a.newUser();
     const vToken = await signIn(v.id);
-    expect(await banUser(a.db, { userId: v.id, until: null, reason: 'test', actorId: null, actorKind: 'system' })).toBe(
-      true,
-    );
+    expect(await banUser(a.db, { userId: v.id, until: null, reason: 'test' })).toBe(true);
     expect((await call('/me/sessions', { token: vToken })).status).toBe(401);
   });
 

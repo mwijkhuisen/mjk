@@ -1,9 +1,15 @@
+import { mountActions } from './admin/actions.ts';
+import { mountAppeals as mountAdminAppeals } from './admin/appeals.ts';
+import { mountNotices } from './admin/notices.ts';
+import type { AdminMount } from './admin.ts';
 import { type ApiApp, type ApiDeps, buildApp, type Mount, mountCatalogue } from './app.ts';
+import { mountAppeals } from './routes/appeals.ts';
 import { mountAuth } from './routes/auth.ts';
 import { mountAuthPasskey } from './routes/auth-passkey.ts';
 import { mountMe } from './routes/me.ts';
 import { mountMeExports } from './routes/me-exports.ts';
 import { mountMeImports } from './routes/me-imports.ts';
+import { mountMeModeration } from './routes/me-moderation.ts';
 import { mountMeMuseums } from './routes/me-museums.ts';
 import { mountMePasskeys } from './routes/me-passkeys.ts';
 import { mountMeProgress } from './routes/me-progress.ts';
@@ -11,6 +17,7 @@ import { mountMeVisits } from './routes/me-visits.ts';
 import { mountMeWishlist } from './routes/me-wishlist.ts';
 import { mountMedia } from './routes/media.ts';
 import { mountPassword } from './routes/password.ts';
+import { mountReports } from './routes/reports.ts';
 import { mountReviews } from './routes/reviews.ts';
 import { mountUploads } from './routes/uploads.ts';
 
@@ -38,11 +45,21 @@ export const mountAccounts: Mount = (v1, d) => {
   mountReviews(v1, d);
   mountUploads(v1, d);
   mountMedia(v1, d);
+  mountReports(v1, d);
+  mountAppeals(v1, d);
+  mountMeModeration(v1, d);
 };
 
+/** The admin host's routes (P3c), mounted behind adminRoutes()'s gate. */
+export const ADMIN_MOUNTS: readonly AdminMount[] = [mountNotices, mountActions, mountAdminAppeals];
+
 export function createApp(deps: ApiDeps): ApiApp {
-  return buildApp(deps, (v1, d) => {
-    mountCatalogue(v1, d);
-    if (d.keys !== undefined && d.site !== undefined) mountAccounts(v1, d);
-  });
+  return buildApp(
+    deps,
+    (v1, d) => {
+      mountCatalogue(v1, d);
+      if (d.keys !== undefined && d.site !== undefined) mountAccounts(v1, d);
+    },
+    ADMIN_MOUNTS,
+  );
 }

@@ -110,3 +110,18 @@ describe('a review card', () => {
     expect(named).toContain('href="/en/reviews/0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b"');
   });
 });
+
+describe('the author line', () => {
+  it('names a restricted author "een lid" / "a member", never an empty name and a stray separator (P3c review L3)', () => {
+    const restricted = { handle: null, display_name: null, active: true, former_member: false };
+    for (const [locale, name] of [
+      ['nl', 'een lid'],
+      ['en', 'a member'],
+    ] as const) {
+      const card = html(<ReviewCard review={review({ author: restricted })} locale={locale} />, locale);
+      expect(card).toContain(`<p class="muted review-meta">${name} · `);
+      expect(card).not.toContain('<p class="muted review-meta"> · ');
+      expect(card).not.toContain('href="/u/');
+    }
+  });
+});

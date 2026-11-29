@@ -1,4 +1,4 @@
-import { HANDLE_RE, type ProvinceCode, SLUG_MAX, SLUG_RE } from '@mjk/contracts';
+import { HANDLE_RE, type ProvinceCode, parseReportItem, SLUG_MAX, SLUG_RE } from '@mjk/contracts';
 
 // The one route table (A§15.2, F1's routeOf), shared by the `ssr` role (through the SSR bundle)
 // and the client. Pure: no DOM, no fetch. NL at `/`, EN under `/en/`; the locale comes from the
@@ -41,6 +41,10 @@ export type Route =
   | { page: 'shell'; locale: Locale; app: ShellApp }
   /** A member's public profile (P2c): `/u/<handle>`, the same segment in both languages. */
   | { page: 'profile'; locale: Locale; handle: string }
+  /** The report form (P3c): `/melden?item=<kind>:<id>`; `item` is '' unless it is a well-formed `parseReportItem` string. */
+  | { page: 'report'; locale: Locale; item: string }
+  /** The appeal form (P3c): `/bezwaar`; the reference travels in the fragment, which no server ever sees. */
+  | { page: 'appeal'; locale: Locale }
   | { page: 'not_found'; locale: Locale };
 
 export type Page = Route['page'];
@@ -54,6 +58,8 @@ const SEGMENT = {
   search: { nl: 'zoeken', en: 'search' },
   profile: { nl: 'u', en: 'u' },
   reviews: { nl: 'reviews', en: 'reviews' },
+  report: { nl: 'melden', en: 'report' },
+  appeal: { nl: 'bezwaar', en: 'appeal' },
 } as const;
 
 const LEGAL: Record<LegalDoc, Record<Locale, string>> = {
@@ -96,6 +102,12 @@ function keep(search: string, names: readonly string[]): string {
     if (value !== null && value.trim() !== '') kept.set(name, value);
   }
   return kept.toString();
+}
+
+/** The `item` parameter if it is a well-formed report target, else '' (the page then says to use the report link). */
+function reportItemOf(search: string): string {
+  const item = new URLSearchParams(search).get('item');
+  return item !== null && parseReportItem(item) !== null ? item : '';
 }
 
 const find = <K extends string>(table: Record<K, Record<Locale, string>>, locale: Locale, segment: string) =>
@@ -152,6 +164,8 @@ export function routeOf(path: string): Resolved {
     if (first === SEGMENT.museums[locale]) return route({ page: 'museums', locale, query: keep(search, KEPT.museums) });
     if (first === SEGMENT.map[locale]) return route({ page: 'map', locale, query: keep(search, KEPT.map) });
     if (first === SEGMENT.search[locale]) return route({ page: 'search', locale, query: keep(search, KEPT.search) });
+    if (first === SEGMENT.report[locale]) return route({ page: 'report', locale, item: reportItemOf(search) });
+    if (first === SEGMENT.appeal[locale]) return route({ page: 'appeal', locale });
     const doc = find(LEGAL, locale, first);
     if (doc !== undefined) return route({ page: 'legal', locale, doc });
     const app = find(SHELL, locale, first);
@@ -197,6 +211,13 @@ export function pathOf(route: Route): string {
       return `${prefix}/${SHELL[route.app][locale]}`;
     case 'profile':
       return `${prefix}/${SEGMENT.profile[locale]}/${route.handle}`;
+    case 'report':
+      return withQuery(
+        `${prefix}/${SEGMENT.report[locale]}`,
+        route.item === '' ? '' : new URLSearchParams({ item: route.item }).toString(),
+      );
+    case 'appeal':
+      return `${prefix}/${SEGMENT.appeal[locale]}`;
   }
 }
 

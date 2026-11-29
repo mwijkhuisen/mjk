@@ -1,3 +1,4 @@
+import { GROUNDS } from '@mjk/contracts';
 import { describe, expect, it } from 'vitest';
 import { type Locale, type MailKind, render, type TemplateData } from '../../src/mail/templates.ts';
 
@@ -87,6 +88,166 @@ it('refuses data that is not what the template takes, without quoting it', () =>
 it('the email_changed notice holds no address but the contact', () => {
   const { text } = render('email_changed', 'en', { ...base, contact: 'help@example.test' });
   expect(text.match(/\S+@\S+/g)).toEqual(['help@example.test.']);
+});
+
+describe('the moderation mails (P3c)', () => {
+  const ID = '0192f3a0-0000-7000-8000-000000000001';
+  const REF = 'A'.repeat(67);
+  const stmt = (over: Record<string, unknown> = {}) => ({
+    id: ID,
+    created_at: '2026-12-01T10:00:00.000Z',
+    type: 'remove' as const,
+    target_kind: 'review' as const,
+    ground_kind: 'terms' as const,
+    ground_ref: 'spam',
+    facts: 'Twee regels.\nDe tweede.',
+    automated: false,
+    until: null,
+    appeal: { reference: REF, until: '2027-06-02T10:00:00.000Z' },
+    ...over,
+  });
+
+  it.each(['nl', 'en'] as const)('%s: every kind renders with the brand and a fixed subject', (locale) => {
+    const mails: [MailKind, Partial<TemplateData>][] = [
+      ['notice_receipt', { reference: ID, path: `/reviews/${ID}` }],
+      [
+        'notice_decision',
+        { reference: ID, outcome: 'action_taken', appeal: { reference: REF, until: '2027-06-02T10:00:00Z' } },
+      ],
+      ['notice_decision', { reference: ID, outcome: 'no_action', appeal: null }],
+      ['statement_of_reasons', { statement: stmt() }],
+      ['appeal_decision', { reference: ID, outcome: 'appeal_denied' }],
+      ['urgent_alert', {}],
+    ];
+    for (const [kind, extra] of mails) {
+      const { subject, text } = render(kind, locale, { ...base, ...extra });
+      expect(`${subject}${text}`).toContain(BRAND);
+      expect(text).toContain(DOMAIN);
+      expect(text).not.toContain('undefined');
+    }
+  });
+
+  it('the receipt links the page, with /en first in English and none when it is gone', () => {
+    expect(render('notice_receipt', 'nl', { ...base, reference: ID, path: '/u/alice_1' }).text).toContain(
+      `\nhttps://${DOMAIN}/u/alice_1\n`,
+    );
+    expect(render('notice_receipt', 'en', { ...base, reference: ID, path: `/reviews/${ID}` }).text).toContain(
+      `https://${DOMAIN}/en/reviews/${ID}`,
+    );
+    expect(render('notice_receipt', 'en', { ...base, reference: ID }).text).not.toMatch(/https?:/);
+  });
+
+  it('the decision names the outcome, the appeal link while open, and always the court', () => {
+    const open = render('notice_decision', 'en', {
+      ...base,
+      reference: ID,
+      outcome: 'no_action',
+      appeal: { reference: REF, until: '2027-06-02T10:00:00Z' },
+    }).text;
+    expect(open).toContain(`https://${DOMAIN}/en/appeal#${REF}`);
+    expect(open).toContain('court');
+    const closed = render('notice_decision', 'nl', {
+      ...base,
+      reference: ID,
+      outcome: 'action_taken',
+      appeal: null,
+    }).text;
+    expect(closed).not.toContain('/bezwaar');
+    expect(closed).toContain('rechter');
+    expect(
+      render('notice_decision', 'nl', {
+        ...base,
+        reference: ID,
+        outcome: 'action_taken',
+        appeal: { reference: REF, until: '2027-06-02T10:00:00Z' },
+      }).text,
+    ).toContain(`https://${DOMAIN}/bezwaar#${REF}`);
+  });
+
+  it('the statement holds the ground, the facts, "not automated", the ban end and the appeal link', () => {
+    const text = render('statement_of_reasons', 'en', {
+      ...base,
+      statement: stmt({
+        type: 'ban',
+        target_kind: 'user',
+        ground_kind: 'law',
+        ground_ref: 'threat',
+        until: '2027-01-31T09:00:00.000Z',
+      }),
+    }).text;
+    expect(text).toContain('Your account was blocked.');
+    expect(text).toContain('conflict with the law (threats)');
+    expect(text).toContain('Twee regels.\nDe tweede.');
+    expect(text).toContain('not made automatically');
+    expect(text).toContain('until 2027-01-31 10:00');
+    expect(text).toContain(`https://${DOMAIN}/en/appeal#${REF}`);
+    expect(text).toContain('court');
+    const done = render('statement_of_reasons', 'nl', {
+      ...base,
+      statement: stmt({ automated: true, facts: null, appeal: null }),
+    }).text;
+    expect(done).toContain('automatisch genomen');
+    expect(done).not.toContain('niet automatisch');
+    expect(done).not.toContain('/bezwaar');
+  });
+
+  it('has a label for every ground and refuses an unknown or mismatched one', () => {
+    for (const ref of GROUNDS.law)
+      render('statement_of_reasons', 'en', { ...base, statement: stmt({ ground_kind: 'law', ground_ref: ref }) });
+    for (const ref of GROUNDS.terms)
+      render('statement_of_reasons', 'nl', { ...base, statement: stmt({ ground_ref: ref }) });
+    for (const over of [{ ground_ref: 'nope' }, { ground_kind: 'law', ground_ref: 'spam' }, { type: 'ban' }]) {
+      expect(() => render('statement_of_reasons', 'en', { ...base, statement: stmt(over) })).toThrow(
+        'template: invalid data',
+      );
+    }
+  });
+
+  it('refuses control characters in the facts but takes newlines, and bad references and outcomes', () => {
+    for (const facts of ['a\u0000b', 'a\rb', 'a\u{202E}b', '', 'x'.repeat(2001)]) {
+      expect(() => render('statement_of_reasons', 'en', { ...base, statement: stmt({ facts }) })).toThrow();
+    }
+    expect(() =>
+      render('statement_of_reasons', 'en', {
+        ...base,
+        statement: stmt({ appeal: { reference: 'short', until: '2027-06-02T10:00:00Z' } }),
+      }),
+    ).toThrow();
+    expect(() => render('notice_receipt', 'en', { ...base, reference: 'not-a-uuid' })).toThrow();
+    expect(() => render('notice_receipt', 'en', { ...base, reference: ID, path: '/reviews/x' })).toThrow();
+    expect(() => render('notice_decision', 'en', { ...base, reference: ID, outcome: 'appeal_granted' })).toThrow();
+    expect(() => render('appeal_decision', 'en', { ...base, reference: ID, outcome: 'no_action' })).toThrow();
+  });
+
+  it('the appeal decision never says the decision was reversed, and keeps the court line', () => {
+    for (const locale of ['nl', 'en'] as const) {
+      const granted = render('appeal_decision', locale, { ...base, reference: ID, outcome: 'appeal_granted' }).text;
+      const denied = render('appeal_decision', locale, { ...base, reference: ID, outcome: 'appeal_denied' }).text;
+      for (const text of [granted, denied]) {
+        expect(text).not.toMatch(/reversed|herzien|teruggedraaid|artikel|article/i);
+        expect(text).toContain(locale === 'nl' ? 'rechter' : 'court');
+      }
+      expect(granted).toContain(locale === 'nl' ? 'waar dat mogelijk is' : 'where that is possible');
+      expect(granted).toContain(
+        locale === 'nl'
+          ? 'Een verwijderde foto kunnen we niet terugzetten.'
+          : 'A removed photo cannot be brought back.',
+      );
+      expect(granted).toContain(
+        locale === 'nl' ? 'Je ziet het resultaat op de site.' : 'You will see the result on the site.',
+      );
+      expect(denied).toContain(locale === 'nl' ? 'het besluit blijft staan' : 'the decision stands');
+    }
+  });
+
+  it('the alert holds the admin link and nothing about a notice', () => {
+    for (const locale of ['nl', 'en'] as const) {
+      const { subject, text } = render('urgent_alert', locale, { ...base, reference: ID, path: `/reviews/${ID}` });
+      expect(text).toContain(`https://admin.${DOMAIN}/`);
+      expect(`${subject}${text}`).not.toContain(ID);
+      expect(text.match(/https?:\/\/\S+/g)).toEqual([`https://admin.${DOMAIN}/`]);
+    }
+  });
 });
 
 it('the passkey_added notice holds no address but the contact, and no link', () => {

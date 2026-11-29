@@ -7,6 +7,7 @@ import { RouterProvider, useRouter } from './lib/router.tsx';
 import { apiPathsOf, type Route } from './lib/routes.ts';
 import { type ErrorKind, titleOf } from './lib/seo/head.tsx';
 import { Account } from './routes/Account.tsx';
+import { Appeal } from './routes/Appeal.tsx';
 import { ErrorPage } from './routes/ErrorPage.tsx';
 import { Home } from './routes/Home.tsx';
 import { Legal } from './routes/Legal.tsx';
@@ -18,6 +19,7 @@ import { Onboarding } from './routes/Onboarding.tsx';
 import { Passport } from './routes/Passport.tsx';
 import { Profile } from './routes/Profile.tsx';
 import { Province } from './routes/Province.tsx';
+import { Report } from './routes/Report.tsx';
 import { Review } from './routes/Review.tsx';
 import { Search } from './routes/Search.tsx';
 import { SignIn } from './routes/SignIn.tsx';
@@ -89,6 +91,10 @@ function PageFor({ route }: { route: Route }) {
       return <Onboarding route={route} />; // welcome
     case 'profile':
       return <Profile route={route} />;
+    case 'report':
+      return <Report route={route} />;
+    case 'appeal':
+      return <Appeal route={route} />;
     case 'not_found':
       return <ErrorPage kind="not_found" />;
   }

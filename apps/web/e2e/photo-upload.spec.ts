@@ -109,7 +109,11 @@ const tickConsents = async (form: ReturnType<Page['locator']>) => {
 
 const stars = (n: number) => t('review_form_stars').replace('{n}', String(n));
 
-type ApiReview = { id: string; author: { handle: string }; photos: { public_key: string; widths: number[] }[] };
+type ApiReview = {
+  id: string;
+  author: { handle: string };
+  photos: { id: string; public_key: string; widths: number[] }[];
+};
 const reviewsOf = async (request: APIRequestContext, slug: string): Promise<ApiReview[]> =>
   ((await (await request.get(`/api/v1/museums/${slug}/reviews?limit=50`)).json()) as { items: ApiReview[] }).items;
 
@@ -187,6 +191,12 @@ test('@photos a trusted member`s photo is published and loads from the media ori
   await expect(img).toHaveAttribute('src', new RegExp(`^https://media\\.mjk\\.test/p/${key}/\\d+\\.webp$`));
   await expect(img).toHaveAttribute('alt', 'Een zaal vol licht');
   await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBeGreaterThan(0);
+
+  // P3c: the published photo carries its own report link, which opens the report form for that photo in place.
+  const photoId = mine?.photos[0]?.id ?? '';
+  await card.getByRole('link', { name: t('report_link_photo') }).click();
+  await expect(page).toHaveURL(new RegExp(`/melden\\?item=media(%3A|:)${photoId}$`));
+  await expect(page.getByRole('heading', { level: 1, name: t('report_h') })).toBeVisible();
 });
 
 test('@photos an untrusted member`s photo waits for review: the author sees a preview, the public sees nothing', async ({
