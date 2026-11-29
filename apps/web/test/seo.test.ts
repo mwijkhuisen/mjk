@@ -165,6 +165,24 @@ describe('the review pages heads (P3a)', () => {
   });
 });
 
+describe('the report and appeal heads (P3c)', () => {
+  const routes = (locale: Locale): Route[] => [
+    { page: 'report', locale, item: `review:${REVIEW_ID}` },
+    { page: 'report', locale, item: '' },
+    { page: 'appeal', locale },
+  ];
+  for (const locale of ['nl', 'en'] as const) {
+    it.each(routes(locale))(`$page in ${locale} is noindex with a title`, (route) => {
+      const head = inLocaleOf(locale, () => headOf(route, new Map(), CONFIG));
+      expect(head.robots).toBe('noindex');
+      expect(head.title).toBe(
+        `${locale === 'nl' ? (route.page === 'report' ? 'Melden' : 'Bezwaar maken') : route.page === 'report' ? 'Report' : 'Appeal'} · Musea Test`,
+      );
+      expect(head.description).toBeNull();
+    });
+  }
+});
+
 describe('a profile head (Q2: noindex unless the member opted in)', () => {
   const route = (locale: Locale): Route => ({ page: 'profile', locale, handle: 'anna_b' });
   const profile = (over: Record<string, unknown> = {}) =>

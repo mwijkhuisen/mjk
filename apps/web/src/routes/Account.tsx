@@ -12,6 +12,7 @@ import {
 import { ReauthCancelled } from '../components/auth/errors.ts';
 import { Reauth } from '../components/auth/Reauth.tsx';
 import { Loading } from '../components/layout/Layout.tsx';
+import { ModerationSection } from '../components/moderation/ModerationSection.tsx';
 import { ExportSection } from '../components/passport/ExportSection.tsx';
 import { ApiError } from '../lib/api.ts';
 import { useMe } from '../lib/me.ts';
@@ -101,7 +102,7 @@ export function Account({ route }: { route: Extract<Route, { page: 'shell' }> })
       <PasskeysSection locale={locale} guard={guard} onSessionsEnded={() => setSessionsKey((n) => n + 1)} />
       <SessionsSection key={sessionsKey} locale={locale} guard={guard} />
       <ExportSection locale={locale} />
-
+      <ModerationSection locale={locale} />
       <SignOutSection guard={guard} onSignedOut={() => navigate(pathOf({ page: 'home', locale }))} />
     </div>
   );

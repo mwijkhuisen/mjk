@@ -97,6 +97,12 @@ describe.each([
     expect(html).not.toContain('<script>alert');
   });
 
+  it('contact says what to mail about and that content is reported with the report link (P3c)', async () => {
+    const body = main((await get(contact)).html);
+    for (const key of ['contact_use_h', 'contact_use', 'contact_report_h', 'contact_report'])
+      expect(body).toContain(escaped(msg[key] as string));
+  });
+
   it('the controller and email reach the client through the head, escaped', async () => {
     const { html } = await get(privacy);
     expect(html).toContain(`<meta name="mjk-controller" content="${escaped(CONTROLLER)}"`);
@@ -134,5 +140,46 @@ describe('every page footer links to /privacy and /contact', () => {
     expect(status).toBe(200);
     expect(footer(html)).toContain(`href="${privacy}"`);
     expect(footer(html)).toContain(`href="${contact}"`);
+  });
+});
+
+describe.each([
+  ['nl', '/melden', '/bezwaar'],
+  ['en', '/en/report', '/en/appeal'],
+] as const)('the report and appeal pages in %s (P3c)', (l, report, appeal) => {
+  const msg = messages(l);
+  const item = '0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b';
+
+  it('serve 200, noindex, with the contact address and no inline style', async () => {
+    for (const path of [`${report}?item=review:${item}`, report, appeal]) {
+      const { status, html } = await get(path);
+      expect(status).toBe(200);
+      expect(html).toContain('<meta name="robots" content="noindex"');
+      expect(html).not.toMatch(/\sstyle=/);
+      expect(html).not.toContain('<style');
+      expect(html).toContain(`href="mailto:${escaped(EMAIL)}"`);
+    }
+  });
+
+  it('the report page holds the form for a well-formed item and none without one', async () => {
+    const withItem = main((await get(`${report}?item=review:${item}`)).html);
+    expect(withItem).toContain('<textarea');
+    expect(withItem).toContain(escaped(msg.report_submit as string));
+    const without = main((await get(report)).html);
+    expect(without).not.toContain('<form');
+    expect(without).toContain(escaped(msg.report_no_item as string));
+  });
+
+  it('the appeal page never holds a reference', async () => {
+    const reference = 'B'.repeat(67);
+    const { html } = await get(`${appeal}?reference=${reference}`);
+    expect(html).not.toContain(reference);
+    expect(main(html)).not.toContain('<form');
+  });
+
+  it('are not in sitemap.xml', async () => {
+    const { status, html } = await get('/sitemap.xml');
+    expect(status).toBe(200);
+    for (const path of ['/melden', '/en/report', '/bezwaar', '/en/appeal']) expect(html).not.toContain(path);
   });
 });

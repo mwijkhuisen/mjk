@@ -20,7 +20,7 @@ export type HeadData = {
   /** Absolute URLs on `https://<domain>`; null on error pages. */
   canonical: string | null;
   alternates: { nl: string; en: string } | null;
-  /** `noindex` for the app shell, `noindex, follow` for search (A§15.2). */
+  /** `noindex` for the app shell and the report and appeal forms, `noindex, follow` for search (A§15.2). */
   robots: string | null;
   brand: string;
   controller: string;
@@ -83,6 +83,10 @@ export function titleOf(route: Route, data: PageData, brand: string): string {
       );
     case 'profile':
       return pageTitle(profileOf(route, data).display_name, brand);
+    case 'report':
+      return pageTitle(m.page_report(), brand);
+    case 'appeal':
+      return pageTitle(m.page_appeal(), brand);
     case 'not_found':
       return pageTitle(m.page_not_found(), brand);
   }
@@ -143,7 +147,7 @@ function descriptionOf(route: Route, data: PageData): string | null {
  * member; a museum's reviews page is indexable), and for a profile unless its member opted in (Q2).
  */
 function robotsOf(route: Route, data: PageData): string | null {
-  if (route.page === 'shell') return 'noindex';
+  if (route.page === 'shell' || route.page === 'report' || route.page === 'appeal') return 'noindex';
   if (route.page === 'search' || route.page === 'review') return 'noindex, follow';
   if (route.page === 'profile') return profileOf(route, data).indexable ? null : 'noindex';
   return null;

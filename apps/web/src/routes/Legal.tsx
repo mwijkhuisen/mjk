@@ -1,3 +1,4 @@
+import { Mail } from '../components/moderation/Mail.tsx';
 import { useConfig } from '../lib/config.ts';
 import { Link } from '../lib/router.tsx';
 import { pathOf, type Route } from '../lib/routes.ts';
@@ -6,11 +7,6 @@ import { m } from '../paraglide/messages.js';
 // The interim privacy and contact texts (P1e, accounts and the cookie added in P2a); the terms stay a placeholder
 // until P3. "How we check reviews" (P3a, A§11) is a draft until the owner approves it in P3d. The controller and
 // the email come from the config as plain text: React escapes them, and the address is only ever a `mailto:` link.
-
-function Mail() {
-  const { contactEmail } = useConfig();
-  return <a href={`mailto:${contactEmail}`}>{contactEmail}</a>;
-}
 
 function Privacy() {
   const { controller } = useConfig();
@@ -55,6 +51,10 @@ function Contact() {
       <p>
         {m.contact_lead()} <Mail />
       </p>
+      <h2>{m.contact_use_h()}</h2>
+      <p>{m.contact_use()}</p>
+      <h2>{m.contact_report_h()}</h2>
+      <p>{m.contact_report()}</p>
       <p>{m.contact_operator({ controller })}</p>
       <p>{m.footer_not_affiliated()}</p>
     </>

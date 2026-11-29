@@ -6,6 +6,7 @@ import {
   UserProfile,
 } from '@mjk/contracts';
 import { Loading } from '../components/layout/Layout.tsx';
+import { ReportLink } from '../components/moderation/ReportLink.tsx';
 import { ProgressSummary } from '../components/passport/ProgressSummary.tsx';
 import { ReviewList } from '../components/reviews/ReviewList.tsx';
 import { More, useMore } from '../components/ui/more.tsx';
@@ -103,6 +104,9 @@ export function Profile({ route }: { route: Extract<Route, { page: 'profile' }> 
           <h1>{profile.display_name}</h1>
           <p className="muted">
             @{profile.handle} · {m.profile_member_since({ month: formatMonth(`${profile.member_since}-01`, locale) })}
+          </p>
+          <p>
+            <ReportLink kind="profile" id={profile.handle} locale={locale} />
           </p>
         </div>
       </header>
