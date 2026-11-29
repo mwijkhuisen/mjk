@@ -129,9 +129,24 @@ export type ActionRequest = z.output<typeof ActionRequest>;
 export const ActionResult = z.strictObject({ action: AdminAction, same_file: z.array(z.uuid()) });
 export type ActionResult = z.infer<typeof ActionResult>;
 
+/**
+ * A notice's decision: no action; an action taken now (`action`); or an action already taken on the same item, say
+ * for an earlier notice (`action_id`, P3c review M1). Exactly one of `action` and `action_id`: one strict option,
+ * because Zod 4's discriminated union refuses two options with the same `decision`, and a plain union would lose the
+ * action's field paths.
+ */
 export const NoticeDecisionRequest = z.discriminatedUnion('decision', [
   z.strictObject({ decision: z.literal('no_action') }),
-  z.strictObject({ decision: z.literal('action_taken'), action: ActionRequest }),
+  z
+    .strictObject({
+      decision: z.literal('action_taken'),
+      action: ActionRequest.optional(),
+      action_id: z.uuid().optional(),
+    })
+    .superRefine((d, ctx) => {
+      if ((d.action === undefined) === (d.action_id === undefined))
+        ctx.addIssue({ code: 'custom', path: ['action'], message: 'exactly one of action and action_id' });
+    }),
 ]);
 export type NoticeDecisionRequest = z.output<typeof NoticeDecisionRequest>;
 

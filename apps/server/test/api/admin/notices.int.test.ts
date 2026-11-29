@@ -421,6 +421,107 @@ describe('POST /notices/:id/decision', () => {
     expect(await auditRows(id)).toHaveLength(1);
   });
 
+  it('action_taken with the id of an earlier action on the same item: 204, no new action, the mail and the audit row', async () => {
+    const r = await api.review();
+    const first = await api.notice({ target_id: r.reviewId });
+    const second = await api.notice({ target_id: r.reviewId });
+    const removed = ActionResult.parse(
+      (
+        await mod.call('POST', `/api/admin/notices/${first}/decision`, {
+          decision: 'action_taken',
+          action: { target_kind: 'review', target_id: r.reviewId, type: 'remove', ...TERMS },
+        })
+      ).body,
+    ).action.id;
+    const actions = await api.count('SELECT count(*) AS n FROM moderation_action');
+    const res = await admin.call('POST', `/api/admin/notices/${second}/decision`, {
+      decision: 'action_taken',
+      action_id: removed,
+    });
+    expect(res.status).toBe(204);
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
+    expect(await api.count('SELECT count(*) AS n FROM moderation_action')).toBe(actions);
+    const [n] = await api.rows<{ decision: string }>('SELECT decision FROM notice WHERE id = $1', [second]);
+    expect(n?.decision).toBe('action_taken');
+    expect(await decisionMail(second)).toBe(1);
+    expect(await auditRows(second)).toEqual([
+      { action: 'notice.decide', actor_kind: 'admin', detail: { decision: 'action_taken', action_id: removed } },
+    ]);
+
+    // A profile notice may point at a ban of that member.
+    const ban = ActionResult.parse(
+      (
+        await admin.call('POST', '/api/admin/actions', {
+          target_kind: 'user',
+          target_id: r.userId,
+          type: 'ban',
+          ...TERMS,
+        })
+      ).body,
+    ).action.id;
+    const profile = await api.notice({ target_kind: 'profile', target_id: r.userId });
+    expect(
+      (await mod.call('POST', `/api/admin/notices/${profile}/decision`, { decision: 'action_taken', action_id: ban }))
+        .status,
+    ).toBe(204);
+  });
+
+  it('action_taken with an action of another item, an unknown one or one without a statement: 422, nothing written', async () => {
+    const r = await api.review();
+    const other = await api.review();
+    const first = await api.notice({ target_id: other.reviewId });
+    const otherRemoval = ActionResult.parse(
+      (
+        await mod.call('POST', `/api/admin/notices/${first}/decision`, {
+          decision: 'action_taken',
+          action: { target_kind: 'review', target_id: other.reviewId, type: 'remove', ...TERMS },
+        })
+      ).body,
+    ).action.id;
+    const removal = ActionResult.parse(
+      (
+        await mod.call('POST', '/api/admin/actions', {
+          target_kind: 'review',
+          target_id: r.reviewId,
+          type: 'remove',
+          ...TERMS,
+        })
+      ).body,
+    ).action.id;
+    const restore = ActionResult.parse(
+      (
+        await admin.call('POST', '/api/admin/actions', {
+          target_kind: 'review',
+          target_id: r.reviewId,
+          type: 'restore',
+        })
+      ).body,
+    ).action.id;
+    // A ban of the author is not an action on the review.
+    const ban = ActionResult.parse(
+      (
+        await admin.call('POST', '/api/admin/actions', {
+          target_kind: 'user',
+          target_id: r.userId,
+          type: 'ban',
+          ...TERMS,
+        })
+      ).body,
+    ).action.id;
+    expect(removal).not.toBe(restore);
+    const id = await api.notice({ target_id: r.reviewId });
+    for (const action_id of [otherRemoval, randomUUID(), restore, ban]) {
+      const res = await mod.call('POST', `/api/admin/notices/${id}/decision`, { decision: 'action_taken', action_id });
+      expect(res.status, action_id).toBe(422);
+      expect(ErrorBody.parse(res.body)).toEqual({ error: 'invalid', fields: ['action_id'] });
+    }
+    expect(
+      (await api.rows<{ decision: string | null }>('SELECT decision FROM notice WHERE id = $1', [id]))[0]?.decision,
+    ).toBeNull();
+    expect(await decisionMail(id)).toBe(0);
+    expect(await auditRows(id)).toEqual([]);
+  });
+
   it('nobody decides a notice about their own review, photo or profile: 409 before any write (P3c security review L1)', async () => {
     const museumId = (await api.p.visible(5)).id;
     const visitId = await api.p.addVisit(mod.id, museumId);

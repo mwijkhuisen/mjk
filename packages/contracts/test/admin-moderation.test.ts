@@ -99,6 +99,21 @@ describe('NoticeDecisionRequest', () => {
     const bad = NoticeDecisionRequest.safeParse({ decision: 'action_taken', action: { ...rm, facts: undefined } });
     expect(bad.success ? null : bad.error.issues.map((i) => i.path.join('.'))).toEqual(['action.facts']);
   });
+
+  it('takes action_taken with the id of an action already taken, never with both or a bad id', () => {
+    const action_id = '0192f3a0-0000-7000-8000-0000000000aa';
+    const ok = NoticeDecisionRequest.safeParse({ decision: 'action_taken', action_id });
+    expect(ok.success && ok.data).toEqual({ decision: 'action_taken', action_id });
+    const paths = (v: unknown) => {
+      const r = NoticeDecisionRequest.safeParse(v);
+      return r.success ? null : r.error.issues.map((i) => i.path.join('.'));
+    };
+    expect(paths({ decision: 'action_taken', action: rm, action_id })).toEqual(['action']);
+    expect(paths({ decision: 'action_taken' })).toEqual(['action']);
+    expect(paths({ decision: 'action_taken', action_id: 'not-a-uuid' })).toEqual(['action_id']);
+    expect(paths({ decision: 'no_action', action_id })).not.toBeNull();
+    expect(paths({ decision: 'action_taken', action_id, x: 1 })).not.toBeNull();
+  });
 });
 
 describe('queries', () => {

@@ -7,6 +7,7 @@ import {
   AdminNoticesQuery,
   type AdminTarget,
   NoticeDecisionRequest,
+  SOR_TYPES,
 } from '@mjk/contracts';
 import { sql } from 'kysely';
 import { z } from 'zod';
@@ -23,7 +24,9 @@ import { actionsWhere, takeActionOrThrow } from './actions.ts';
 
 // The notice queue (P3c; A§8 `notice`, A§13.1, A§14): GET /api/admin/notices, GET /api/admin/notices/:id and
 // POST /api/admin/notices/:id/decision. An appeal is a notice row too, but never listed or decided here
-// (appeals.ts, admin only). Clocks are the database's; timestamps in a cursor keep their microseconds.
+// (appeals.ts, admin only). A decision is no action, an action taken now, or an action already taken on the same
+// item (`action_id`: a second notice about a review that the first one's action removed). Clocks are the database's;
+// timestamps in a cursor keep their microseconds.
 
 const TS_FORMAT = `YYYY-MM-DD"T"HH24:MI:SS.US"Z"`;
 const UUID = z.uuid();
@@ -255,10 +258,30 @@ export const mountNotices: AdminMount = (admin, { db }) => {
       if (n.decision !== null) throw new ApiError('conflict');
       // Nobody decides a notice about their own content or profile, `no_action` included (P3c security review L1).
       if ((await ownerOf(trx, n.target_kind, n.target_id)) === actor.id) throw new ApiError('conflict');
-      const taken =
-        body.decision === 'action_taken'
-          ? await takeActionOrThrow(trx, actor, { ...body.action, noticeId: id })
-          : undefined;
+      let taken: Awaited<ReturnType<typeof takeActionOrThrow>> | undefined;
+      let actionId: string | null = null;
+      if (body.decision === 'action_taken' && body.action_id !== undefined) {
+        // An action already taken on this item (for an earlier notice, say): no new action, the same decision mail.
+        actionId = body.action_id;
+        const ok = await trx
+          .selectFrom('moderation_action')
+          .select('id')
+          .where('id', '=', actionId)
+          .where('type', 'in', [...SOR_TYPES])
+          .where((eb) =>
+            eb.or([
+              eb.and([eb('target_kind', '=', n.target_kind), eb('target_id', '=', n.target_id)]),
+              ...(n.target_kind === 'profile'
+                ? [eb.and([eb('target_kind', '=', 'user'), eb('target_id', '=', n.target_id)])]
+                : []),
+            ]),
+          )
+          .executeTakeFirst();
+        if (ok === undefined) throw new ApiError('invalid', ['action_id']);
+      } else if (body.decision === 'action_taken' && body.action !== undefined) {
+        taken = await takeActionOrThrow(trx, actor, { ...body.action, noticeId: id });
+        actionId = taken.actionId;
+      }
       await trx
         .updateTable('notice')
         .set({ decision: body.decision, decided_at: sql<Date>`now()` })
@@ -271,7 +294,7 @@ export const mountNotices: AdminMount = (admin, { db }) => {
         action: 'notice.decide',
         targetKind: 'notice',
         targetId: id,
-        detail: { decision: body.decision, action_id: taken?.actionId ?? null },
+        detail: { decision: body.decision, action_id: actionId },
       });
       return taken?.result;
     });
