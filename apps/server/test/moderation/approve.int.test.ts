@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { http, passthrough } from 'msw';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { server } from '../../../../test/msw.setup.ts';
+import { silentLogger } from '../../src/lib/log.ts';
 import { mediaPublishJob } from '../../src/media/publish.ts';
 import type { R2Client } from '../../src/media/r2.ts';
 import { type Actor, takeAction } from '../../src/moderation/actions.ts';
@@ -130,6 +131,30 @@ if (minioUrl === '') {
         [ph.userId],
       );
       expect(audit.rows.map((r) => r.detail)).toEqual([{ automatic: true }]);
+    });
+
+    it('a failed promotion after an approval logs trust_promote_failed once and does not fail the job', async () => {
+      const ph = await pendingPhoto(p, quarantine, { trusted: false });
+      await history(ph.userId, 14, 2);
+      expect((await approve(ph.id)).ok).toBe(true);
+      const warned: string[] = [];
+      const logger = { ...silentLogger, warn: (_: unknown, msg: string) => void warned.push(msg) };
+      await p.owner.query('REVOKE EXECUTE ON FUNCTION public.promote_trusted_members(uuid) FROM mjk_worker');
+      try {
+        await mediaPublishJob({
+          db: p.worker,
+          env: {},
+          quarantineDir: quarantine,
+          originalsDir: originals,
+          r2: c,
+          logger,
+        })({ media_id: ph.id }, { signal });
+      } finally {
+        await p.owner.query('GRANT EXECUTE ON FUNCTION public.promote_trusted_members(uuid) TO mjk_worker');
+      }
+      expect((await row(ph.id))?.state).toBe('approved');
+      expect(await trustOf(ph.userId)).toBe(false);
+      expect(warned).toEqual(['trust_promote_failed']);
     });
 
     it('no promotion on approval for a 13-day-old account, a second photo, or a member under a hold', async () => {

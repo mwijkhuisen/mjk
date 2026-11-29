@@ -161,7 +161,7 @@ async function runWorker(env: Env, heartbeatPath: string, deps: RunDeps): Promis
       [TILES_REFRESH_JOB]: tilesRefreshJob({ logger, env }),
       [TILES_ROLLBACK_JOB]: tilesRollbackJob({ logger, env }),
       [MEDIA_PROCESS_JOB]: mediaProcessJob({ db, quarantineDir: QUARANTINE_DIR, decode: createDecode() }),
-      [MEDIA_PUBLISH_JOB]: mediaPublishJob({ db, env }),
+      [MEDIA_PUBLISH_JOB]: mediaPublishJob({ db, env, logger }),
       [MEDIA_DELETE_JOB]: mediaDeleteJob({ db, env }),
       [AUDIT_PURGE_JOB]: auditPurgeJob(db, logger),
       [TRUST_PROMOTE_JOB]: trustPromoteJob(db, logger),

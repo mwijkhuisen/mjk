@@ -6,6 +6,7 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 import { ORIGINALS_DIR } from '../backup/plan.ts';
 import type { Db } from '../db/kysely.ts';
+import type { Logger } from '../lib/log.ts';
 import { promoteTrusted } from '../moderation/trust.ts';
 import { IMMUTABLE } from '../tiles/publish.ts';
 import { JobError, type JobHandler } from '../worker/types.ts';
@@ -185,6 +186,8 @@ async function unpublish(d: MediaJobDeps, id: string, originalsDir: string, sign
 }
 
 export type PublishDeps = MediaJobDeps & {
+  /** The worker's logger, for the one failure the job does not report itself (`trust_promote_failed`). */
+  logger?: Logger;
   /** Test seam: runs after the PUTs and the original, before the approving UPDATE. */
   beforeApprove?: () => Promise<void>;
 };
@@ -287,6 +290,10 @@ export function mediaPublishJob(d: PublishDeps): JobHandler {
     // The trust rule on approval (P3c Q3): this photo may be the owner's third. A failure here must not fail the
     // job, whose photo is already published; a retry would find it approved and stop, so the daily
     // `trust_promote` run is what catches the member up.
-    if (m.trusted_at === null) await promoteTrusted(db, m.user_id).catch(() => 0);
+    if (m.trusted_at === null) {
+      await promoteTrusted(db, m.user_id).catch(() => {
+        d.logger?.warn({}, 'trust_promote_failed');
+      });
+    }
   };
 }
