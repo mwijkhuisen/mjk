@@ -51,6 +51,7 @@ function Contact() {
       <p>
         {m.contact_lead()} <Mail />
       </p>
+      <p>{m.contact_languages()}</p>
       <h2>{m.contact_use_h()}</h2>
       <p>{m.contact_use()}</p>
       <h2>{m.contact_report_h()}</h2>

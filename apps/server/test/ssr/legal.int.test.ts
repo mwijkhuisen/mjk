@@ -103,6 +103,13 @@ describe.each([
       expect(body).toContain(escaped(msg[key] as string));
   });
 
+  it('contact says we answer in Dutch and English, in words a reader sees (P3c review M4)', async () => {
+    const body = main((await get(contact)).html);
+    expect(body).toContain(escaped(msg.contact_languages as string));
+    if (l === 'nl') expect(body).toMatch(/Nederlands of het Engels/);
+    else expect(body).toMatch(/Dutch or English/);
+  });
+
   it('the controller and email reach the client through the head, escaped', async () => {
     const { html } = await get(privacy);
     expect(html).toContain(`<meta name="mjk-controller" content="${escaped(CONTROLLER)}"`);

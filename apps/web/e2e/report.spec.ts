@@ -55,6 +55,14 @@ test('a reader reports a review: the reference on screen, the mail holds it and 
   expect(text).not.toContain(explanation);
 });
 
+test('the report link on a profile opens the form for that profile', async ({ page }) => {
+  await page.goto('/u/seed_reviewer_4');
+  await page.getByRole('link', { name: t('report_link_profile') }).click();
+  await expect(page).toHaveURL(/\/melden\?item=profile(%3A|:)seed_reviewer_4$/);
+  await expect(page.getByRole('heading', { level: 1, name: t('report_h') })).toBeVisible();
+  await expect(page.getByLabel(t('report_explanation'))).toBeVisible();
+});
+
 test('an appeal link with a malformed reference shows no form, and the fragment leaves the address bar', async ({
   page,
 }) => {

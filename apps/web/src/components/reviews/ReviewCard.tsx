@@ -22,7 +22,8 @@ const ASPECT_LABEL: Record<Aspect, () => string> = {
 function Author({ review, locale }: { review: PublicReview; locale: Locale }) {
   const { author } = review;
   if (author.former_member) return m.review_former_member();
-  const name = author.display_name ?? '';
+  // No name (a restricted profile, P3c review L3): a fixed "een lid", never an empty name before the separator.
+  const name = author.display_name ?? m.review_a_member();
   // A banned member's name stays as text, never a link to a profile that no longer answers.
   return author.handle !== null && author.active ? (
     <Link href={pathOf({ page: 'profile', locale, handle: author.handle })}>{name}</Link>
