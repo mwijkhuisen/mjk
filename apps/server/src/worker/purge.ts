@@ -126,6 +126,11 @@ export type PurgeOpts = {
 
 export async function purge(db: Db, logger: Logger, opts: PurgeOpts = {}): Promise<Record<string, number>> {
   const counts: Record<string, number> = {};
+  // P3c: a temporary ban that has run out is lifted, with its audit row, in one statement. First, so a later step
+  // that throws never keeps a ban past its end (P3c review L2).
+  counts.bans_lifted = Number(
+    (await sql<{ n: number }>`SELECT public.lift_expired_bans() AS n`.execute(db)).rows[0]?.n,
+  );
   for (const [name, stmt] of Object.entries(STEPS)) {
     counts[name] = Number((await stmt.execute(db)).numAffectedRows ?? 0);
   }
@@ -166,10 +171,6 @@ export async function purge(db: Db, logger: Logger, opts: PurgeOpts = {}): Promi
   if (opts.mediaWorkDir !== undefined) {
     counts.media_work_dirs = await sweepDir(opts.mediaWorkDir, async () => new Set());
   }
-  // P3c: a temporary ban that has run out is lifted, with its audit row, in one statement.
-  counts.bans_lifted = Number(
-    (await sql<{ n: number }>`SELECT public.lift_expired_bans() AS n`.execute(db)).rows[0]?.n,
-  );
   logger.info(counts, 'purge_done');
   return counts;
 }

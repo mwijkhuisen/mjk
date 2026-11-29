@@ -252,6 +252,14 @@ it('the 10-minute purge lifts expired bans and reports them as bans_lifted', asy
   expect((await purge(a.worker, quiet)).bans_lifted).toBe(0);
 });
 
+it('lifts expired bans first, so a later step that throws keeps no ban past its end', async () => {
+  const expired = await a.newUser({ status: 'banned' });
+  await q("UPDATE app_user SET banned_until = now() - interval '1 minute' WHERE id = $1", [expired.id]);
+  // A file where the exports directory should be: the export step throws (ENOTDIR).
+  await expect(purge(a.worker, quiet, { exportsDir: import.meta.filename })).rejects.toThrow();
+  expect((await q('SELECT status FROM app_user WHERE id = $1', [expired.id])).rows[0].status).toBe('active');
+});
+
 it('the audit_purge job deletes audit rows older than three years and logs only the count', async () => {
   await q('DELETE FROM audit_log');
   await q(
