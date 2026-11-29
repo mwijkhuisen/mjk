@@ -55,8 +55,18 @@ const REVIEW_TABLES = ['review', 'review_revision', 'museum_stats'] as const;
 const MEDIA_TABLES = ['media', 'media_chunk', 'media_variant', 'blocked_hash', 'museum_image'] as const;
 // P3c: notices and moderation actions (db/migrations/20261201000001_moderation.sql).
 const MODERATION_TABLES = ['notice', 'moderation_action'] as const;
+// P3c PR 2: the posting pause (db/migrations/20261202000001_moderation_queue.sql).
+const POSTING_TABLES = ['posting'] as const;
 const P1A = [...TABLES, VIEW];
-const ALL = [...P1A, ...AUTH_TABLES, ...PASSPORT_TABLES, ...REVIEW_TABLES, ...MEDIA_TABLES, ...MODERATION_TABLES];
+const ALL = [
+  ...P1A,
+  ...AUTH_TABLES,
+  ...PASSPORT_TABLES,
+  ...REVIEW_TABLES,
+  ...MEDIA_TABLES,
+  ...MODERATION_TABLES,
+  ...POSTING_TABLES,
+];
 // P1b's public views: the only objects mjk_ssr may read (A§8).
 const PUB_VIEWS = [
   'pub_museum',
@@ -140,6 +150,7 @@ const TABLE_LEVEL: Record<(typeof LOGINS)[number], Record<string, readonly strin
     // P3c: column grants for the inserts and updates (moderation/grants.int.test.ts)
     notice: ['SELECT'],
     moderation_action: ['SELECT'],
+    posting: ['SELECT'], // P3c PR 2: UPDATE on three columns (moderation/queue-schema.int.test.ts)
   },
   mjk_ssr: { ...PUB_SELECT },
   // pg_read_all_data: SELECT on everything and nothing else
@@ -718,10 +729,11 @@ describe('P2a: the accounts grants', () => {
         'settings',
         'trusted_at', // P3b: the admin user trust CLI
         'profile_restricted_at', // P3c
+        'trust_hold_at', // P3c PR 2
       ],
       session: ['expires_at', 'last_used_at'],
       email_code: ['attempts', 'used_at'],
-      invite: ['uses', 'used_at'],
+      invite: ['uses', 'used_at', 'expires_at'], // P3c PR 2: a revoke ends the invite now
       passkey: ['name', 'sign_count', 'backed_up', 'last_used_at'], // P2b
     },
   } as const;
@@ -808,7 +820,7 @@ describe('P2a: the accounts grants', () => {
       expect(await attempt(api, `UPDATE session SET ${col} = ${col} WHERE false`), col).toBe(DENIED);
     for (const col of ['code_hmac', 'email', 'purpose', 'expires_at', 'pending'])
       expect(await attempt(api, `UPDATE email_code SET ${col} = ${col} WHERE false`), col).toBe(DENIED);
-    for (const col of ['max_uses', 'expires_at', 'created_by', 'note'])
+    for (const col of ['max_uses', 'created_by', 'note'])
       expect(await attempt(api, `UPDATE invite SET ${col} = ${col} WHERE false`), col).toBe(DENIED);
     expect(await attempt(api, 'UPDATE auth_challenge SET used_at = now() WHERE false')).toBe(DENIED);
     expect(await attempt(api, 'DELETE FROM app_user')).toBe(DENIED);
