@@ -54,7 +54,7 @@ await fetch('/api/admin/actions', {
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify({
     target_kind: 'user',
-    target_id: '<member id>',
+    target_id: '<member id: target.user_id of the notice>',
     type: 'ban',
     ground_kind: 'law',
     ground_ref: 'threat',

@@ -140,6 +140,7 @@ async function targetOf(db: Db, n: { id: string; target_kind: string; target_id:
           'r.id',
           'r.state',
           'r.museum_id',
+          'r.user_id',
           'm.name as museum_name',
           'r.rating',
           'r.body',
@@ -166,6 +167,7 @@ async function targetOf(db: Db, n: { id: string; target_kind: string; target_id:
         state: r.state as 'visible' | 'removed',
         museum_id: r.museum_id,
         museum_name: r.museum_name,
+        user_id: r.user_id,
         author_handle: r.author_status === 'active' ? r.author_handle : null,
         rating: r.rating,
         body: r.body,
@@ -176,7 +178,7 @@ async function targetOf(db: Db, n: { id: string; target_kind: string; target_id:
     case 'media': {
       const m = await db
         .selectFrom('media')
-        .select(['id', 'state', 'review_id', 'public_key', 'width', 'height'])
+        .select(['id', 'state', 'review_id', 'user_id', 'public_key', 'width', 'height'])
         .where('id', '=', n.target_id)
         .executeTakeFirst();
       return m === undefined ? { kind: 'gone' } : { kind: 'media', ...m };
@@ -192,6 +194,7 @@ async function targetOf(db: Db, n: { id: string; target_kind: string; target_id:
         ? { kind: 'gone' }
         : {
             kind: 'profile',
+            user_id: n.target_id,
             handle: u.handle,
             display_name: u.display_name,
             restricted: u.profile_restricted_at !== null,

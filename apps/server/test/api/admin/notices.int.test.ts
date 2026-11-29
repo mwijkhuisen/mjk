@@ -155,6 +155,7 @@ describe('GET /notices/:id', () => {
         id: r.reviewId,
         state: 'visible',
         museum_id: r.museumId,
+        user_id: r.userId,
         author_handle: r.handle,
         rating: 4,
         body: 'Een mooi museum.',
@@ -232,6 +233,7 @@ describe('GET /notices/:id', () => {
       id: mediaId,
       state: 'pending_review',
       review_id: r.reviewId,
+      user_id: r.userId,
       width: 1200,
       height: 900,
     });
@@ -239,7 +241,13 @@ describe('GET /notices/:id', () => {
     await api.p.owner.query(`UPDATE app_user SET profile_restricted_at = now() WHERE id = $1`, [r.userId]);
     const profileNotice = await api.notice({ target_kind: 'profile', target_id: r.userId, category: 'privacy' });
     const q = AdminNoticeDetail.parse((await mod.call('GET', `/api/admin/notices/${profileNotice}`)).body);
-    expect(q.target).toEqual({ kind: 'profile', handle: r.handle, display_name: 'Member', restricted: true });
+    expect(q.target).toEqual({
+      kind: 'profile',
+      user_id: r.userId,
+      handle: r.handle,
+      display_name: 'Member',
+      restricted: true,
+    });
   });
 
   it('a target that no longer exists is gone', async () => {

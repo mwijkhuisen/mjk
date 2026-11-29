@@ -38,6 +38,8 @@ export const AdminTarget = z.discriminatedUnion('kind', [
     state: z.enum(['visible', 'removed']),
     museum_id: z.uuid(),
     museum_name: z.string(),
+    /** The author's user id, the target of a ban (null for a former member's review). */
+    user_id: z.uuid().nullable(),
     author_handle: Handle.nullable(),
     rating: z.int().min(1).max(5),
     body: z.string().nullable(),
@@ -50,12 +52,16 @@ export const AdminTarget = z.discriminatedUnion('kind', [
     id: z.uuid(),
     state: z.string().max(40),
     review_id: z.uuid().nullable(),
+    /** The uploader's user id, the target of a ban. */
+    user_id: z.uuid(),
     public_key: z.string().nullable(),
     width: z.int().nullable(),
     height: z.int().nullable(),
   }),
   z.strictObject({
     kind: z.literal('profile'),
+    /** The member's user id, the target of a ban. */
+    user_id: z.uuid(),
     handle: Handle,
     display_name: z.string().nullable(),
     restricted: z.boolean(),

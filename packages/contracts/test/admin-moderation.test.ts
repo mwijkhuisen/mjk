@@ -163,7 +163,8 @@ describe('answers', () => {
     expect(AdminTarget.safeParse({ kind: 'gone' }).success).toBe(true);
     expect(AdminTarget.safeParse({ kind: 'gone', x: 1 }).success).toBe(false);
     expect(
-      AdminTarget.safeParse({ kind: 'profile', handle: 'maria_1', display_name: null, restricted: false }).success,
+      AdminTarget.safeParse({ kind: 'profile', user_id: id, handle: 'maria_1', display_name: null, restricted: false })
+        .success,
     ).toBe(true);
     expect(AdminTarget.safeParse({ kind: 'user' }).success).toBe(false);
   });

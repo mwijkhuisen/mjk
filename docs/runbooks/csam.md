@@ -15,7 +15,7 @@ Read the explanation and the target. Write down, in your own private notes (neve
 
 - the notice's id (the reference for the authorities);
 - the target: for a photo, its `id`, `public_key`, `width` and `review_id`; for a review, its `id`. A review's live photos, with their ids, `public_key`s and published `widths`, are in its public JSON, `https://<domain>/api/v1/reviews/<review id>` (no image is loaded); a photo still pending is not listed there and is reported by its own id;
-- the uploader: the removal's answer in §2 names them as `affected_handle`. The ban in §3 needs the member's id, which the admin JSON does not show yet [U P3c PR 2: the admin screens show it; until then the owner looks it up on the VM].
+- the uploader: the notice's `target.user_id` (the member's id, which the ban in §3 takes; the removal's answer in §2 also names them as `affected_handle`).
 
 Write the `public_key` and the widths down **before** the removal: the `media_delete` job deletes the photo's row, and you need them for the edge purge in §5.
 
@@ -70,7 +70,7 @@ await fetch('/api/admin/actions', {
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify({
     target_kind: 'user',
-    target_id: '<member id>',
+    target_id: '<member id: target.user_id of the notice>',
     type: 'ban',
     ground_kind: 'law',
     ground_ref: 'csam',
