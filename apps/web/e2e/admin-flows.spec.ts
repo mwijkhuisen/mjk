@@ -234,7 +234,9 @@ test('@photos a notice from the report form is opened and decided with no action
     .getByRole('link', { name: t('admin_nav_notices'), exact: true })
     .click();
   await page.getByRole('button', { name: t('admin_state_decided'), exact: true }).click();
-  await expect(page.locator('main li').filter({ has: link })).toContainText(t('admin_decision_none'));
+  // `has` is relative to each row, so its locator names the link inside the row (not from `main`).
+  const row = page.locator('main li').filter({ has: page.locator(`a[href="/meldingen/${reference}"]`) });
+  await expect(row).toContainText(t('admin_decision_none'));
 });
 
 test('@photos the member screen: a lookup by handle, the role control only for an admin, a role change refused for a moderator', async ({
