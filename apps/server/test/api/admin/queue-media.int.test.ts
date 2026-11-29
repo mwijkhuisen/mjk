@@ -154,4 +154,42 @@ describe('POST /media/:id/approve', () => {
       expect(await api.count('SELECT count(*) AS n FROM moderation_action WHERE target_id = $1', [id])).toBe(0);
     }
   });
+
+  it('after a failed publish a photo can be approved again: the new moderator, a new action and one new job', async () => {
+    const photo = await waiting();
+    expect((await approve(mod, photo.id)).status).toBe(201);
+    const setJobs = (state: string) =>
+      api.p.owner.query(`UPDATE job SET state = $2 WHERE kind = 'media_publish' AND payload->>'media_id' = $1`, [
+        photo.id,
+        state,
+      ]);
+
+    // A running publish still counts as live.
+    await setJobs('running');
+    expect((await approve(admin, photo.id)).status).toBe(409);
+    expect(await publishJobs(photo.id)).toBe(1);
+
+    await setJobs('failed');
+    const again = await approve(admin, photo.id);
+    expect(again.status).toBe(201);
+    expect(ActionResult.parse(again.body).action).toMatchObject({ type: 'approve', target_id: photo.id });
+    expect(await publishJobs(photo.id)).toBe(2);
+    expect(
+      await api.count(
+        `SELECT count(*) AS n FROM job WHERE kind = 'media_publish' AND payload->>'media_id' = $1 AND state = 'queued'`,
+        [photo.id],
+      ),
+    ).toBe(1);
+    const [row] = await api.rows<{ decided_by: string }>('SELECT decided_by FROM media WHERE id = $1', [photo.id]);
+    expect(row?.decided_by).toBe(admin.id);
+    expect(
+      await api.count(`SELECT count(*) AS n FROM moderation_action WHERE target_id = $1 AND type = 'approve'`, [
+        photo.id,
+      ]),
+    ).toBe(2);
+
+    // The new job is live again: a third approval is a 409.
+    expect((await approve(mod, photo.id)).status).toBe(409);
+    expect(await publishJobs(photo.id)).toBe(2);
+  });
 });

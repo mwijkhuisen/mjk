@@ -150,8 +150,20 @@ async function apply(
       if (input.type === 'approve') {
         // A moderator's approval (P3c PR 2): a photo that waits, on a review, of a member who is still active. The
         // worker's media_publish accepts `decided_by` in place of the owner's trust, then publishes it.
-        // Approved once is enough: a second approval while media_publish has not run yet is a 409, not a second job.
-        if (m.state !== 'pending_review' || m.review_id === null || m.decided_by !== null) return refuse('state');
+        // A second approval while a media_publish for the photo is queued or running is a 409, not a second job;
+        // once that job has failed (or ended without publishing), approving again names the new moderator and
+        // queues a new one.
+        if (m.state !== 'pending_review' || m.review_id === null) return refuse('state');
+        if (m.decided_by !== null) {
+          const live = await trx
+            .selectFrom('job')
+            .select('id')
+            .where('kind', '=', MEDIA_PUBLISH_JOB)
+            .where(sql<string>`payload->>'media_id'`, '=', id)
+            .where('state', 'in', ['queued', 'running'])
+            .executeTakeFirst();
+          if (live !== undefined) return refuse('state');
+        }
         const owner = await trx.selectFrom('app_user').select('status').where('id', '=', m.user_id).executeTakeFirst();
         if (owner?.status !== 'active') return refuse('state');
         await trx.updateTable('media').set({ decided_by: actor.id }).where('id', '=', id).execute();
