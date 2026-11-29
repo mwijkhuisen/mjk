@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ActionResult, AdminNoticeDetail, AdminNoticeList, ErrorBody } from '@mjk/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { addReview } from '../../reviews/fixtures.ts';
 import { type AdminApi, openAdminApi, type Staff, useAccessCerts } from './harness.ts';
 
 // P3c WP1.6: the notice queue. The lists (order, cursor, age, urgent and runbook, appeals left out), the detail
@@ -413,6 +414,40 @@ describe('POST /notices/:id/decision', () => {
     expect(await api.count('SELECT count(*) AS n FROM moderation_action WHERE notice_id = $1', [id])).toBe(1);
     expect(await decisionMail(id)).toBe(1);
     expect(await auditRows(id)).toHaveLength(1);
+  });
+
+  it('nobody decides a notice about their own review, photo or profile: 409 before any write (P3c security review L1)', async () => {
+    const museumId = (await api.p.visible(5)).id;
+    const visitId = await api.p.addVisit(mod.id, museumId);
+    const reviewId = await addReview(api.p, { userId: mod.id, museumId, visitId, rating: 4, body: 'Mijn eigen.' });
+    const photoId = await api.photo(mod.id, museumId, reviewId, 'approved');
+    const ids = [
+      await api.notice({ target_id: reviewId }),
+      await api.notice({ target_kind: 'media', target_id: photoId }),
+      await api.notice({ target_kind: 'profile', target_id: mod.id }),
+    ];
+    for (const id of ids) {
+      for (const body of [
+        { decision: 'no_action' },
+        {
+          decision: 'action_taken',
+          action: { target_kind: 'profile', target_id: mod.id, type: 'restrict', ...TERMS },
+        },
+      ]) {
+        const res = await mod.call('POST', `/api/admin/notices/${id}/decision`, body);
+        expect(res.status, id).toBe(409);
+        expect(ErrorBody.parse(res.body)).toEqual({ error: 'conflict' });
+      }
+      expect(
+        (await api.rows<{ decision: string | null }>('SELECT decision FROM notice WHERE id = $1', [id]))[0]?.decision,
+      ).toBeNull();
+      expect(await decisionMail(id)).toBe(0);
+      expect(await auditRows(id)).toEqual([]);
+    }
+    // Another member of staff decides it.
+    expect((await admin.call('POST', `/api/admin/notices/${ids[0]}/decision`, { decision: 'no_action' })).status).toBe(
+      204,
+    );
   });
 
   it('an appeal, an unknown notice, a bad id and a bad body', async () => {

@@ -11,7 +11,8 @@ import { enqueueStats } from '../reviews/stats-queue.ts';
 // inside the route's transaction. It locks the target row first, checks its state, applies the effect, writes one
 // `moderation_action` row and, for a statement of reasons to a member, queues its mail. It writes no `audit_log`
 // row (the route writes one per request), and a refusal returns before any write. Every action is by hand
-// (`automated` false, owner N5). The clock is the database's.
+// (`automated` false, owner N5), and never on the actor's own content, profile or account (`self`, P3c security review L1).
+// The clock is the database's.
 
 export type Actor = { id: string; role: 'moderator' | 'admin' };
 export type ActionInput = ActionRequest & { noticeId?: string | null };
@@ -100,6 +101,7 @@ async function apply(
         .forUpdate()
         .executeTakeFirst();
       if (r === undefined) return refuse('not_found');
+      if (r.user_id === actor.id) return refuse('self');
       const remove = input.type === 'remove';
       if (r.state !== (remove ? 'visible' : 'removed')) return refuse('state');
       await trx
@@ -127,6 +129,7 @@ async function apply(
         .forUpdate()
         .executeTakeFirst();
       if (m === undefined) return refuse('not_found');
+      if (m.user_id === actor.id) return refuse('self');
       if (m.state !== (input.type === 'remove' ? 'approved' : 'pending_review')) return refuse('state');
       await markRemoved(trx, [id]);
       return { affected: m.user_id, ...(m.sha256 === null ? {} : { sha256: m.sha256 }) };
@@ -139,6 +142,7 @@ async function apply(
         .forUpdate()
         .executeTakeFirst();
       if (u === undefined || u.status === 'deleted') return refuse('not_found');
+      if (id === actor.id) return refuse('self');
       const restrict = input.type === 'restrict';
       if ((u.profile_restricted_at === null) !== restrict) return refuse('state');
       await trx

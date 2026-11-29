@@ -197,6 +197,15 @@ async function targetOf(db: Db, n: { id: string; target_kind: string; target_id:
   }
 }
 
+/** The member a notice's target belongs to (a review's or a photo's author, a profile's member), or null. */
+async function ownerOf(db: Db, kind: string, id: string): Promise<string | null> {
+  if (kind === 'profile') return id;
+  const table = kind === 'review' ? 'review' : kind === 'media' ? 'media' : undefined;
+  if (table === undefined) return null;
+  const row = await db.selectFrom(table).select('user_id').where('id', '=', id).executeTakeFirst();
+  return row?.user_id ?? null;
+}
+
 export const mountNotices: AdminMount = (admin, { db }) => {
   admin.get('/notices', async (c) => {
     requireStaff(c);
@@ -236,12 +245,14 @@ export const mountNotices: AdminMount = (admin, { db }) => {
       // The lock first: a second moderator's decision waits here and then sees the first one's.
       const n = await trx
         .selectFrom('notice')
-        .select(['category', 'decision', 'notifier_email'])
+        .select(['category', 'decision', 'notifier_email', 'target_kind', 'target_id'])
         .where('id', '=', id)
         .forUpdate()
         .executeTakeFirst();
       if (n === undefined || n.category === 'appeal') throw new ApiError('not_found');
       if (n.decision !== null) throw new ApiError('conflict');
+      // Nobody decides a notice about their own content or profile, `no_action` included (P3c security review L1).
+      if ((await ownerOf(trx, n.target_kind, n.target_id)) === actor.id) throw new ApiError('conflict');
       const taken =
         body.decision === 'action_taken'
           ? await takeActionOrThrow(trx, actor, { ...body.action, noticeId: id })

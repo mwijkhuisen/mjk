@@ -420,6 +420,40 @@ describe('bans', () => {
   });
 });
 
+describe('self', () => {
+  it('nobody acts on their own review, photo or profile (P3c security review L1); another moderator may', async () => {
+    const m = await reviewWithPhotos();
+    const pending = await photoOf('pending_review');
+    await p.owner.query("UPDATE app_user SET role = 'moderator' WHERE id = $1", [m.userId]);
+    await p.owner.query("UPDATE app_user SET role = 'admin' WHERE id = $1", [pending.userId]);
+    const me: Actor = { id: m.userId, role: 'moderator' };
+    const meAdmin: Actor = { id: pending.userId, role: 'admin' };
+    const review = (type: string) => ({
+      target_kind: 'review',
+      target_id: m.reviewId,
+      type,
+      ...(type === 'remove' ? TERMS : {}),
+    });
+    const profile = (type: string) => ({
+      target_kind: 'profile',
+      target_id: m.userId,
+      type,
+      ...(type === 'restrict' ? TERMS : {}),
+    });
+    await refused(me, review('remove'), 'self');
+    await refused(me, { target_kind: 'media', target_id: m.photos.live, type: 'remove', ...TERMS }, 'self');
+    await refused(meAdmin, { target_kind: 'media', target_id: pending.mediaId, type: 'reject', ...TERMS }, 'self');
+    await refused(me, profile('restrict'), 'self');
+    // Restoring what another moderator removed or restricted is refused too.
+    await ok(mod, review('remove'));
+    await refused(me, review('restore'), 'self');
+    await ok(mod, profile('restrict'));
+    await refused(me, profile('restore'), 'self');
+    await ok(admin, review('restore'));
+    await ok(admin, profile('restore'));
+  });
+});
+
 it('takeAction writes no audit_log row', async () => {
   expect(await count('SELECT count(*) AS n FROM audit_log')).toBe(0);
 });
