@@ -164,7 +164,7 @@ describe('sign-up', () => {
 
 describe('the anonymous mail budget (A§17.7)', () => {
   it('the 21st sign-up in a day → 429 with Retry-After, while a sign-in code still goes out', async () => {
-    await a.admin.query("DELETE FROM rate_limit WHERE bucket = 'signup_site_day'");
+    await a.admin.query("DELETE FROM rate_limit WHERE bucket = 'anon_mail_site_day'");
     const shared = await invite(100);
     const answers: number[] = [];
     for (let i = 0; i < 21; i++) answers.push((await signup({ invite: shared })).res.status);

@@ -1,3 +1,4 @@
+import type { AdminMount } from './admin.ts';
 import { type ApiApp, type ApiDeps, buildApp, type Mount, mountCatalogue } from './app.ts';
 import { mountAuth } from './routes/auth.ts';
 import { mountAuthPasskey } from './routes/auth-passkey.ts';
@@ -40,9 +41,16 @@ export const mountAccounts: Mount = (v1, d) => {
   mountMedia(v1, d);
 };
 
+/** The admin host's routes (P3c), mounted behind adminRoutes()'s gate. */
+export const ADMIN_MOUNTS: readonly AdminMount[] = [];
+
 export function createApp(deps: ApiDeps): ApiApp {
-  return buildApp(deps, (v1, d) => {
-    mountCatalogue(v1, d);
-    if (d.keys !== undefined && d.site !== undefined) mountAccounts(v1, d);
-  });
+  return buildApp(
+    deps,
+    (v1, d) => {
+      mountCatalogue(v1, d);
+      if (d.keys !== undefined && d.site !== undefined) mountAccounts(v1, d);
+    },
+    ADMIN_MOUNTS,
+  );
 }
