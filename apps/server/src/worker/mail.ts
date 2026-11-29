@@ -180,7 +180,7 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
   // P3c's moderation mails (A§13.1, A§17.7). Ids only: the address and the locale are read when the mail goes, and
   // each mail's `*_sent_at` is set after the send, so a retry or a second job never sends it twice. The receipt uses
   // the 50 % tier, the other four the 70 % one, none the reserve. A mail that cannot go yet waits (P3c D6): the same
-  // job again, never a drop.
+  // job again, never a drop; only the admins' urgent alert is dropped over its tier (P3c review M3).
   type Moderation = z.infer<typeof MailModerationPayload>;
   const NOTICE_MAX_AGE = 7 * 86_400_000;
 
@@ -406,7 +406,11 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
     // urgent_alert: the admin's id was chosen by the api; the mail holds no notice content at all.
     const admin = await memberOf(p.id, 'active');
     if (admin === undefined) return 'consumed';
-    if ((await gate(p, 'standard')) === 'consumed') return 'consumed';
+    // A late alert is worthless (P3c review M3): over its tier it is consumed unsent, never kept for next month.
+    if (await overCap('standard', { kind: MAIL_MODERATION_JOB, mail: p.mail })) {
+      logger.warn({ mail: 'urgent_alert' }, 'mail_alert_dropped');
+      return 'consumed';
+    }
     return deliver(admin.email, 'urgent_alert', admin.locale, {});
   };
 

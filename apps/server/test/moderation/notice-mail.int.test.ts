@@ -398,7 +398,7 @@ describe('urgent_alert', () => {
 });
 
 describe('the monthly cap', () => {
-  it('makes every moderation mail wait until the end of the cap month, and counts none of them', async () => {
+  it('makes every moderation mail but the alert wait until the end of the cap month, and counts none of them', async () => {
     await mailSent(7); // 70 % of 10
     const env = { MJK_MAIL_CAP: '10' };
     const n = await notice();
@@ -406,13 +406,11 @@ describe('the monthly cap', () => {
     const act = await action();
     const ap = await appeal('moderation_action', act.id);
     await decide(ap, 'appeal_granted');
-    const admin = await a.newUser({ role: 'admin' });
     const jobs: [ModerationMail, string][] = [
       ['receipt', n],
       ['decision', n],
       ['sor', act.id],
       ['appeal_decision', ap],
-      ['urgent_alert', admin.id],
     ];
     for (const [mail, id] of jobs) {
       const { sent, r, lines } = await run(mail, id, env);
@@ -431,6 +429,22 @@ describe('the monthly cap', () => {
     expect((await q(`SELECT 1 FROM rate_limit WHERE bucket = $1`, [BUCKETS.anonMailSiteDay.name])).rowCount).toBe(0);
     expect(await column('notice', 'ack_sent_at', n)).toBeNull();
     expect((await q(`SELECT count FROM rate_limit WHERE bucket = 'mail_sent'`)).rows[0].count).toBe(7);
+  });
+
+  it('drops the urgent alert over its tier with one fixed line, and never keeps it for later', async () => {
+    await mailSent(7);
+    const admin = await a.newUser({ role: 'admin' });
+    const { sent, r, lines } = await run('urgent_alert', admin.id, { MJK_MAIL_CAP: '10' });
+    expect(r).toBe('consumed');
+    expect(sent).toEqual([]);
+    expect(lines.filter((l) => l.msg === 'mail_alert_dropped')).toEqual([
+      expect.objectContaining({ mail: 'urgent_alert' }),
+    ]);
+    expect(JSON.stringify(lines)).not.toContain(admin.email);
+    expect(await waiting()).toEqual([]);
+    // Under its tier it goes.
+    await q(`UPDATE rate_limit SET count = 6 WHERE bucket = 'mail_sent'`);
+    expect((await run('urgent_alert', admin.id, { MJK_MAIL_CAP: '10' })).sent).toHaveLength(1);
   });
 
   it('a receipt waits at 50 % of the cap while a statement of reasons still goes at 60 %', async () => {
