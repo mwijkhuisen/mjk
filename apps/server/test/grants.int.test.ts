@@ -53,8 +53,10 @@ const PASSPORT_TABLES = ['visit', 'wishlist', 'visit_import', 'data_export'] as 
 const REVIEW_TABLES = ['review', 'review_revision', 'museum_stats'] as const;
 // P3b: photos and the Commons image (db/migrations/20261130000001_media.sql).
 const MEDIA_TABLES = ['media', 'media_chunk', 'media_variant', 'blocked_hash', 'museum_image'] as const;
+// P3c: notices and moderation actions (db/migrations/20261201000001_moderation.sql).
+const MODERATION_TABLES = ['notice', 'moderation_action'] as const;
 const P1A = [...TABLES, VIEW];
-const ALL = [...P1A, ...AUTH_TABLES, ...PASSPORT_TABLES, ...REVIEW_TABLES, ...MEDIA_TABLES];
+const ALL = [...P1A, ...AUTH_TABLES, ...PASSPORT_TABLES, ...REVIEW_TABLES, ...MEDIA_TABLES, ...MODERATION_TABLES];
 // P1b's public views: the only objects mjk_ssr may read (A§8).
 const PUB_VIEWS = [
   'pub_museum',
@@ -90,7 +92,7 @@ const TABLE_LEVEL: Record<(typeof LOGINS)[number], Record<string, readonly strin
     rate_limit: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
     invite: ['DELETE'],
     content_ip_log: ['DELETE'],
-    audit_log: ['INSERT'],
+    // P3c: INSERT on six columns only, so no table-level INSERT (the column grants are tested in moderation/)
     // P2c: the export job and the purges
     visit: ['SELECT'],
     wishlist: ['SELECT'],
@@ -120,7 +122,7 @@ const TABLE_LEVEL: Record<(typeof LOGINS)[number], Record<string, readonly strin
     auth_challenge: ['SELECT', 'INSERT'],
     invite: ['SELECT', 'INSERT'],
     rate_limit: ['SELECT', 'INSERT', 'UPDATE'],
-    audit_log: ['SELECT', 'INSERT'],
+    audit_log: ['SELECT'], // P3c: INSERT on six columns only
     content_ip_log: ['INSERT'],
     passkey: ['SELECT', 'INSERT', 'DELETE'], // P2b
     visit: ['SELECT', 'INSERT', 'DELETE'],
@@ -128,13 +130,16 @@ const TABLE_LEVEL: Record<(typeof LOGINS)[number], Record<string, readonly strin
     visit_import: ['SELECT', 'INSERT', 'DELETE'],
     data_export: ['SELECT', 'INSERT'],
     review: ['SELECT', 'INSERT', 'DELETE'], // P3a
-    review_revision: ['INSERT'],
+    review_revision: ['SELECT', 'INSERT'], // P3c: a moderator reads what a review said before an edit
     // P3b: the upload and moderation paths (column grants below)
     media: ['SELECT', 'INSERT', 'DELETE'],
     media_chunk: ['SELECT', 'INSERT', 'DELETE'],
     media_variant: ['SELECT'],
-    blocked_hash: ['SELECT'],
+    blocked_hash: ['SELECT', 'INSERT'], // P3c
     museum_image: ['SELECT'],
+    // P3c: column grants for the inserts and updates (moderation/grants.int.test.ts)
+    notice: ['SELECT'],
+    moderation_action: ['SELECT'],
   },
   mjk_ssr: { ...PUB_SELECT },
   // pg_read_all_data: SELECT on everything and nothing else
@@ -712,6 +717,7 @@ describe('P2a: the accounts grants', () => {
         'ban_reason',
         'settings',
         'trusted_at', // P3b: the admin user trust CLI
+        'profile_restricted_at', // P3c
       ],
       session: ['expires_at', 'last_used_at'],
       email_code: ['attempts', 'used_at'],

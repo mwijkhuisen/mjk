@@ -37,6 +37,7 @@ export interface AppUser {
   id: Generated<string>;
   invite_id: string | null;
   password_hash: string | null;
+  profile_restricted_at: Timestamp | null;
   role: Generated<string>;
   settings: Generated<Json>;
   status: Generated<string>;
@@ -185,6 +186,24 @@ export interface MkListVersion {
   published_on: string;
 }
 
+export interface ModerationAction {
+  actor_id: string | null;
+  affected_user_id: string | null;
+  automated: Generated<boolean>;
+  created_at: Generated<Timestamp>;
+  facts: string | null;
+  ground_kind: string | null;
+  ground_ref: string | null;
+  id: Generated<string>;
+  notice_id: string | null;
+  removed_text: string | null;
+  sor_sent_at: Timestamp | null;
+  target_id: string;
+  target_kind: string;
+  type: string;
+  until: Timestamp | null;
+}
+
 export interface Municipality {
   cbs_code: string;
   name: string;
@@ -323,6 +342,23 @@ export interface MuseumSyncRun {
   rce_rows: number | null;
   started_at: Generated<Timestamp>;
   wikidata_rows: number | null;
+}
+
+export interface Notice {
+  ack_sent_at: Timestamp | null;
+  category: string;
+  decided_at: Timestamp | null;
+  decision: string | null;
+  decision_sent_at: Timestamp | null;
+  explanation: string;
+  good_faith: boolean | null;
+  id: Generated<string>;
+  locale: string;
+  notifier_email: string | null;
+  notifier_name: string | null;
+  received_at: Generated<Timestamp>;
+  target_id: string;
+  target_kind: string;
 }
 
 export interface Passkey {
@@ -557,6 +593,7 @@ export interface DB {
   mk_list: MkList;
   mk_list_member: MkListMember;
   mk_list_version: MkListVersion;
+  moderation_action: ModerationAction;
   municipality: Municipality;
   museum: Museum;
   museum_alias: MuseumAlias;
@@ -566,6 +603,7 @@ export interface DB {
   museum_source_row: MuseumSourceRow;
   museum_stats: MuseumStats;
   museum_sync_run: MuseumSyncRun;
+  notice: Notice;
   passkey: Passkey;
   province: Province;
   pub_media: PubMedia;

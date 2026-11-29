@@ -56,24 +56,25 @@ const columnGrants = async (login: string, table: string, privilege: 'SELECT' | 
 describe('column grants', () => {
   it('mjk_api updates only the visit, the rating, the aspects, the body and the edit time of a review', async () => {
     expect(await columnGrants('mjk_api', 'review', 'UPDATE')).toEqual(
-      sorted(['visit_id', 'rating', ...ASPECTS, 'body', 'edited_at']),
+      sorted(['visit_id', 'rating', ...ASPECTS, 'body', 'edited_at', 'state']), // state: P3c, a moderator's removal
     );
     expect(await columnGrants('mjk_api', 'review', 'INSERT')).toEqual(sorted(await columnsOf('review')));
     expect(await columnGrants('mjk_api', 'review', 'SELECT')).toEqual(sorted(await columnsOf('review')));
-    for (const col of ['id', 'user_id', 'museum_id', 'state', 'former_member', 'former_visited_on', 'created_at'])
+    for (const col of ['id', 'user_id', 'museum_id', 'former_member', 'former_visited_on', 'created_at'])
       expect(await attempt(p.pools.api, `UPDATE review SET ${col} = ${col} WHERE false`), col).toBe(DENIED);
     expect(await attempt(p.pools.api, 'UPDATE review SET rating = rating WHERE false')).toBe('ok');
     expect(await attempt(p.pools.api, 'UPDATE review SET edited_at = now() WHERE false')).toBe('ok');
   });
 
-  it('mjk_api only inserts revisions: no read, no change, no delete', async () => {
+  it('mjk_api inserts and reads revisions (P3c: the moderator reads them): no change, no delete', async () => {
     expect(await columnGrants('mjk_api', 'review_revision', 'INSERT')).toEqual(
       sorted(await columnsOf('review_revision')),
     );
-    expect(await columnGrants('mjk_api', 'review_revision', 'SELECT')).toEqual([]);
+    expect(await columnGrants('mjk_api', 'review_revision', 'SELECT')).toEqual(
+      sorted(await columnsOf('review_revision')),
+    );
     expect(await columnGrants('mjk_api', 'review_revision', 'UPDATE')).toEqual([]);
-    expect(await attempt(p.pools.api, 'SELECT 1 FROM review_revision LIMIT 1')).toBe(DENIED);
-    expect(await attempt(p.pools.api, 'SELECT count(*) FROM review_revision')).toBe(DENIED);
+    expect(await attempt(p.pools.api, 'SELECT 1 FROM review_revision LIMIT 1')).toBe('ok');
     expect(await attempt(p.pools.api, 'UPDATE review_revision SET rating = rating WHERE false')).toBe(DENIED);
     expect(await attempt(p.pools.api, 'DELETE FROM review_revision')).toBe(DENIED);
   });

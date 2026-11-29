@@ -51,7 +51,7 @@ describe('grants', () => {
       media: ['SELECT', 'INSERT', 'DELETE'],
       media_chunk: ['SELECT', 'INSERT', 'DELETE'],
       media_variant: ['SELECT'],
-      blocked_hash: ['SELECT'],
+      blocked_hash: ['SELECT', 'INSERT'], // P3c
       museum_image: ['SELECT'],
     },
     mjk_worker: {

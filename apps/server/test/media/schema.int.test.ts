@@ -9,6 +9,7 @@ const CHECK = '23514';
 const UNIQUE = '23505';
 // RESTRICT raises restrict_violation (NO ACTION would raise 23503).
 const FK_RESTRICT = '23001';
+const FK = '23503';
 
 let p: PassportDb;
 let museumId: string;
@@ -224,8 +225,9 @@ describe('blocked_hash', () => {
     expect(await insert('blocked_hash', { sha256: SHA, reason: 'illegal' })).toBe('ok');
     expect(await insert('blocked_hash', { sha256: Buffer.alloc(3), reason: 'illegal' })).toBe(CHECK);
     expect(await insert('blocked_hash', { sha256: SHA, reason: 'Bad Reason' })).toBe(CHECK);
+    // P3c: moderation_action_id is a foreign key now (moderation/schema.int.test.ts).
     expect(await insert('blocked_hash', { sha256: SHA, reason: 'x', moderation_action_id: crypto.randomUUID() })).toBe(
-      'ok',
+      FK,
     );
     await p.owner.query("INSERT INTO blocked_hash (sha256, reason) VALUES ($1, 'x')", [SHA]);
     expect(await insert('blocked_hash', { sha256: SHA, reason: 'y' })).toBe(UNIQUE);
