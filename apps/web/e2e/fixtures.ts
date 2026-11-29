@@ -21,7 +21,7 @@ const GL_STALL =
 
 /**
  * The guard every spec uses. After each test that opened a page it asserts: no CSP violation, no request to a
- * host other than the base URL's host or `media.` + it (A§18), no console error or warning and no page error.
+ * host other than the base URL's host or `media.<domain>` (the base URL's host without a leading `admin.`; A§18), no console error or warning and no page error.
  * A spec that expects one (a 404 page's "Failed to load resource") lists it in `allowedConsole`.
  */
 export const test = base.extend<{ allowedConsole: RegExp[]; guard: undefined }>({
@@ -63,7 +63,8 @@ export const test = base.extend<{ allowedConsole: RegExp[]; guard: undefined }>(
       await use(undefined);
 
       const host = new URL(baseURL ?? '').host;
-      const allowed = new Set([host, `media.${host}`]);
+      // The admin host's media origin is the public domain's (`media.mjk.test`), never `media.admin.mjk.test`.
+      const allowed = new Set([host, `media.${host.replace(/^admin\./, '')}`]);
       const offHost = urls.filter((u) => /^(https?|wss?):/.test(u) && !allowed.has(new URL(u).host));
       expect(violations, 'CSP violations').toEqual([]);
       expect(offHost, 'requests to other hosts').toEqual([]);
