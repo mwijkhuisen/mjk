@@ -1,6 +1,8 @@
 import { mountActions } from './admin/actions.ts';
 import { mountAppeals as mountAdminAppeals } from './admin/appeals.ts';
+import { mountMedia as mountAdminMedia } from './admin/media.ts';
 import { mountNotices } from './admin/notices.ts';
+import { mountQueue } from './admin/queue.ts';
 import type { AdminMount } from './admin.ts';
 import { type ApiApp, type ApiDeps, buildApp, type Mount, mountCatalogue } from './app.ts';
 import { mountAppeals } from './routes/appeals.ts';
@@ -51,7 +53,13 @@ export const mountAccounts: Mount = (v1, d) => {
 };
 
 /** The admin host's routes (P3c), mounted behind adminRoutes()'s gate. */
-export const ADMIN_MOUNTS: readonly AdminMount[] = [mountNotices, mountActions, mountAdminAppeals];
+export const ADMIN_MOUNTS: readonly AdminMount[] = [
+  mountNotices,
+  mountActions,
+  mountAdminAppeals,
+  mountQueue,
+  mountAdminMedia,
+];
 
 export function createApp(deps: ApiDeps): ApiApp {
   return buildApp(

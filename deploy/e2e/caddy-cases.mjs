@@ -471,6 +471,26 @@ async function echoCases() {
       headersAre(expect, res, ADMIN_HEADERS, path);
     });
   }
+  // P3c PR 2: a moderator's preview of a pending photo keeps the api's sandbox CSP on the admin host, with the other
+  // admin headers; every other admin api path keeps the admin CSP.
+  const adminPreview = '/api/admin/media/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b/preview';
+  await check(`admin: ${adminPreview} has default-src 'none'; sandbox`, async (expect) => {
+    const res = await send('edge', `${adminPreview}?w=400`, { host: ADMIN });
+    reached(expect, res, 'api');
+    headersAre(
+      expect,
+      res,
+      { ...ADMIN_HEADERS, 'content-security-policy': "default-src 'none'; sandbox" },
+      adminPreview,
+    );
+  });
+  for (const path of [`${adminPreview}/x`, '/api/admin/media/x/preview', '/api/admin/queue']) {
+    await check(`admin: ${path} keeps the admin CSP`, async (expect) => {
+      const res = await send('edge', path, { host: ADMIN });
+      reached(expect, res, 'api');
+      headersAre(expect, res, ADMIN_HEADERS, path);
+    });
+  }
   await check('admin: a body over 64 KiB is a 413 with the admin headers', async (expect) => {
     const res = await send('edge', '/api/admin/x', { host: ADMIN, method: 'POST', body: Buffer.alloc(64 * 1024 + 1) });
     statusIs(expect, res, 413, '413');

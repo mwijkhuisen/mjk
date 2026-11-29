@@ -5,7 +5,9 @@ import type { Db } from '../db/kysely.ts';
 import type { ModerationAction } from '../db/types.ts';
 import { enqueueMailModeration } from '../mail/payloads.ts';
 import { markRemoved } from '../media/remove.ts';
+import { MEDIA_PUBLISH_JOB } from '../media/types.ts';
 import { enqueueStats } from '../reviews/stats-queue.ts';
+import { enqueueIn } from '../worker/queue.ts';
 
 // The moderation core (P3c; A§8 `moderation_action`, A§9 bans, A§12 removal, A§13.1): one action on one target,
 // inside the route's transaction. It locks the target row first, checks its state, applies the effect, writes one
@@ -15,7 +17,17 @@ import { enqueueStats } from '../reviews/stats-queue.ts';
 // The clock is the database's.
 
 export type Actor = { id: string; role: 'moderator' | 'admin' };
-export type ActionInput = ActionRequest & { noticeId?: string | null };
+/** A moderator's approval of a pending photo (P3c PR 2): only through `POST /api/admin/media/:id/approve`. */
+type ApproveInput = {
+  target_kind: 'media';
+  target_id: string;
+  type: 'approve';
+  ground_kind?: undefined;
+  ground_ref?: undefined;
+  facts?: undefined;
+  until?: undefined;
+};
+export type ActionInput = (ActionRequest | ApproveInput) & { noticeId?: string | null };
 export type Refusal = 'not_found' | 'state' | 'staff_target' | 'self' | 'until';
 export type ActionOutcome =
   | { ok: true; action: Selectable<ModerationAction>; sameFile: string[] }
@@ -75,11 +87,16 @@ export async function takeAction(trx: Db, actor: Actor, input: ActionInput): Pro
     ).map((r) => r.id);
   }
   // Owner Q3: a ban, and a removal or rejection under the law, ends the member's trust; a terms removal does not.
+  // The hold keeps the automatic rule from promoting the member again; only a moderator's own setting lifts it.
   if (
     effect.affected !== null &&
     (input.type === 'ban' || (law && (input.type === 'remove' || input.type === 'reject')))
   )
-    await trx.updateTable('app_user').set({ trusted_at: null }).where('id', '=', effect.affected).execute();
+    await trx
+      .updateTable('app_user')
+      .set({ trusted_at: null, trust_hold_at: sql<Date>`now()` })
+      .where('id', '=', effect.affected)
+      .execute();
   if (effect.affected !== null && isSor(input.type)) await enqueueMailModeration(trx, { mail: 'sor', id: action.id });
   return { ok: true, action, sameFile };
 }
@@ -124,12 +141,23 @@ async function apply(
       // The row is deleted by media_delete later, so the hash and the owner are read now.
       const m = await trx
         .selectFrom('media')
-        .select(['state', 'sha256', 'user_id'])
+        .select(['state', 'sha256', 'user_id', 'review_id', 'decided_by'])
         .where('id', '=', id)
         .forUpdate()
         .executeTakeFirst();
       if (m === undefined) return refuse('not_found');
       if (m.user_id === actor.id) return refuse('self');
+      if (input.type === 'approve') {
+        // A moderator's approval (P3c PR 2): a photo that waits, on a review, of a member who is still active. The
+        // worker's media_publish accepts `decided_by` in place of the owner's trust, then publishes it.
+        // Approved once is enough: a second approval while media_publish has not run yet is a 409, not a second job.
+        if (m.state !== 'pending_review' || m.review_id === null || m.decided_by !== null) return refuse('state');
+        const owner = await trx.selectFrom('app_user').select('status').where('id', '=', m.user_id).executeTakeFirst();
+        if (owner?.status !== 'active') return refuse('state');
+        await trx.updateTable('media').set({ decided_by: actor.id }).where('id', '=', id).execute();
+        await enqueueIn(trx, MEDIA_PUBLISH_JOB, { media_id: id }, {});
+        return { affected: m.user_id };
+      }
       if (m.state !== (input.type === 'remove' ? 'approved' : 'pending_review')) return refuse('state');
       await markRemoved(trx, [id]);
       return { affected: m.user_id, ...(m.sha256 === null ? {} : { sha256: m.sha256 }) };
