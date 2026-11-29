@@ -26,6 +26,7 @@ import { STATS_RECOMPUTE_JOB, statsRecomputeJob } from './reviews/stats-job.ts';
 import { runSsr } from './ssr/server.ts';
 import { TILES_REFRESH_JOB, TILES_ROLLBACK_JOB, tilesRefreshJob, tilesRollbackJob } from './tiles/job.ts';
 import { mailJobs } from './worker/mail.ts';
+import { AUDIT_PURGE_JOB, auditPurgeJob } from './worker/purge.ts';
 import { runWorkerRole } from './worker/role.ts';
 
 /** Roles of the single server image (A§5); the first argument picks one. */
@@ -161,6 +162,7 @@ async function runWorker(env: Env, heartbeatPath: string, deps: RunDeps): Promis
       [MEDIA_PROCESS_JOB]: mediaProcessJob({ db, quarantineDir: QUARANTINE_DIR, decode: createDecode() }),
       [MEDIA_PUBLISH_JOB]: mediaPublishJob({ db, env }),
       [MEDIA_DELETE_JOB]: mediaDeleteJob({ db, env }),
+      [AUDIT_PURGE_JOB]: auditPurgeJob(db, logger),
       [COMMONS_SYNC_JOB]: commonsSyncJob({ db, env, logger }),
       [COMMONS_IMAGE_JOB]: commonsImageJob({ db, env, logger }),
     }),

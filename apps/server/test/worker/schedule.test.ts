@@ -2,6 +2,7 @@ import { afterEach, expect, it } from 'vitest';
 import type { Db } from '../../src/db/kysely.ts';
 import { silentLogger } from '../../src/lib/log.ts';
 import {
+  AUDIT_PURGE_PATTERN,
   COMMONS_SYNC_PATTERN,
   MUSEUM_SYNC_PATTERN,
   PURGE_PATTERN,
@@ -86,6 +87,16 @@ it('registers the 10-minute purge, protected against overlap', () => {
   expect(schedule.purgeCron.name).toBe('purge');
   const next = schedule.purgeCron.nextRun(new Date('2027-01-05T12:03:00Z'));
   expect(next?.toISOString()).toBe('2027-01-05T12:10:00.000Z');
+});
+
+it('registers the daily audit purge at 03:41 Amsterdam time, through the same guard', () => {
+  schedule = startSchedule({ db: {} as Db, logger: silentLogger });
+  expect(AUDIT_PURGE_PATTERN).toBe('41 3 * * *');
+  expect(schedule.auditCron.name).toBe('audit_purge');
+  expect(schedule.auditCron.options.protect).toBe(true);
+  const runs = schedule.auditCron.nextRuns(2, new Date('2027-03-27T12:00:00Z'));
+  expect(runs.map((d) => d.toISOString())).toEqual(['2027-03-28T01:41:00.000Z', '2027-03-29T01:41:00.000Z']);
+  for (const d of runs) expect(amsterdam(d)).toMatch(/03:41$/);
 });
 
 it('registers the weekly Commons check on Thursday at 04:11 Amsterdam time', () => {

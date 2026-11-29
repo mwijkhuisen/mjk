@@ -1,6 +1,10 @@
 // The mail texts (A§9, ADR-0012, ADR-0013): fixed text in NL and EN, plain text. A code mail holds the
 // code and fixed text only: the data has no field for a handle, a display name or any other submitted
 // text, so none can reach a mail. The brand and the domain come from the configuration, never from here.
+// P3c's moderation mails are the one place that quotes text a person wrote: the moderator's facts of a
+// statement of reasons (plain text, validated below). A notice's explanation and the notifier's name never come in.
+
+import { GROUNDS, type Statement } from '@mjk/contracts';
 
 export type Locale = 'nl' | 'en';
 export type MailKind =
@@ -10,7 +14,12 @@ export type MailKind =
   | 'invite'
   | 'email_changed'
   | 'passkey_added'
-  | 'export_ready';
+  | 'export_ready'
+  | 'notice_receipt'
+  | 'notice_decision'
+  | 'statement_of_reasons'
+  | 'appeal_decision'
+  | 'urgent_alert';
 
 export type TemplateData = {
   brand: string;
@@ -21,6 +30,16 @@ export type TemplateData = {
   validUntil?: string;
   /** The contact address of `email_changed` and `passkey_added`. */
   contact?: string;
+  /** A notice's id (receipt, decision, appeal decision): the reference the notifier or member can quote. */
+  reference?: string;
+  /** The reported page as a path without the language prefix (`/reviews/<id>`, `/u/<handle>`); none when it is gone. */
+  path?: string;
+  /** `action_taken` or `no_action` (decision); `appeal_granted` or `appeal_denied` (appeal decision). */
+  outcome?: string;
+  /** The appeal link's signed reference and the instant the window closes; null or absent once it cannot be used. */
+  appeal?: { reference: string; until: string } | null;
+  /** The statement of reasons of a moderation action (`statementOf`). */
+  statement?: Statement;
 };
 
 export type Rendered = { subject: string; text: string };
@@ -31,6 +50,11 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const HOST = /^[a-z0-9.-]{1,253}$/;
 const WORD = /^[^\p{Cc}]{1,100}$/u;
 const ADDRESS = /^[^\s@<>]{1,64}@[^\s@<>]{1,190}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const REFERENCE = /^[A-Za-z0-9_-]{67}$/;
+const PAGE = /^\/(?:reviews\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|u\/[a-z0-9_]{3,30})$/;
+// Control characters (the newline is taken out first), the line and paragraph separators and the bidi controls.
+const BAD_FACT_CHAR = /[\p{Cc}\u{2028}\u{2029}\u{202A}-\u{202E}\u{2066}-\u{2069}]/u;
 
 /** Thrown before any text is built; the message is fixed and quotes no value. */
 function bad(): never {
@@ -64,11 +88,189 @@ const CODE_TEXT = {
   },
 } as const;
 
+/** The moderator's text: 1 to 2,000 code points, newlines allowed, no other control character. */
+function plainFacts(facts: string): string {
+  if (facts.length === 0 || [...facts].length > 2000 || BAD_FACT_CHAR.test(facts.replaceAll('\n', ''))) bad();
+  return facts;
+}
+
+type Both = { nl: string; en: string };
+// Ground labels and actions are chosen by name, never by a computed message key.
+const GROUND_LABEL: Record<string, Both> = {
+  copyright: { nl: 'auteursrecht', en: 'copyright' },
+  portrait_right: { nl: 'portretrecht', en: 'portrait rights' },
+  privacy: { nl: 'privacy', en: 'privacy' },
+  defamation: { nl: 'smaad of laster', en: 'defamation' },
+  csam: { nl: 'seksueel misbruik van kinderen', en: 'child sexual abuse material' },
+  threat: { nl: 'bedreiging', en: 'threats' },
+  other_illegal: { nl: 'andere onwettige inhoud', en: 'other illegal content' },
+  spam: { nl: 'spam of reclame', en: 'spam or advertising' },
+  offensive: { nl: 'beledigende of kwetsende inhoud', en: 'offensive or hurtful content' },
+  off_topic: { nl: 'niet over het museum', en: 'not about the museum' },
+  not_own_work: { nl: 'niet je eigen werk', en: 'not your own work' },
+  recognisable_people: { nl: 'herkenbare mensen op de foto', en: 'recognisable people in the photo' },
+  artwork: {
+    nl: 'foto van een kunstwerk dat niet getoond mag worden',
+    en: 'photo of an artwork that may not be shown',
+  },
+  other_terms: { nl: 'een andere regel uit de voorwaarden', en: 'another rule in the terms' },
+};
+// The pairs the table allows (moderation_action_type_for_target); any other pair is refused here too.
+const WHAT_DONE: Record<string, Both> = {
+  'review/remove': { nl: 'Je review is verwijderd.', en: 'Your review was removed.' },
+  'media/reject': {
+    nl: 'Je foto is afgewezen en wordt niet getoond.',
+    en: 'Your photo was rejected and is not shown.',
+  },
+  'media/remove': { nl: 'Je foto is verwijderd.', en: 'Your photo was removed.' },
+  'profile/restrict': { nl: 'Je openbare profiel is verborgen.', en: 'Your public profile was hidden.' },
+  'user/ban': { nl: 'Je account is geblokkeerd.', en: 'Your account was blocked.' },
+};
+const OUTCOME: Record<'notice_decision' | 'appeal_decision', Record<string, Both>> = {
+  notice_decision: {
+    action_taken: { nl: 'We hebben maatregelen genomen.', en: 'We have taken action.' },
+    no_action: { nl: 'We hebben geen maatregel genomen.', en: 'We have not taken any action.' },
+  },
+  appeal_decision: {
+    appeal_granted: {
+      nl: 'Je bezwaar is toegewezen: we hebben het besluit herzien.',
+      en: 'Your appeal was granted: we have reversed the decision.',
+    },
+    appeal_denied: {
+      nl: 'Je bezwaar is afgewezen: het besluit blijft staan.',
+      en: 'Your appeal was denied: the decision stands.',
+    },
+  },
+};
+const COURT: Both = {
+  nl: 'Je kunt daarnaast altijd naar de rechter stappen.',
+  en: 'You can also always take the matter to court.',
+};
+const WHEN = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Amsterdam', dateStyle: 'short', timeStyle: 'short' });
+
+function when(iso: string): string {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) bad();
+  return WHEN.format(t);
+}
+
+/** The appeal paragraph, or '' when no appeal is open. The reference is the signed one, never an id. */
+function appealPara(nl: boolean, domain: string, appeal: TemplateData['appeal']): string {
+  if (appeal === undefined || appeal === null) return '';
+  if (!REFERENCE.test(appeal.reference)) bad();
+  const link = nl ? `https://${domain}/bezwaar#${appeal.reference}` : `https://${domain}/en/appeal#${appeal.reference}`;
+  const until = when(appeal.until);
+  return nl
+    ? `Ben je het er niet mee eens? Je kunt tot ${until} bezwaar maken:\n${link}\n\n`
+    : `Do you disagree? You can appeal until ${until}:\n${link}\n\n`;
+}
+
+/** The notice, statement, appeal and alert mails (P3c). Each one's data is validated before any text is built. */
+function renderModeration(kind: MailKind, locale: Locale, data: TemplateData): Rendered {
+  const { brand, domain } = data;
+  const nl = locale === 'nl';
+  const foot = `${brand} · ${domain}\n`;
+  const court = `${COURT[locale]}\n\n`;
+
+  // An alert with no notice content: no category, no target, no text.
+  if (kind === 'urgent_alert') {
+    return nl
+      ? {
+          subject: `Een melding bij ${brand} wacht op je`,
+          text: `Er is een melding die nu je aandacht nodig heeft.\n\nhttps://admin.${domain}/\n\n${foot}`,
+        }
+      : {
+          subject: `A notice at ${brand} needs you now`,
+          text: `A notice needs your attention now.\n\nhttps://admin.${domain}/\n\n${foot}`,
+        };
+  }
+
+  if (kind === 'statement_of_reasons') {
+    const s = data.statement;
+    if (s === undefined) bad();
+    const done = WHAT_DONE[`${s.target_kind}/${s.type}`];
+    const label = GROUND_LABEL[s.ground_ref];
+    if (done === undefined || label === undefined) bad();
+    if (!(GROUNDS[s.ground_kind] as readonly string[]).includes(s.ground_ref)) bad();
+    const facts = s.facts === null ? '' : plainFacts(s.facts);
+    const law = s.ground_kind === 'law';
+    const head = nl
+      ? `${done.nl}\n\nReden: ${law ? 'strijd met de wet' : 'strijd met onze voorwaarden'} (${label.nl}).\n`
+      : `${done.en}\n\nReason: ${law ? 'conflict with the law' : 'conflict with our terms'} (${label.en}).\n`;
+    const seen = facts === '' ? '' : nl ? `\nWat we hebben gezien:\n${facts}\n` : `\nWhat we found:\n${facts}\n`;
+    const auto = nl
+      ? `\nDit besluit is ${s.automated ? '' : 'niet '}automatisch genomen.\n`
+      : `\nThis decision was ${s.automated ? '' : 'not '}made automatically.\n`;
+    const until =
+      s.until === null
+        ? ''
+        : nl
+          ? `De blokkade duurt tot ${when(s.until)}.\n`
+          : `The block lasts until ${when(s.until)}.\n`;
+    const text = `${head}${seen}${auto}${until}\n${appealPara(nl, domain, s.appeal)}${court}${foot}`;
+    return nl
+      ? { subject: `Een besluit van ${brand} over jouw account of bijdrage`, text }
+      : { subject: `A decision by ${brand} about your account or contribution`, text };
+  }
+
+  // The three notice mails name the notice by its id and nothing the notifier typed.
+  if (data.reference === undefined || !UUID.test(data.reference)) bad();
+  const ref = data.reference;
+
+  if (kind === 'notice_receipt') {
+    if (data.path !== undefined && !PAGE.test(data.path)) bad();
+    const link = data.path === undefined ? '' : `https://${domain}${nl ? '' : '/en'}${data.path}`;
+    const target = link === '' ? '' : `${nl ? 'Gemelde pagina' : 'Reported page'}:\n${link}\n\n`;
+    return nl
+      ? {
+          subject: 'We hebben je melding ontvangen',
+          text: `We hebben je melding bij ${brand} ontvangen en gaan hem beoordelen. Je hoort van ons wat we besluiten.\n\nReferentie: ${ref}\n\n${target}${foot}`,
+        }
+      : {
+          subject: 'We have received your notice',
+          text: `We have received your notice at ${brand} and will review it. We will let you know what we decide.\n\nReference: ${ref}\n\n${target}${foot}`,
+        };
+  }
+
+  const outcome = data.outcome === undefined ? undefined : OUTCOME[kind as keyof typeof OUTCOME][data.outcome];
+  if (outcome === undefined) bad();
+  if (kind === 'appeal_decision') {
+    return nl
+      ? {
+          subject: 'Ons besluit over je bezwaar',
+          text: `We hebben je bezwaar (referentie ${ref}) beoordeeld.\n\n${outcome.nl}\n\n${court}${foot}`,
+        }
+      : {
+          subject: 'Our decision on your appeal',
+          text: `We have reviewed your appeal (reference ${ref}).\n\n${outcome.en}\n\n${court}${foot}`,
+        };
+  }
+  const appeal = appealPara(nl, domain, data.appeal);
+  return nl
+    ? {
+        subject: 'Ons besluit over je melding',
+        text: `We hebben je melding (referentie ${ref}) beoordeeld.\n\n${outcome.nl}\n\n${appeal}${court}${foot}`,
+      }
+    : {
+        subject: 'Our decision on your notice',
+        text: `We have reviewed your notice (reference ${ref}).\n\n${outcome.en}\n\n${appeal}${court}${foot}`,
+      };
+}
+
 export function render(kind: MailKind, locale: Locale, data: TemplateData): Rendered {
   const { brand, domain } = data;
   if (locale !== 'nl' && locale !== 'en') bad();
   if (!WORD.test(brand) || !HOST.test(domain)) bad();
   const nl = locale === 'nl';
+
+  if (
+    kind === 'notice_receipt' ||
+    kind === 'notice_decision' ||
+    kind === 'statement_of_reasons' ||
+    kind === 'appeal_decision' ||
+    kind === 'urgent_alert'
+  )
+    return renderModeration(kind, locale, data);
 
   if (kind === 'code_signin' || kind === 'code_signup' || kind === 'code_email_change') {
     if (data.code === undefined || !SIX.test(data.code)) bad();

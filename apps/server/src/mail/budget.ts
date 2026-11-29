@@ -10,7 +10,7 @@ import type { Db } from '../db/kysely.ts';
 type Env = Readonly<Record<string, string | undefined>>;
 
 const START = sql`date_trunc('month', now() AT TIME ZONE 'Europe/Amsterdam') AT TIME ZONE 'Europe/Amsterdam'`;
-const END = sql`(date_trunc('month', now() AT TIME ZONE 'Europe/Amsterdam') + interval '1 month') AT TIME ZONE 'Europe/Amsterdam'`;
+export const END = sql`(date_trunc('month', now() AT TIME ZONE 'Europe/Amsterdam') + interval '1 month') AT TIME ZONE 'Europe/Amsterdam'`;
 
 /** The monthly cap, or undefined when MJK_MAIL_CAP is unset or not a positive integer (mail is then unconfigured). */
 export function mailCap(env: Env): number | undefined {
