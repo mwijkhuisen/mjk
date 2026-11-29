@@ -103,6 +103,9 @@ function textOf(error: ApiError, ctx: Ctx): string {
         : m.auth_err_rate_limited({ minutes: minutes(error.retryAfter) });
     case 'reauth_required':
       return m.auth_err_reauth();
+    case 'unavailable':
+      // Only sign-up is gated by the posting pause (P3c, Q11); a 503 elsewhere is the generic text.
+      return ctx === 'signup' ? m.posting_paused() : m.auth_err_generic();
     default:
       return m.auth_err_generic();
   }

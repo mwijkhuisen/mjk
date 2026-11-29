@@ -196,8 +196,11 @@ export const MeUser = z.strictObject({
 });
 export type MeUser = z.infer<typeof MeUser>;
 
-/** GET /me (200 with `user: null` when signed out), and the 200 of every sign-in. */
-export const Me = z.strictObject({ user: MeUser.nullable() });
+/**
+ * GET /me (200 with `user: null` when signed out), and the 200 of every sign-in. `posting` is the posting pause
+ * (P3c, owner Q11): `paused` while admins have stopped new reviews, photos and sign-ups.
+ */
+export const Me = z.strictObject({ user: MeUser.nullable(), posting: z.enum(['open', 'paused']) });
 export type Me = z.infer<typeof Me>;
 
 export const SessionItem = z.strictObject({

@@ -4,6 +4,7 @@ import type { z } from 'zod';
 import { BUCKETS, enforce, hit, userKey } from '../../auth/limiter.ts';
 import type { Db } from '../../db/kysely.ts';
 import type { Logger } from '../../lib/log.ts';
+import { assertPostingOpen } from '../../posting.ts';
 import { createReview, deleteReview, editReview, ownReview } from '../../reviews/service.ts';
 import { enqueueStats } from '../../reviews/stats-queue.ts';
 import type { ApiApp, ApiDeps } from '../app.ts';
@@ -74,6 +75,7 @@ export function mountReviews(v1: ApiApp, deps: ApiDeps): void {
     const userId = requirePoster(c).user.id;
     parseQuery(c, EmptyQuery);
     const body = await readReview(c, ReviewCreate);
+    await assertPostingOpen(db);
     const client = clientOr429(c, logger, BUCKETS.reviewUserDay);
     const own = await db.transaction().execute(async (trx) => {
       const made = await createReview(trx, userId, { ...body, body: body.body ?? null });
@@ -96,6 +98,7 @@ export function mountReviews(v1: ApiApp, deps: ApiDeps): void {
     const id = reviewId(c.req.param('id'));
     parseQuery(c, EmptyQuery);
     const patch = await readReview(c, ReviewPatch);
+    await assertPostingOpen(db);
     const client = clientOr429(c, logger, BUCKETS.reviewUserDay);
     const own = await db.transaction().execute(async (trx) => {
       const done = await editReview(trx, userId, id, patch);

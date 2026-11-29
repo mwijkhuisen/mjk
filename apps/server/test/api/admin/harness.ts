@@ -6,6 +6,7 @@ import { server as msw } from '../../../../../test/msw.setup.ts';
 import type { ApiDeps } from '../../../src/api/app.ts';
 import { createApp } from '../../../src/api/create-app.ts';
 import { certsUrlOf, createJwksCache, issuerOf } from '../../../src/api/middleware/access-jwt.ts';
+import type { AppKeys } from '../../../src/auth/keys.ts';
 import { SESSION_COOKIE, startSession } from '../../../src/auth/session.ts';
 import { memoryLogger } from '../../../src/lib/log.ts';
 import { makeTestKeys } from '../../auth/test-keys.ts';
@@ -165,5 +166,17 @@ export async function openAdminApi(o: { quarantineDir?: string } = {}) {
   const count = async (sql: string, params: unknown[] = []): Promise<number> =>
     Number(((await rows<{ n: string }>(sql, params))[0] as { n: string }).n);
 
-  return { p, app, request, staff, notice, review, photo, rows, count, close: () => p.close() };
+  return {
+    p,
+    app,
+    keys: deps.keys as AppKeys,
+    request,
+    staff,
+    notice,
+    review,
+    photo,
+    rows,
+    count,
+    close: () => p.close(),
+  };
 }

@@ -677,6 +677,7 @@
   "photo_err_consents": "Tick all three boxes.",
   "photo_err_rate_limited": "You have sent too many photos today or just now. Try again later.",
   "photo_err_unavailable": "Photo uploads are not available right now. Try again later.",
+  "posting_paused": "Posting is paused for now: new accounts, reviews and photos cannot be added. Everything already on the site stays as it is. Try again later.",
   "photo_err_network": "The connection dropped. Try again.",
   "photo_err_timeout": "Processing takes too long. Reload the page later.",
   "photo_err_rejected": "This photo was refused.",

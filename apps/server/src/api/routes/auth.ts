@@ -18,6 +18,7 @@ import { BUCKETS, codeEmailLimits, enforce, type Hit, hit, hitIp, ipKeys, peek, 
 import { loadUser, toMeUser } from '../../auth/me.ts';
 import { CLEAR_COOKIE, endSession, endUserSessions, readSessionCookie, startSession } from '../../auth/session.ts';
 import type { Db } from '../../db/kysely.ts';
+import { assertPostingOpen, postingState } from '../../posting.ts';
 import type { ApiApp, ApiDeps } from '../app.ts';
 import { readJson } from '../body.ts';
 import { CACHE_PRIVATE } from '../cache.ts';
@@ -129,6 +130,7 @@ export function mountAuth(v1: ApiApp, deps: ApiDeps): void {
     if (body.terms_version !== TERMS_VERSION) invalid.push('terms_version');
     if (RESERVED.has(body.handle)) invalid.push('handle');
     if (invalid.length > 0) throw new ApiError('invalid', invalid);
+    await assertPostingOpen(deps.db); // P3c: a pause stops new accounts before the ALTCHA solution is spent
     if (!(await spendAltcha(deps.db, keys, 'public', body.altcha))) throw new ApiError('bad_request', ['altcha']);
     await codePrefixLimit(c, deps);
     const inviteId = await findUsableInvite(deps.db, keys, body.invite);
@@ -235,7 +237,7 @@ export function mountAuth(v1: ApiApp, deps: ApiDeps): void {
       return signedIn(c, trx, userId, host);
     });
     c.header('Set-Cookie', result.cookie);
-    return sendJson(c, Me, { user: result.me }, CACHE_PRIVATE);
+    return sendJson(c, Me, { user: result.me, posting: await postingState(deps.db) }, CACHE_PRIVATE);
   });
 
   v1.post('/auth/signout', async (c) => {

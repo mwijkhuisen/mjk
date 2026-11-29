@@ -15,12 +15,12 @@ afterAll(async () => {
 });
 
 describe('GET /me', () => {
-  it('signed out is 200 {"user":null}, private and uncacheable', async () => {
+  it('signed out is 200 {"user":null,"posting":"open"}, private and uncacheable', async () => {
     const { call } = meApp(a);
     const r = await call('/me');
     expect(r.status).toBe(200);
     expect(r.headers.get('cache-control')).toBe('private, no-store');
-    expect(await r.text()).toBe('{"user":null}');
+    expect(await r.text()).toBe('{"user":null,"posting":"open"}');
   });
 
   it('signed in is the member, as the Me contract', async () => {

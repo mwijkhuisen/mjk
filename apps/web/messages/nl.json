@@ -677,6 +677,7 @@
   "photo_err_consents": "Vink alle drie de vakjes aan.",
   "photo_err_rate_limited": "Je hebt vandaag of nu te veel foto's verstuurd. Probeer het later opnieuw.",
   "photo_err_unavailable": "Foto's uploaden kan nu even niet. Probeer het later opnieuw.",
+  "posting_paused": "Plaatsen is tijdelijk gepauzeerd: er kunnen nu geen nieuwe accounts, beoordelingen of foto's bij. Wat er al staat, blijft staan. Probeer het later opnieuw.",
   "photo_err_network": "De verbinding viel weg. Probeer het opnieuw.",
   "photo_err_timeout": "Het verwerken duurt te lang. Laad de pagina later opnieuw.",
   "photo_err_rejected": "Deze foto is geweigerd.",

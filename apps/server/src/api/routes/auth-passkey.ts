@@ -16,6 +16,7 @@ import {
   verifySignIn,
   type WebAuthnDeps,
 } from '../../auth/webauthn.ts';
+import { postingState } from '../../posting.ts';
 import type { ApiApp, ApiDeps } from '../app.ts';
 import { readJson } from '../body.ts';
 import { CACHE_PRIVATE } from '../cache.ts';
@@ -69,7 +70,7 @@ export function mountAuthPasskey(v1: ApiApp, deps: ApiDeps): void {
     }
     await refundVerified();
     c.header('Set-Cookie', result.cookie);
-    return sendJson(c, Me, { user: result.me }, CACHE_PRIVATE);
+    return sendJson(c, Me, { user: result.me, posting: await postingState(deps.db) }, CACHE_PRIVATE);
   };
 
   v1.post('/auth/passkey/verify', async (c) => {
