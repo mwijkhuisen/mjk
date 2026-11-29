@@ -127,6 +127,16 @@ export const mountUsers: AdminMount = (admin, { db }) => {
       if (id === staff.user.id) throw new ApiError('conflict');
       const trusted = patch.trusted === true;
       await db.transaction().execute(async (trx) => {
+        // The ban's staff rule (moderation/actions.ts): a moderator never changes a staff account's trust.
+        const target = await trx
+          .selectFrom('app_user')
+          .select('role')
+          .where('id', '=', id)
+          .where('status', '<>', 'deleted')
+          .forUpdate()
+          .executeTakeFirst();
+        if (target === undefined) throw new ApiError('not_found');
+        if (staff.user.role !== 'admin' && target.role !== 'user') throw new ApiError('forbidden');
         if (!(await setTrust(trx, id, trusted))) throw new ApiError('not_found');
         await writeAudit(trx, {
           ...actor,

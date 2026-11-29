@@ -232,6 +232,29 @@ describe('PATCH /users/:id: trust', () => {
     expect(await totalAudit()).toBe(before);
   });
 
+  it('a moderator changing a staff account’s trust is 403 and changes and logs nothing; an admin may', async () => {
+    const other = await api.staff('moderator');
+    const trusted = async (id: string) =>
+      (await api.rows<{ t: boolean }>('SELECT trusted_at IS NOT NULL AS t FROM app_user WHERE id = $1', [id]))[0]?.t;
+    const before = await totalAudit();
+    for (const target of [other.id, admin.id]) {
+      for (const value of [true, false]) {
+        const r = await mod.call('PATCH', `/api/admin/users/${target}`, { trusted: value });
+        expect(r.status, `${target} ${value}`).toBe(403);
+        expect(r.body).toEqual({ error: 'forbidden' });
+      }
+      expect(await trusted(target)).toBe(false);
+    }
+    expect(await totalAudit()).toBe(before);
+
+    const set = await admin.call('PATCH', `/api/admin/users/${other.id}`, { trusted: true });
+    expect(set.status).toBe(200);
+    expect(await trusted(other.id)).toBe(true);
+    expect(await audits(other.id)).toEqual([
+      { actor_id: admin.id, actor_kind: 'admin', action: 'user.trust', target_kind: 'user', detail: {} },
+    ]);
+  });
+
   it('a read writes no audit row', async () => {
     const u = await member('trust_lid_twee');
     const before = await totalAudit();
