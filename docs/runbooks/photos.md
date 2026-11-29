@@ -12,7 +12,7 @@ mjkc() { docker compose -p mjk -f /etc/mjk/compose.yaml --env-file /srv/mjk/stat
 2. The worker copies the file into a task directory under `/srv/mjk/media-work` (the tmpfs volume `mjk_media_work`, 256 MB, shared with `media` only) and hands it to the `media` container. `media` is the only process that decodes the image. It has no network, no secret, no database login and no environment (owner Q1).
 3. `media` decodes once into raw sRGB and writes AVIF and WebP at 400, 1200 and 2000 px (and the source width when that is smaller). The worker reads the outputs back through the task directory's descriptor and deletes the task.
 4. The photo stays in quarantine as "wacht op controle" (pending). Its author sees a preview from the `api` (`GET /uploads/:id/preview?w=400|1200`: `private, no-store`, `nosniff`, a sandbox CSP); anyone else gets a 404.
-5. `media_publish` runs only for a trusted member's photo that is attached to a review. It puts the variants on R2 under a random key (`Cache-Control: public, max-age=31536000, immutable`) and the original into `/srv/mjk/originals` (restic), then approves. A failure undoes what that run put.
+5. `media_publish` runs for a photo attached to a review whose author is active and either trusted or has a moderator's approval (`decided_by`, P3c). It puts the variants on R2 under a random key (`Cache-Control: public, max-age=31536000, immutable`) and the original into `/srv/mjk/originals` (restic), then approves. A failure undoes what that run put.
 
 Where the files live:
 
@@ -25,26 +25,33 @@ Where the files live:
 
 ## 2. Trust and untrust a member
 
-Until P3c has its trust rule and user screens, the owner sets trust by hand:
+Since P3c (PR 2), trust is set in one of two ways (owner Q2, Q3; A§13.1):
+
+- **By a moderator or an admin**, on the admin host: "Leden" (Members), the member's screen, the trust switch (`PATCH /api/admin/users/:id` with `trusted`). Only an admin may change the trust of a moderator or an admin, and nobody their own. Setting trust lifts the hold; revoking it sets the hold (`trust_hold_at`).
+- **By the rule**: a member who is active, has an account of at least 14 days, at least 3 approved photos and no hold is trusted automatically (`promote_trusted_members`, one `audit_log` row `user.trust` by `system`, detail `{"automatic":true}`). The rule runs after each approval that publishes the member's photo and daily at 04:37 (`trust_promote`).
+
+A hold keeps the rule from promoting the member again; only a moderator's own setting lifts it. A ban, and a removal or rejection under the law (`law`), also clears trust and sets the hold; a terms removal does not.
+
+The CLI does the same for the owner:
 
 ```bash
 mjkc --profile tools run --rm admin user trust <handle>
 mjkc --profile tools run --rm admin user trust <handle> --revoke
 ```
 
-Exit 0 done · 64 usage (a bad handle) · 66 unknown handle · 78 config. It writes one `audit_log` row (`user.trust` or `user.untrust`), never an address. Revoking does not touch published photos. Photos already pending stay pending after a trust (owner N2): a photo is published when it is attached to a review by a trusted member, so an older pending one waits for P3c's queue.
+Exit 0 done · 64 usage (a bad handle) · 66 unknown handle · 78 config. It writes one `audit_log` row (`user.trust` or `user.untrust`), never an address; `--revoke` sets the hold too. Revoking does not touch published photos. Photos already pending stay pending after a trust (owner N2): an older pending photo waits for a moderator's approval in the queue (§3).
 
 ## 3. "Wacht op controle"
 
-An untrusted member's photo, and a trusted member's photo that is not yet attached to a review, shows "wacht op controle" to its author only. There is no moderator queue until P3c: such a photo stays pending. A photo that is never attached to a review is removed after 7 days (owner N1).
+An untrusted member's photo, and a trusted member's photo that is not yet attached to a review, shows "wacht op controle" to its author only. A photo attached to a review that waits is in the moderators' queue on the admin host: "Foto's" (Photos), oldest first, with its preview (`GET /api/admin/media/:id/preview`, the author preview's headers and sandbox CSP), the museum and the author. "Goedkeuren" (Approve, `POST /api/admin/media/:id/approve`) names the moderator in `decided_by`, writes an `approve` action and queues `media_publish`; nobody approves their own photo. "Afwijzen" (Reject) takes a ground and facts (`POST /api/admin/actions`, `reject`) and deletes the photo. A publish that fails leaves the photo pending, and it can be approved again once no `media_publish` for it is queued or running. A photo that is never attached to a review is removed after 7 days (owner N1).
 
-## 4. Removing a photo today
+## 4. Removing a photo
 
-The member removes their own photo with `DELETE /api/v1/media/:id`. Deleting a review removes its photos too. Both mark the photo `removed`; the worker then deletes the R2 keys, the files and the row (`media_delete`; the 10-minute purge re-queues one that was missed). There is no moderator route until P3c. For an urgent removal before then, ask the member to delete it, or follow A§12's urgent-removal rule (purge the URL in Cloudflare's dashboard). A deleted variant leaves `media.<domain>` within the 4 h edge TTL.
+The member removes their own photo with `DELETE /api/v1/media/:id`. Deleting a review removes its photos too. A moderator removes a published photo with a `remove` action (`POST /api/admin/actions`; the screens are in `docs/runbooks/takedown-and-purge.md`) and rejects a pending one in the queue (§3). Each marks the photo `removed`; the worker then deletes the R2 keys, the files and the row (`media_delete`; the 10-minute purge re-queues one that was missed). An urgent removal follows `docs/runbooks/takedown-and-purge.md` (the action, then the edge purge by URL in Cloudflare's dashboard). A deleted variant leaves `media.<domain>` within the 4 h edge TTL.
 
 ## 5. The `blocked_hash` table
 
-`blocked_hash` holds sha256 values of files that must never be accepted again. P3c's moderation fills it; `complete` reads it (`mjk_api` has `SELECT` only). Until P3c it is empty.
+`blocked_hash` holds sha256 values of files that must never be accepted again. A removal or rejection under the law (`law`) adds the photo's hash (P3c); `complete` reads it (`mjk_api` has `SELECT` only).
 
 ## 6. The `media` container's health
 

@@ -36,7 +36,7 @@ The screen tells you when the same file is on other photos (`same_file`: "Hetzel
 
 A second notice about a photo that is already removed is decided with "Eerdere maatregel" (Earlier action) and the removal's action: it takes no new action.
 
-Check the result in Audit log, and that the review page no longer shows the photo. The photo's row is deleted by the worker within minutes (`media_delete`); the queue's `removed` count falls to zero (`photos.md` has the stuck-job case).
+Check the result in "Logboek" (Audit log): the row of your decision or action (`notice.decide`, or `moderation.remove` / `moderation.reject`), and on the member's screen ("Leden") the action in their list. Check that the review page no longer shows the photo; "Foto's" (Photos) lists only photos that wait for review, so a rejected one leaves it. No screen counts removed photos: the worker deletes the R2 objects, the files and the row within minutes (`media_delete`), and the 10-minute purge queues that job again for a photo still `removed` after an hour with no delete job queued or running (`photos.md` §4).
 
 ## 4. The edge purge
 
