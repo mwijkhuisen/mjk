@@ -219,6 +219,27 @@ describe('the moderation mails (P3c)', () => {
     expect(() => render('appeal_decision', 'en', { ...base, reference: ID, outcome: 'no_action' })).toThrow();
   });
 
+  it('the appeal decision never says the decision was reversed, and keeps the court line', () => {
+    for (const locale of ['nl', 'en'] as const) {
+      const granted = render('appeal_decision', locale, { ...base, reference: ID, outcome: 'appeal_granted' }).text;
+      const denied = render('appeal_decision', locale, { ...base, reference: ID, outcome: 'appeal_denied' }).text;
+      for (const text of [granted, denied]) {
+        expect(text).not.toMatch(/reversed|herzien|teruggedraaid|artikel|article/i);
+        expect(text).toContain(locale === 'nl' ? 'rechter' : 'court');
+      }
+      expect(granted).toContain(locale === 'nl' ? 'waar dat mogelijk is' : 'where that is possible');
+      expect(granted).toContain(
+        locale === 'nl'
+          ? 'Een verwijderde foto kunnen we niet terugzetten.'
+          : 'A removed photo cannot be brought back.',
+      );
+      expect(granted).toContain(
+        locale === 'nl' ? 'Je ziet het resultaat op de site.' : 'You will see the result on the site.',
+      );
+      expect(denied).toContain(locale === 'nl' ? 'het besluit blijft staan' : 'the decision stands');
+    }
+  });
+
   it('the alert holds the admin link and nothing about a notice', () => {
     for (const locale of ['nl', 'en'] as const) {
       const { subject, text } = render('urgent_alert', locale, { ...base, reference: ID, path: `/reviews/${ID}` });

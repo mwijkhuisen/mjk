@@ -348,7 +348,8 @@ describe('appeal_decision', () => {
     const { sent } = await run('appeal_decision', ap);
     expect(sent).toHaveLength(1);
     expect(sent[0]?.to).toBe(act.email);
-    expect(sent[0]?.text).toContain('we have reversed the decision');
+    expect(sent[0]?.text).toContain('will undo the decision where that is possible');
+    expect(sent[0]?.text).not.toContain('reversed');
     expect(sent[0]?.text).toContain('court');
     expect(await column('notice', 'decision_sent_at', ap)).toBeInstanceOf(Date);
     expect((await run('appeal_decision', ap)).sent).toEqual([]);

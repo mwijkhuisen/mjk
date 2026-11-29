@@ -133,8 +133,9 @@ const OUTCOME: Record<'notice_decision' | 'appeal_decision', Record<string, Both
   },
   appeal_decision: {
     appeal_granted: {
-      nl: 'Je bezwaar is toegewezen: we hebben het besluit herzien.',
-      en: 'Your appeal was granted: we have reversed the decision.',
+      // A granted appeal changes nothing by itself (a restore or an unban follows), and a removed photo is gone.
+      nl: 'Je bezwaar is toegewezen: we zijn het met je bezwaar eens en maken het besluit ongedaan waar dat mogelijk is. Een verwijderde foto kunnen we niet terugzetten. Je ziet het resultaat op de site.',
+      en: 'Your appeal was granted: we agree with your objection and will undo the decision where that is possible. A removed photo cannot be brought back. You will see the result on the site.',
     },
     appeal_denied: {
       nl: 'Je bezwaar is afgewezen: het besluit blijft staan.',
