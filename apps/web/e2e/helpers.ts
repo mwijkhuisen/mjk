@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import { type APIRequestContext, type Browser, expect, type Page } from '@playwright/test';
+import { watchPage } from './fixtures.ts';
 
 // Shared by the page specs. UI text is read from the message files (never hard-coded), so a copy change
 // cannot make a spec drift. stack.sh runs Playwright from apps/web.
@@ -271,6 +272,10 @@ export async function adminSignedIn(
 
 /** A fresh browser context on the public host, apart from the admin page (the two hosts' cookies never meet). */
 export const publicContext = (browser: Browser) => browser.newContext({ baseURL: PUBLIC_URL, ignoreHTTPSErrors: true });
+
+/** The guard's checks (fixtures.ts `watchPage`) on a page of a `publicContext`; call `check()` at the end of the test. */
+export const watchPublic = (page: Page, browserName: string, allowedConsole: RegExp[] = []) =>
+  watchPage(page, { baseURL: PUBLIC_URL, webkit: browserName === 'webkit', allowedConsole });
 
 /**
  * A new member through the invite (E2E_INVITE; 10 uses a stack): signs up with its own address, so no spec that

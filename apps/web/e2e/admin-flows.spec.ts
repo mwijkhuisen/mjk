@@ -13,6 +13,7 @@ import {
   signUpMember,
   t,
   testPhoto,
+  watchPublic,
   watchResponses,
 } from './helpers.ts';
 
@@ -28,14 +29,16 @@ import {
 //   - @posting (Chromium only, ITS OWN PASS: the pause stops every sign-up, review and photo on the site, so no other
 //     spec may run beside it): posting paused, the review form says so, posting reopened, the form works again.
 // The @photos tests share the admin sign-in with admin-headers.spec.ts (helpers.ts adminSignedIn). The guard of
-// fixtures.ts covers the admin pages (CSP, hosts, console); the members' pages are on their own context.
+// fixtures.ts covers the admin pages (CSP, hosts, console); the members' pages are on their own context, and each
+// gets the same checks through helpers.ts `watchPublic`, asserted at the end of the test.
 
 const FORBIDDEN = 'scheepvaartmuseum-bergen-op-zoom'; // photo_policy forbidden: the form warns and still allows
 const R3 = 'fort-bij-vijfhuizen'; // one review by seed_reviewer_4
 const R3_TEXT = 'Leuk voor een middag.';
 
-// The 401 before a sign-in, a refused role change (403), a probe: the browser logs each as a failed resource.
-test.use({ baseURL: ADMIN_URL, allowedConsole: [/status of 4\d\d/] });
+// The signed-out SPA's 401 when adminSignedIn signs in itself: the browser logs it as a failed resource. Any other
+// status is the test's own (the member screen's 403 below).
+test.use({ baseURL: ADMIN_URL, allowedConsole: [/status of 401\b/] });
 
 type ApiReview = {
   id: string;
@@ -79,6 +82,7 @@ test('@photos a new member`s pending photos: one approved and public, one reject
   const memberContext = await publicContext(browser);
   try {
     const member = await memberContext.newPage();
+    const memberWatch = await watchPublic(member, browserName);
     await signUpMember(member, request, handle);
     const form = await openReviewForm(member, FORBIDDEN);
     const file = await tickConsents(form);
@@ -171,6 +175,7 @@ test('@photos a new member`s pending photos: one approved and public, one reject
     const seen = await responses.all();
     expect(seen.some((r) => r.url.pathname === `/api/admin/media/${approvedId}/preview`)).toBe(true);
     expect(adminHeaderFindings(seen)).toEqual([]);
+    memberWatch.check();
   } finally {
     await memberContext.close();
   }
@@ -196,6 +201,7 @@ test('@photos a notice from the report form is opened and decided with no action
   let reference = '';
   try {
     const reader = await readerContext.newPage();
+    const readerWatch = await watchPublic(reader, browserName);
     await reader.goto(`/reviews/${reviewId}`);
     await reader.getByRole('link', { name: t('report_link_review') }).click();
     await reader.getByLabel(t('report_category')).selectOption(category);
@@ -210,6 +216,7 @@ test('@photos a notice from the report form is opened and decided with no action
     await expect(done).toBeVisible();
     reference = (await done.locator('code').textContent()) ?? '';
     expect(reference).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    readerWatch.check();
   } finally {
     await readerContext.close();
   }
@@ -239,44 +246,49 @@ test('@photos a notice from the report form is opened and decided with no action
   await expect(row).toContainText(t('admin_decision_none'));
 });
 
-test('@photos the member screen: a lookup by handle, the role control only for an admin, a role change refused for a moderator', async ({
-  page,
-  request,
-  browserName,
-}) => {
-  test.setTimeout(120_000);
-  const isAdmin = browserName === 'chromium';
-  await adminSignedIn(page, request, browserName);
-  await page.goto('/leden');
-  await page.getByLabel(t('admin_member_q')).fill('seed_reviewer_4');
-  await page.getByRole('button', { name: t('action_search'), exact: true }).click();
-  await page.locator('main li').filter({ hasText: '(seed_reviewer_4)' }).getByRole('link').click();
-  await expect(page.getByRole('heading', { level: 1, name: t('admin_h_member') })).toBeVisible();
-  await expect(page.getByRole('main').getByText('(seed_reviewer_4)')).toBeVisible();
-  // Trust is for every staff member; the role only for an admin.
-  await expect(
-    page.getByRole('button', { name: new RegExp(`^(${t('admin_trust_on')}|${t('admin_trust_off')})$`) }),
-  ).toBeVisible();
-  const role = page.getByRole('combobox', { name: t('admin_role'), exact: true });
-  if (isAdmin) await expect(role).toBeVisible();
-  else {
-    await expect(role).toHaveCount(0);
-    await expect(page.getByRole('heading', { level: 2, name: t('admin_role'), exact: true })).toHaveCount(0);
-    // Sent anyway from the page's own fetch (its cookie and Access header): refused.
-    const id = new URL(page.url()).pathname.split('/').pop();
-    const status = await page.evaluate(
-      async (userId) =>
-        (
-          await fetch(`/api/admin/users/${userId}`, {
-            method: 'PATCH',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ role: 'admin' }),
-          })
-        ).status,
-      id,
-    );
-    expect(status).toBe(403);
-  }
+test.describe('the member screen', () => {
+  // The moderator's refused role change (403) is logged as a failed resource too; one pattern (CLAUDE.md).
+  test.use({ allowedConsole: [/status of 40[13]\b/] });
+
+  test('@photos the member screen: a lookup by handle, the role control only for an admin, a role change refused for a moderator', async ({
+    page,
+    request,
+    browserName,
+  }) => {
+    test.setTimeout(120_000);
+    const isAdmin = browserName === 'chromium';
+    await adminSignedIn(page, request, browserName);
+    await page.goto('/leden');
+    await page.getByLabel(t('admin_member_q')).fill('seed_reviewer_4');
+    await page.getByRole('button', { name: t('action_search'), exact: true }).click();
+    await page.locator('main li').filter({ hasText: '(seed_reviewer_4)' }).getByRole('link').click();
+    await expect(page.getByRole('heading', { level: 1, name: t('admin_h_member') })).toBeVisible();
+    await expect(page.getByRole('main').getByText('(seed_reviewer_4)')).toBeVisible();
+    // Trust is for every staff member; the role only for an admin.
+    await expect(
+      page.getByRole('button', { name: new RegExp(`^(${t('admin_trust_on')}|${t('admin_trust_off')})$`) }),
+    ).toBeVisible();
+    const role = page.getByRole('combobox', { name: t('admin_role'), exact: true });
+    if (isAdmin) await expect(role).toBeVisible();
+    else {
+      await expect(role).toHaveCount(0);
+      await expect(page.getByRole('heading', { level: 2, name: t('admin_role'), exact: true })).toHaveCount(0);
+      // Sent anyway from the page's own fetch (its cookie and Access header): refused.
+      const id = new URL(page.url()).pathname.split('/').pop();
+      const status = await page.evaluate(
+        async (userId) =>
+          (
+            await fetch(`/api/admin/users/${userId}`, {
+              method: 'PATCH',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ role: 'admin' }),
+            })
+          ).status,
+        id,
+      );
+      expect(status).toBe(403);
+    }
+  });
 });
 
 // The pause is the whole site's: no other spec may run while it holds, so stack.sh runs this describe alone.
@@ -306,6 +318,8 @@ test.describe('@posting', () => {
     try {
       // 1. A member with a visit has the review form open and filled in, while posting is open.
       const member = await memberContext.newPage();
+      // The paused save's 503 is logged as a failed resource on the member's page.
+      const memberWatch = await watchPublic(member, browserName, [/status of 503\b/]);
       await signUpMember(member, request, handle);
       const form = await openReviewForm(member, FORBIDDEN);
       await form
@@ -342,6 +356,7 @@ test.describe('@posting', () => {
       await save.click();
       expect((await created).status()).toBe(201);
       await expect(form).toHaveCount(0);
+      memberWatch.check();
     } finally {
       await memberContext.close();
     }

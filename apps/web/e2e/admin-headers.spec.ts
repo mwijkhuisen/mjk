@@ -10,7 +10,8 @@ import { ADMIN_URL, adminHeaderFindings, adminSignedIn, owner, PREVIEW_PATH, t, 
 
 test.use({
   baseURL: ADMIN_URL,
-  allowedConsole: [/status of 4\d\d/], // the signed-out SPA's 401, and the 404 of the preview probe
+  // The file's one test: the signed-out SPA's 401, and the preview probe's 404 when no pending photo exists.
+  allowedConsole: [/status of (401|404)\b/],
 });
 
 test('@photos the admin host sends its headers on every response of the SPA, and a preview keeps its sandbox', async ({
