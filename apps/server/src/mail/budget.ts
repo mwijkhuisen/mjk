@@ -5,7 +5,9 @@ import type { Db } from '../db/kysely.ts';
 // counts in one `rate_limit` window (bucket `mail_sent`, key `site`) that runs from the start of the
 // calendar month in Europe/Amsterdam to the start of the next. Before each send the worker reads it: a sign-in
 // code (and the old address's email-change notice) goes out while the count is under MJK_MAIL_CAP, every other
-// mail while it is under 70 % of it, so 30 % stays for them. At 80 % the worker logs `mail_cap_near` and its health ping fails.
+// mail while it is under 70 % of it, so 30 % stays for them, and a notice receipt (anonymous-triggered, P3c
+// security review M1) only while it is under 50 %, so a flood of notices never eats the 70 % tier that statements of reasons,
+// decisions, invites and exports need. At 80 % the worker logs `mail_cap_near` and its health ping fails.
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -18,8 +20,12 @@ export function mailCap(env: Env): number | undefined {
   return v !== undefined && /^[1-9]\d{0,8}$/.test(v) ? Number(v) : undefined;
 }
 
-/** The count under which a mail may still go out: the cap for a sign-in code or the change notice, 70 % of it for any other [U owner]. */
-export const sendLimit = (cap: number, first: boolean): number => (first ? cap : Math.floor((cap * 7) / 10));
+/** A mail's tier: `first` (a sign-in code, the change notice), `standard` (every other mail), `receipt` (a notice receipt). */
+export type Tier = 'first' | 'standard' | 'receipt';
+
+/** The count under which a mail of the tier may still go out: the cap, 70 % or 50 % of it [U owner]. */
+export const sendLimit = (cap: number, tier: Tier): number =>
+  tier === 'first' ? cap : tier === 'standard' ? Math.floor((cap * 7) / 10) : Math.floor(cap / 2);
 
 /** At or above 80 % of the cap. */
 export const nearCap = (count: number, cap: number): boolean => count * 5 >= cap * 4;

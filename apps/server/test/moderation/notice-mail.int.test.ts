@@ -203,6 +203,33 @@ describe('receipt', () => {
     expect(w[0]?.run_at.getTime()).toBe(end.getTime());
     expect(await column('notice', 'ack_sent_at', id)).toBeNull();
   });
+  it('the 11th receipt of a day waits while sign-ups still have room in the shared bucket', async () => {
+    const count = async (bucket: string) =>
+      Number((await q(`SELECT count FROM rate_limit WHERE bucket = $1`, [bucket])).rows[0]?.count ?? 0);
+    for (let i = 0; i < BUCKETS.receiptSiteDay.limit; i++) {
+      const { sent } = await run('receipt', await notice({ notifier_email: `n${i}@example.org` }));
+      expect(sent, `receipt ${i + 1}`).toHaveLength(1);
+    }
+    const id = await notice();
+    const { sent, r } = await run('receipt', id);
+    expect(r).toBe('consumed');
+    expect(sent).toEqual([]);
+    const w = await waiting();
+    expect(w.map((j) => j.payload)).toEqual([{ mail: 'receipt', id }]);
+    const end = (await q(`SELECT window_end FROM rate_limit WHERE bucket = $1`, [BUCKETS.receiptSiteDay.name])).rows[0]
+      .window_end as Date;
+    expect(w[0]?.run_at.getTime()).toBe(end.getTime());
+    expect(await count(BUCKETS.anonMailSiteDay.name)).toBe(BUCKETS.receiptSiteDay.limit);
+    // A sign-up's hit (as POST /auth/signup makes it) is still allowed.
+    expect((await hit(a.worker, BUCKETS.anonMailSiteDay, 'site')).allowed).toBe(true);
+  });
+
+  it('a receipt refused by the shared bucket gives its share slot back', async () => {
+    for (let i = 0; i < BUCKETS.anonMailSiteDay.limit; i++) await hit(a.worker, BUCKETS.anonMailSiteDay, 'site');
+    expect((await run('receipt', await notice())).sent).toEqual([]);
+    const r = await q(`SELECT count FROM rate_limit WHERE bucket = $1`, [BUCKETS.receiptSiteDay.name]);
+    expect(r.rows[0]?.count).toBe(0);
+  });
 });
 
 describe('decision', () => {
@@ -403,6 +430,19 @@ describe('the monthly cap', () => {
     expect((await q(`SELECT 1 FROM rate_limit WHERE bucket = $1`, [BUCKETS.anonMailSiteDay.name])).rowCount).toBe(0);
     expect(await column('notice', 'ack_sent_at', n)).toBeNull();
     expect((await q(`SELECT count FROM rate_limit WHERE bucket = 'mail_sent'`)).rows[0].count).toBe(7);
+  });
+
+  it('a receipt waits at 50 % of the cap while a statement of reasons still goes at 60 %', async () => {
+    const env = { MJK_MAIL_CAP: '10' };
+    await mailSent(5);
+    const n = await notice();
+    const { sent, lines } = await run('receipt', n, env);
+    expect(sent).toEqual([]);
+    expect(lines.some((l) => l.msg === 'mail_cap_reached')).toBe(true);
+    expect((await waiting())[0]?.run_at.getTime()).toBe((await monthEnd()).getTime());
+    await q(`UPDATE rate_limit SET count = 6 WHERE bucket = 'mail_sent'`);
+    const act = await action();
+    expect((await run('sor', act.id, env)).sent).toHaveLength(1);
   });
 
   it('keeps 30 % for sign-in codes: at 70 % a moderation mail waits and a code still goes', async () => {

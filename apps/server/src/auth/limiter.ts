@@ -26,6 +26,10 @@ export const BUCKETS = {
   // Anonymous-triggered mails a day, site-wide (A§17.7): sign-ups count at the request (P2a Q6), notice receipts
   // when the worker sends them (P3c); one shared bucket, so the two together stay at 20.
   anonMailSiteDay: { name: 'anon_mail_site_day', limit: 20, windowS: 86_400 },
+  // The receipts' share of it (P3c security review M1): a receipt counts here first, so receipts take at most 10 of the 20 and
+  // sign-ups always keep 10.
+  receiptSiteDay: { name: 'receipt_site_day', limit: 10, windowS: 86_400 },
+  receiptEmailDay: { name: 'receipt_email_day', limit: 3, windowS: 86_400 }, // receipts queued per notifier email a day (an email HMAC; P3c security review M1)
   noticePrefixDay: { name: 'notice_prefix_day', limit: 10, windowS: 86_400 }, // notices and appeals per IP prefix (A§9, P3c)
   urgentAlertSite: { name: 'urgent_alert_site', limit: 1, windowS: 21_600 }, // the admins' alert on a threat or csam notice: one per 6 hours (P3c N3)
   passkeyFailPrefix: { name: 'passkey_fail_prefix', limit: 30, windowS: 3_600 }, // failed passkey sign-ins per IP prefix (P2b Q4)

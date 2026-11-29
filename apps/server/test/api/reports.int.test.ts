@@ -24,13 +24,15 @@ beforeAll(async () => {
 }, 180_000);
 afterAll(() => ph?.close());
 
+// Each notice its own address by default: at most 3 receipts a day go to one address.
+let mails = 0;
 const base = async (over: Record<string, unknown> = {}) => ({
   target_kind: 'review',
   target_id: '00000000-0000-4000-8000-000000000000',
   category: 'privacy',
   explanation: 'Dit bevat mijn adres.',
   name: 'Jan Notifier',
-  email: 'jan.notifier@example.org',
+  email: `jan.notifier.${++mails}@example.org`,
   good_faith: true,
   altcha: await altchaPayload(t.req),
   locale: 'nl',
@@ -60,7 +62,7 @@ const alerts = async () =>
 describe('POST /reports', () => {
   it('a review: the notice row, the receipt job, the 202 and its reference', async () => {
     const m = await memberWithReview(ph.p, museumId);
-    const res = await send({ target_kind: 'review', target_id: m.reviewId });
+    const res = await send({ target_kind: 'review', target_id: m.reviewId, email: 'jan.notifier@example.org' });
     expect(res.status).toBe(202);
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     const { reference } = ReportAccepted.parse(await res.json());
@@ -105,6 +107,26 @@ describe('POST /reports', () => {
     const row = await noticeOf(reference);
     expect(JSON.stringify(row)).not.toContain(m.userId);
     expect(JSON.stringify(row)).not.toContain(token);
+  });
+
+  it('the 4th notice with one email in a day is 202 and queues no receipt; another email still queues one', async () => {
+    const m = await memberWithReview(ph.p, museumId);
+    const email = 'same.notifier@example.org';
+    const refs: string[] = [];
+    for (let i = 1; i <= 4; i++) {
+      const res = await send({ target_id: m.reviewId, email });
+      expect(res.status, `notice ${i}`).toBe(202);
+      refs.push(ReportAccepted.parse(await res.json()).reference);
+    }
+    for (const ref of refs.slice(0, 3)) expect(await jobs('receipt', ref)).toHaveLength(1);
+    const fourth = refs[3] as string;
+    expect(await jobs('receipt', fourth)).toHaveLength(0);
+    expect(await noticeOf(fourth)).toMatchObject({ notifier_email: email });
+    // The table holds the address's HMAC, never the address.
+    expect(JSON.stringify(await q('SELECT key FROM rate_limit'))).not.toContain(email);
+    const other = await send({ target_id: m.reviewId, email: 'other.notifier@example.org' });
+    expect(other.status).toBe(202);
+    expect(await jobs('receipt', ReportAccepted.parse(await other.json()).reference)).toHaveLength(1);
   });
 
   it('csam without a name and an email: accepted, stored with none, and no receipt job', async () => {

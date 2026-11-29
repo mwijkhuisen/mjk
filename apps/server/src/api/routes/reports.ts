@@ -1,7 +1,7 @@
 import { ReportAccepted, ReportRequest } from '@mjk/contracts';
 import { sql } from 'kysely';
 import { spendAltcha } from '../../auth/altcha.ts';
-import { BUCKETS, enforce, hit, hitIp } from '../../auth/limiter.ts';
+import { BUCKETS, emailKey, enforce, hit, hitIp } from '../../auth/limiter.ts';
 import { enqueueMailModeration } from '../../mail/payloads.ts';
 import type { ApiApp, ApiDeps } from '../app.ts';
 import { readStrict } from '../body.ts';
@@ -13,7 +13,8 @@ import { sendJson } from '../respond.ts';
 // `publicOnly` list in app.ts answers 404 on the admin host). The session cookie is never read here, so a signed-in
 // member's notice is the same as an anonymous one. Order: the body, ALTCHA (spent once), the 10-a-day limit per IP
 // prefix (shared with appeals), then the target, which must be visible now through the public objects only. One
-// transaction writes the notice, the receipt job and, for `threat` and `csam`, the admins' alert (one per 6 hours,
+// transaction writes the notice, the receipt job (at most 3 a day per address, P3c security review M1: past them the notice is
+// stored and answered the same, with no receipt) and, for `threat` and `csam`, the admins' alert (one per 6 hours,
 // site-wide). Nothing here logs: the request log holds no body, address or id.
 
 export function mountReports(v1: ApiApp, deps: ApiDeps): void {
@@ -64,7 +65,9 @@ export function mountReports(v1: ApiApp, deps: ApiDeps): void {
         })
         .returning('id')
         .executeTakeFirstOrThrow();
-      if (body.email !== undefined) await enqueueMailModeration(trx, { mail: 'receipt', id: row.id });
+      if (body.email !== undefined && (await hit(trx, BUCKETS.receiptEmailDay, emailKey(keys, body.email))).allowed) {
+        await enqueueMailModeration(trx, { mail: 'receipt', id: row.id });
+      }
       // One alert per 6 hours is enough: a refused hit queues nothing more.
       if (body.category === 'threat' || body.category === 'csam') {
         if ((await hit(trx, BUCKETS.urgentAlertSite, 'site')).allowed) {

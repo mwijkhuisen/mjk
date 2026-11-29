@@ -3,11 +3,11 @@ import { sql } from 'kysely';
 import type { z } from 'zod';
 import { open } from '../auth/crypto.ts';
 import type { AppKeys } from '../auth/keys.ts';
-import { BUCKETS, hit } from '../auth/limiter.ts';
+import { BUCKETS, hit, refund } from '../auth/limiter.ts';
 import { settingsOf } from '../auth/me.ts';
 import type { Db } from '../db/kysely.ts';
 import type { Logger } from '../lib/log.ts';
-import { countMailSent, END, mailCap, mailSentThisMonth, nearCap, sendLimit } from '../mail/budget.ts';
+import { countMailSent, END, mailCap, mailSentThisMonth, nearCap, sendLimit, type Tier } from '../mail/budget.ts';
 import { MailError, type Mailer } from '../mail/mailer.ts';
 import {
   aad,
@@ -59,13 +59,13 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
 
   /**
    * The monthly cap (A§17.7): true when this month's count leaves no room for this mail, after one
-   * `mail_cap_reached` line with the kind (and the purpose). `first` (a sign-in code, the change notice) may use
-   * the whole cap. Without a valid MJK_MAIL_CAP mail is unconfigured.
+   * `mail_cap_reached` line with the kind (and the purpose). The `first` tier (a sign-in code, the change notice)
+   * may use the whole cap. Without a valid MJK_MAIL_CAP mail is unconfigured.
    */
-  async function overCap(first: boolean, fields: Record<string, string>): Promise<boolean> {
+  async function overCap(tier: Tier, fields: Record<string, string>): Promise<boolean> {
     const cap = mailCap(env);
     if (cap === undefined) throw new JobError('mail_unconfigured', { retry: false });
-    if ((await mailSentThisMonth(db)) < sendLimit(cap, first)) return false;
+    if ((await mailSentThisMonth(db)) < sendLimit(cap, tier)) return false;
     logger.warn(fields, 'mail_cap_reached');
     return true;
   }
@@ -124,7 +124,8 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
             : undefined;
     // ponytail: the deletion confirmation (purpose `delete`, A§13.5) has no template yet; it arrives with its feature.
     if (kind === undefined) throw new JobError('mail_purpose_unsupported', { retry: false });
-    if (await overCap(row.purpose === 'signin', { kind: MAIL_CODE_JOB, purpose: row.purpose })) return drop();
+    const tier = row.purpose === 'signin' ? 'first' : 'standard';
+    if (await overCap(tier, { kind: MAIL_CODE_JOB, purpose: row.purpose })) return drop();
     const code = unseal(keys.code_seal, p.sealed, aad.code(p.email_code_id));
     return deliver(row.email, kind, p.locale, { code });
   };
@@ -140,7 +141,7 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
       .where('id', '=', p.invite_id)
       .executeTakeFirst();
     if (invite === undefined || invite.expired) return 'consumed';
-    if (await overCap(false, { kind: MAIL_INVITE_JOB })) return 'consumed';
+    if (await overCap('standard', { kind: MAIL_INVITE_JOB })) return 'consumed';
     const code = unseal(keys.code_seal, p.sealed_code, aad.inviteCode(p.invite_id));
     const to = unseal(keys.code_seal, p.sealed_to, aad.inviteTo(p.invite_id));
     return deliver(to, 'invite', p.locale, { code, validUntil: invite.until });
@@ -153,7 +154,7 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
     const notice = p.notice ?? 'email_changed';
     // The account notices (the old address's email-change notice, an added passkey) are the member's alarm for a
     // taken-over account (A§16.2): they go first, like a code.
-    if (await overCap(true, { kind: MAIL_NOTICE_JOB, notice })) return 'consumed';
+    if (await overCap('first', { kind: MAIL_NOTICE_JOB, notice })) return 'consumed';
     const to = unseal(keys.code_seal, p.sealed_to, aad.noticeTo(p.user_id, notice));
     return deliver(to, notice, p.locale, { contact });
   };
@@ -172,13 +173,14 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
       .where('e.expires_at', '>', sql<Date>`now()`)
       .executeTakeFirst();
     if (row === undefined || row.status !== 'active') return 'consumed';
-    if (await overCap(false, { kind: MAIL_EXPORT_JOB })) return 'consumed';
+    if (await overCap('standard', { kind: MAIL_EXPORT_JOB })) return 'consumed';
     return deliver(row.email, 'export_ready', p.locale, {});
   };
 
   // P3c's moderation mails (A§13.1, A§17.7). Ids only: the address and the locale are read when the mail goes, and
-  // each mail's `*_sent_at` is set after the send, so a retry or a second job never sends it twice. All five use the
-  // 70 % tier and none the reserve. A mail that cannot go yet waits (P3c D6): the same job again, never a drop.
+  // each mail's `*_sent_at` is set after the send, so a retry or a second job never sends it twice. The receipt uses
+  // the 50 % tier, the other four the 70 % one, none the reserve. A mail that cannot go yet waits (P3c D6): the same
+  // job again, never a drop.
   type Moderation = z.infer<typeof MailModerationPayload>;
   const NOTICE_MAX_AGE = 7 * 86_400_000;
 
@@ -187,19 +189,32 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
     return 'consumed';
   };
 
-  /** Undefined when the mail may go now; else the job that waits for the cap month's end or the bucket's next window. */
-  async function gate(p: Moderation, anonymous: boolean): Promise<'consumed' | undefined> {
-    // The cap first, so a mail that waits for it spends no slot of the day's bucket.
-    if (await overCap(false, { kind: MAIL_MODERATION_JOB, mail: p.mail })) {
+  /** A slot of an anonymous bucket that a receipt spent. */
+  type Slot = { bucket: (typeof BUCKETS)[keyof typeof BUCKETS]; windowStart: Date };
+
+  /**
+   * The slots the mail spent when it may go now (none but a receipt's); else the job that waits for the cap month's
+   * end or the bucket's next window. A receipt counts in its own share first (`receipt_site_day`), then in the
+   * shared anonymous bucket, so receipts never take more than 10 of the day's 20 (P3c security review M1).
+   */
+  async function gate(p: Moderation, tier: Tier): Promise<'consumed' | Slot[]> {
+    // The cap first, so a mail that waits for it spends no slot of the day's buckets.
+    if (await overCap(tier, { kind: MAIL_MODERATION_JOB, mail: p.mail })) {
       const { rows } = await sql<{ at: Date }>`SELECT ${END} AS at`.execute(db);
       return waitUntil(p, rows[0]?.at as Date);
     }
-    if (anonymous) {
-      const b = BUCKETS.anonMailSiteDay;
-      const h = await hit(db, b, 'site');
-      if (!h.allowed) return waitUntil(p, new Date(h.windowStart.getTime() + b.windowS * 1000));
+    if (tier !== 'receipt') return [];
+    const slots: Slot[] = [];
+    for (const bucket of [BUCKETS.receiptSiteDay, BUCKETS.anonMailSiteDay]) {
+      const h = await hit(db, bucket, 'site');
+      if (!h.allowed) {
+        // The share's slot goes back: the receipt was not sent.
+        for (const s of slots) await refund(db, s.bucket, 'site', s.windowStart);
+        return waitUntil(p, new Date(h.windowStart.getTime() + bucket.windowS * 1000));
+      }
+      slots.push({ bucket, windowStart: h.windowStart });
     }
-    return undefined;
+    return slots;
   }
 
   /** The mail is out: a failure to mark it must not fail the job (a retry would send it again). */
@@ -290,8 +305,8 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
         logger.info({ mail: 'receipt' }, 'mail_receipt_expired');
         return 'consumed';
       }
-      const held = await gate(p, true);
-      if (held !== undefined) return held;
+      const held = await gate(p, 'receipt');
+      if (held === 'consumed') return held;
       const path = await pathOf(n.target_kind, n.target_id);
       await deliver(n.notifier_email, 'notice_receipt', n.locale as Locale, {
         reference: n.id,
@@ -312,8 +327,7 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
       ) {
         return 'consumed';
       }
-      const held = await gate(p, false);
-      if (held !== undefined) return held;
+      if ((await gate(p, 'standard')) === 'consumed') return 'consumed';
       const open = appealOpen(n.decided_at, now) && !(await appealExists('notice', n.id));
       await deliver(n.notifier_email, 'notice_decision', n.locale as Locale, {
         reference: n.id,
@@ -351,8 +365,7 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
       }
       const member = await memberOf(a.affected_user_id);
       if (member === undefined) return 'consumed';
-      const held = await gate(p, false);
-      if (held !== undefined) return held;
+      if ((await gate(p, 'standard')) === 'consumed') return 'consumed';
       let statement: ReturnType<typeof statementOf>;
       try {
         statement = statementOf(a, keys, now, await appealExists('moderation_action', a.id));
@@ -383,8 +396,7 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
         to = (await noticeOf(n.target_id))?.notifier_email;
       }
       if (to === undefined || to === null) return 'consumed';
-      const held = await gate(p, false);
-      if (held !== undefined) return held;
+      if ((await gate(p, 'standard')) === 'consumed') return 'consumed';
       await deliver(to, 'appeal_decision', n.locale as Locale, { reference: n.id, outcome: n.decision });
       return marked(() =>
         db.updateTable('notice').set({ decision_sent_at: sql`now()` }).where('id', '=', p.id).execute(),
@@ -394,8 +406,7 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
     // urgent_alert: the admin's id was chosen by the api; the mail holds no notice content at all.
     const admin = await memberOf(p.id, 'active');
     if (admin === undefined) return 'consumed';
-    const held = await gate(p, false);
-    if (held !== undefined) return held;
+    if ((await gate(p, 'standard')) === 'consumed') return 'consumed';
     return deliver(admin.email, 'urgent_alert', admin.locale, {});
   };
 
