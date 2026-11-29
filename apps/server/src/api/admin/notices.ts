@@ -31,11 +31,13 @@ const UUID = z.uuid();
 /** A page position: the state it belongs to, the sort key at microsecond precision, and the row's id. */
 const PageCursor = z.strictObject({
   s: z.enum(['open', 'decided']),
-  // A real instant, not only its shape: PostgreSQL logs the value of a failed ::timestamptz cast (CLAUDE.md).
+  // A real instant, not only its shape: PostgreSQL logs the value of a failed ::timestamptz cast (CLAUDE.md). It
+  // has no year 0, which Node's Date round-trips, so the year is at least 0001 (P3c security review L2).
   t: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/)
     .refine((t) => {
+      if (t.startsWith('0000')) return false;
       const d = new Date(`${t.slice(0, 23)}Z`);
       return !Number.isNaN(d.getTime()) && d.toISOString() === `${t.slice(0, 23)}Z`;
     }),

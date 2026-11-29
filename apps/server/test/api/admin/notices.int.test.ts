@@ -119,7 +119,12 @@ describe('GET /notices', () => {
   it('refuses a well-shaped cursor with an impossible time before any SQL', async () => {
     const forged = (t: string) =>
       Buffer.from(JSON.stringify({ s: 'open', t, i: randomUUID() }), 'utf8').toString('base64url');
-    for (const t of ['2026-13-01T00:00:00.000000Z', '2026-02-30T00:00:00.000000Z', '2026-11-29T25:00:00.000000Z']) {
+    for (const t of [
+      '2026-13-01T00:00:00.000000Z',
+      '2026-02-30T00:00:00.000000Z',
+      '2026-11-29T25:00:00.000000Z',
+      '0000-01-01T00:00:00.000000Z',
+    ]) {
       const res = await mod.call('GET', '/api/admin/notices', undefined, { query: `cursor=${forged(t)}` });
       expect(res.status, t).toBe(400);
       expect(res.body).toMatchObject({ fields: ['cursor'] });
