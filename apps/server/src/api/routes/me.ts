@@ -6,7 +6,7 @@ import { BUCKETS, codeEmailLimits, enforce, hit, hitIp, ipKeys, peek, refund } f
 import { settingsOf, toMeUser } from '../../auth/me.ts';
 import { endUserSessions, requireReauth, type SessionHost, type SessionMethod } from '../../auth/session.ts';
 import { enqueueMailNotice } from '../../mail/payloads.ts';
-import { postingState } from '../../posting.ts';
+import { assertPostingOpen, postingState } from '../../posting.ts';
 import type { ApiApp, ApiDeps } from '../app.ts';
 import { readJson } from '../body.ts';
 import { CACHE_PRIVATE } from '../cache.ts';
@@ -47,6 +47,8 @@ export function mountMe(v1: ApiApp, deps: ApiDeps): void {
     const displayName = body.display_name ?? user.display_name;
     const settings = { ...settingsOf(user.settings), ...body.settings };
     const nameChanged = displayName !== user.display_name;
+    // P3c: the name is public on every review and the profile, so a pause stops a change; settings stay open.
+    if (nameChanged) await assertPostingOpen(db);
     // Q7: a display-name change creates content, so its address is logged; no address, no write.
     const client = nameChanged ? clientOr429(c, deps.logger, BUCKETS.codePrefix) : undefined;
     await db.transaction().execute(async (trx) => {

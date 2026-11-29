@@ -204,6 +204,8 @@ export function mountAuth(v1: ApiApp, deps: ApiDeps): void {
       const pending = SignupPending.safeParse(check.pending);
       if (!pending.success) throw new ApiError('unauthorized');
       const p = pending.data;
+      // A code mailed before a pause creates no account during it; the rollback keeps the code and the invite.
+      await assertPostingOpen(trx);
       if (!(await consumeInvite(trx, p.invite_id))) throw new ApiError('forbidden');
       let userId: string;
       try {

@@ -294,3 +294,73 @@ describe('the pause is enforced', () => {
     expect(signedUp.status).toBe(202);
   });
 });
+
+describe('the pause and what was started before it', () => {
+  const unavailable = async (res: Response) => {
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'unavailable' });
+  };
+
+  it('a sign-up code requested while open and verified while paused is 503: no account, the invite unspent', async () => {
+    const invite = await createInvite(api.p.db, api.keys, { maxUses: 1, days: 14 });
+    const email = `late.${process.pid}@example.org`;
+    const handle = `late_${process.pid % 1000}`;
+    const peer = '198.51.100.81';
+    const asked = await pub.req('/auth/signup', {
+      peer,
+      body: {
+        invite: invite.code,
+        email,
+        handle,
+        display_name: 'Laat lid',
+        age_confirmed: true,
+        terms_version: TERMS_VERSION,
+        locale: 'nl',
+        altcha: await altchaPayload(pub.req),
+      },
+    });
+    expect(asked.status).toBe(202);
+    const code = await codeFor(api.p, api.keys, email, 'signup');
+    const users = await n('app_user');
+    const uses = () => api.count('SELECT uses AS n FROM invite WHERE id = $1', [invite.id]);
+
+    expect((await put('paused')).status).toBe(200);
+    const verify = () => pub.req('/auth/code/verify', { peer, body: { email, purpose: 'signup', code } });
+    await unavailable(await verify());
+    expect(await n('app_user')).toBe(users);
+    expect(await uses()).toBe(0);
+
+    // The refusal rolled back: the same code and the same invite work once posting reopens.
+    expect((await put('open')).status).toBe(200);
+    const done = await verify();
+    expect(done.status).toBe(200);
+    expect(Me.parse(await done.json())).toMatchObject({ posting: 'open', user: { handle } });
+    expect(await n('app_user')).toBe(users + 1);
+    expect(await uses()).toBe(1);
+  });
+
+  it('paused: a display-name change is 503 and changes nothing; a settings-only change is 200', async () => {
+    const member = await api.p.newMember();
+    const cookie = (
+      await startSession(api.p.db, { userId: member.id, host: 'public', method: 'code', sentToken: null })
+    ).token;
+    const name = async () =>
+      (await api.rows<{ display_name: string }>('SELECT display_name FROM app_user WHERE id = $1', [member.id]))[0]
+        ?.display_name;
+    const before = await name();
+
+    expect((await put('paused')).status).toBe(200);
+    await unavailable(
+      await pub.req('/me', { method: 'PATCH', cookie, peer: '198.51.100.82', body: { display_name: 'Nieuwe naam' } }),
+    );
+    expect(await name()).toBe(before);
+    const settings = await pub.req('/me', {
+      method: 'PATCH',
+      cookie,
+      body: { settings: { visits_visibility: 'public' } },
+    });
+    expect(settings.status).toBe(200);
+    expect(Me.parse(await settings.json()).posting).toBe('paused');
+    expect((await put('open')).status).toBe(200);
+  });
+});
