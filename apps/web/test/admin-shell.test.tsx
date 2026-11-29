@@ -55,7 +55,7 @@ describe('the admin shell', () => {
     expect(html('admin', { page: 'photos' })).not.toContain('href="/leden" aria-current');
   });
 
-  it('has a placeholder for every route and no style attribute or element', () => {
+  it('renders every route with its heading and no style attribute or element', () => {
     for (const route of [
       { page: 'queue' },
       { page: 'photos' },
@@ -69,7 +69,7 @@ describe('the admin shell', () => {
       { page: 'posting' },
     ] satisfies AdminRoute[]) {
       const markup = html('admin', route);
-      expect(markup).toContain('nog in aanbouw');
+      expect(markup).toContain('<h1>');
       expect(markup).not.toMatch(/\sstyle=|<style|<script/);
     }
   });
