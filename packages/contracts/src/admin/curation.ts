@@ -190,10 +190,16 @@ export type AdminChangeApply = z.infer<typeof AdminChangeApply>;
 
 export const AdminChangeReject = z.strictObject({});
 
+/** The answer of apply and reject: what became of the change (a kept presence change is `rejected`). */
+export const AdminChangeDone = z.strictObject({ outcome: z.enum(['applied', 'rejected']) });
+
 // ---- Sync runs and the match queue ----------------------------------------------------------------
 
 /** `museum_sync_run.id` is a bigint: it travels as a decimal string. */
 export const RunId = z.string().regex(/^[1-9][0-9]{0,17}$/);
+
+/** One entry of `museum_sync_run.counts` as the sync writes it (`logFields`): flat, a count, a code, a flag or null. */
+const RunCount = z.union([z.number().min(0), z.string().regex(/^[a-z_]{1,40}$/), z.boolean(), z.null()]);
 
 export const AdminSyncRun = z.strictObject({
   id: RunId,
@@ -209,7 +215,7 @@ export const AdminSyncRun = z.strictObject({
     .nullable(),
   accept_drop: z.enum(['wikidata', 'rce']).nullable(),
   accept_changes: z.boolean(),
-  counts: z.record(z.string().max(40), z.json()),
+  counts: z.record(z.string().max(40), RunCount),
 });
 export type AdminSyncRun = z.infer<typeof AdminSyncRun>;
 

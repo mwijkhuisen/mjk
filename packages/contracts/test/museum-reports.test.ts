@@ -34,6 +34,30 @@ describe('MuseumReport', () => {
     expect(paths({ field: 'closed_on', value: '2026-13-01' })).toEqual(['value']);
     expect(paths({ field: 'temp_closed', value: 'true' })).toEqual(['value']);
   });
+  it('takes a website by one parsed rule: https, a host, no user, no hostile character; stored as its href', () => {
+    for (const value of [
+      'https://a@evil.example/',
+      'https://a:b@evil.example/',
+      'https://',
+      'https:',
+      'https://\u0007e.nl/',
+      'https://e.nl/\u0000',
+      'https://e.nl/\u{202E}lmth',
+      'https://e.nl/\u{2066}x',
+      'https://e.nl/\u{2028}',
+      'https://e.nl/\u{A0}',
+      'https://e.nl/\uD800',
+      'ftp://e.nl/',
+      'javascript:alert(1)',
+      `https://e.nl/${'é'.repeat(400)}`, // fits as text, but its href (percent-encoded) passes 2048
+    ]) {
+      expect(paths({ field: 'website', value }), JSON.stringify(value)).toEqual(['value']);
+    }
+    const value = (v: string) => (MuseumReport.parse({ field: 'website', value: v }) as { value: string }).value;
+    expect(value('HTTPS://Example.NL')).toBe('https://example.nl/');
+    expect(value('https://example.nl/a%20b')).toBe('https://example.nl/a%20b');
+    expect(value('https://museum.example/é?x=1#y')).toBe('https://museum.example/%C3%A9?x=1#y');
+  });
   it('refuses an unknown field, a missing value and other keys', () => {
     expect(paths({ field: 'name', value: 'x' })).toEqual(['field']);
     expect(paths({ field: 'temp_closed' })).toEqual(['value']);

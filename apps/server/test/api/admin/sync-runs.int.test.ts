@@ -18,7 +18,7 @@ beforeAll(async () => {
   const run = async (sql: string) => ((await api.rows<{ id: string }>(sql))[0] as { id: string }).id;
   first = await run(
     `INSERT INTO museum_sync_run (mode, wikidata_rows, rce_rows, counts, outcome, finished_at)
-     VALUES ('seed', 1400, 1300, '{"created": 1400, "pinned": 0, "tags": ["a"]}'::jsonb, 'applied', now()) RETURNING id::text AS id`,
+     VALUES ('seed', 1400, 1300, '{"created": 1400, "pinned": 0, "mode": "seed"}'::jsonb, 'applied', now()) RETURNING id::text AS id`,
   );
   second = await run(
     `INSERT INTO museum_sync_run (mode, outcome, code, accept_drop, accept_changes, finished_at)
@@ -57,7 +57,7 @@ describe('GET /sync-runs', () => {
       wikidata_rows: null,
     });
     expect(items[1]).toMatchObject({ mode: 'seed', wikidata_rows: 1400, rce_rows: 1300 });
-    expect(items[1]?.counts).toEqual({ created: 1400, pinned: 0, tags: ['a'] });
+    expect(items[1]?.counts).toEqual({ created: 1400, pinned: 0, mode: 'seed' });
   });
 });
 

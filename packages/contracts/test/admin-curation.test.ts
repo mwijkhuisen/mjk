@@ -76,6 +76,8 @@ describe('AdminMuseumCreate', () => {
     expect(paths(AdminMuseumCreate, { ...ok, name: 'x'.repeat(251) })).toEqual(['name']);
     expect(paths(AdminMuseumCreate, { ...ok, place: 'x'.repeat(101) })).toEqual(['place']);
     expect(paths(AdminMuseumCreate, { ...ok, website: 'http://x.nl' })).toEqual(['website']);
+    expect(paths(AdminMuseumCreate, { ...ok, website: 'https://a@evil.example/' })).toEqual(['website']);
+    expect(AdminMuseumCreate.parse({ ...ok, website: 'HTTPS://X.nl' }).website).toBe('https://x.nl/');
     expect(paths(AdminMuseumCreate, { ...ok, categories: ['x'] })).toEqual(['categories.0']);
     const { place: _p, ...no } = ok;
     expect(paths(AdminMuseumCreate, no)).toEqual(['place']);
@@ -170,13 +172,16 @@ describe('AdminSyncRunDetail', () => {
     code: null,
     accept_drop: null,
     accept_changes: false,
-    counts: { kept: 3, matched: { id: 2 } },
+    counts: { count_kept: 3, wikidata_ms: 812.5, mode: 'sync', dry_run: false, code: null },
     changes: [],
   };
-  it('accepts a bigint id as a string and nested counts', () => {
+  it('accepts a bigint id as a string and the flat counts the sync writes, nothing nested', () => {
     expect(paths(AdminSyncRunDetail, run)).toBeNull();
     expect(paths(AdminSyncRunDetail, { ...run, id: 12 })).toEqual(['id']);
     expect(paths(AdminSyncRunDetail, { ...run, code: 'Mass 1' })).toEqual(['code']);
+    expect(paths(AdminSyncRunDetail, { ...run, counts: { matched: { id: 2 } } })).toEqual(['counts.matched']);
+    expect(paths(AdminSyncRunDetail, { ...run, counts: { n: -1 } })).toEqual(['counts.n']);
+    expect(paths(AdminSyncRunDetail, { ...run, counts: { s: '<b>' } })).toEqual(['counts.s']);
   });
 });
 

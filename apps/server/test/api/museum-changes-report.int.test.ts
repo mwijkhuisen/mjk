@@ -62,6 +62,8 @@ describe('the six fields', () => {
     ['admission_adult_cents', 20000, 20000],
     ['photo_policy', 'no_flash', 'no_flash'],
     ['website', 'https://example.org/bezoek', 'https://example.org/bezoek'],
+    // Stored as the parsed URL's href (S-L2).
+    ['website', 'HTTPS://Example.ORG', 'https://example.org/'],
     ['temp_closed', true, true],
     ['temp_closed', false, false],
   ];
@@ -107,6 +109,8 @@ describe('the six fields', () => {
     ['website', 'http://example.org', ['value']],
     ['website', 'https://exam ple.org', ['value']],
     ['website', `https://example.org/${'a'.repeat(2048)}`, ['value']],
+    ['website', 'https://a@evil.example/', ['value']],
+    ['website', 'https://', ['value']],
     ['closed_on', '2020-02-30', ['value']],
     ['closed_on', '31-12-1999', ['value']],
     // A year PostgreSQL cannot take: refused before any SQL, so no failed cast logs the value.

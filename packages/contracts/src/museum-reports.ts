@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { IsoDate, isStorable, LIMITS, PHOTO_POLICIES } from './common.ts';
+import { BAD_TEXT_CHAR, IsoDate, isStorable, LIMITS, PHOTO_POLICIES } from './common.ts';
 import { reasonText } from './moderation.ts';
 
 // "Meld een wijziging" (P3c Q7): a member reports one field of a museum. A structured value, never free text,
@@ -16,12 +16,41 @@ export const REPORT_FIELDS = [
 export type ReportField = (typeof REPORT_FIELDS)[number];
 
 export const REPORT_NOTE_MAX = 500;
-/** The museum's `website` CHECK: https, no whitespace, 2048 characters. */
+/**
+ * A website from staff or a member, one parsed rule: no whitespace and none of the characters the text rules refuse
+ * (controls, separators, bidi), then `new URL` with protocol `https:`, a host and no user or password. The value is
+ * the parsed `href` (what is stored), within the `website` CHECK's 2048 characters.
+ */
+// The WHATWG URL parser, global in Node and in browsers; the contracts compile without DOM or Node types.
+type ParsedUrl = { protocol: string; hostname: string; username: string; password: string; href: string };
+declare const URL: new (input: string) => ParsedUrl;
+
+const urlOf = (s: string): ParsedUrl | null => {
+  if (/\s/u.test(s) || BAD_TEXT_CHAR.test(s) || !isStorable(s)) return null;
+  try {
+    return new URL(s);
+  } catch {
+    return null;
+  }
+};
 export const HttpsUrl = z
   .string()
   .max(LIMITS.url)
-  .regex(/^https:\/\//)
-  .refine((s) => !/\s/u.test(s) && isStorable(s), { message: 'not a url' });
+  .transform((s, ctx) => {
+    const u = urlOf(s);
+    if (
+      u === null ||
+      u.protocol !== 'https:' ||
+      u.hostname === '' ||
+      u.username !== '' ||
+      u.password !== '' ||
+      u.href.length > LIMITS.url
+    ) {
+      ctx.issues.push({ code: 'custom', message: 'not a url', input: s });
+      return z.NEVER;
+    }
+    return u.href;
+  });
 
 /** The `museum.admission_adult_cents` CHECK: 0 to 20000. */
 export const Cents = z.int().min(0).max(20000);

@@ -49,7 +49,7 @@ export function RunView({ run }: { run: AdminSyncRunDetail }) {
       <ul>
         {Object.entries(run.counts).map(([k, v]) => (
           <li key={k}>
-            {k}: {typeof v === 'number' ? String(v) : JSON.stringify(v)}
+            {k}: {String(v)}
           </li>
         ))}
       </ul>
