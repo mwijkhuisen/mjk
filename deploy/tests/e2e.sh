@@ -306,7 +306,7 @@ chmod 0644 "$ETC/compose.override.yaml"
 
 install_out=$("$REPO/deploy/bin/mjk-install") || fail "mjk-install with the secrets failed"
 if grep -q 'NOT ENABLED' <<<"$install_out"; then fail "mjk-install still lists something missing: $install_out"; fi
-for name in mjk-update mjk-tick mjk-resolvers mjk-egress mjk-ping mjk-envcheck; do
+for name in mjk-update mjk-tick mjk-resolvers mjk-egress mjk-ping mjk-mark mjk-envcheck; do
   [[ $(stat -c '%u:%g:%a' "$BIN/$name") == 0:0:755 ]] || fail "$BIN/$name is not root:root 0755"
 done
 [[ $(stat -c '%u:%g:%a' "$ETC/egress-hosts") == 0:0:644 ]] || fail "$ETC/egress-hosts is not root:root 0644"
@@ -759,6 +759,23 @@ grep -qx "/$key/mjk-backup" "$SCRATCH/hc.log" || fail "the first ping did not ca
 kill "$PING_PID" 2>/dev/null || true
 PING_PID=
 ok "mjk-ping sends the key on stdin only (absent from the process table and its output): ok, fail on a failed run, ok on success"
+
+# mjk-mark (P3c): guard/backup from $SERVICE_RESULT, guard/drill from its argument; two lines, 0644, no stray temp file.
+SERVICE_RESULT=success "$BIN/mjk-mark" backup >/dev/null || fail "mjk-mark backup failed"
+[[ $(<"$STATE/guard/backup") =~ ^at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'\n'result=ok$ ]] ||
+  fail "mjk-mark backup did not write at= and result=ok"
+SERVICE_RESULT=exit-code "$BIN/mjk-mark" backup >/dev/null || fail "mjk-mark backup (failed run) failed"
+grep -qx 'result=failed' "$STATE/guard/backup" || fail "mjk-mark backup did not write result=failed for a failed run"
+"$BIN/mjk-mark" drill ok >/dev/null || fail "mjk-mark drill ok failed"
+grep -qx 'result=ok' "$STATE/guard/drill" || fail "mjk-mark drill ok did not write result=ok"
+"$BIN/mjk-mark" drill fail >/dev/null || fail "mjk-mark drill fail failed"
+grep -qx 'result=failed' "$STATE/guard/drill" || fail "mjk-mark drill fail did not write result=failed"
+rc=0
+"$BIN/mjk-mark" drill maybe >/dev/null 2>&1 || rc=$?
+[[ $rc == 64 ]] || fail "mjk-mark drill maybe exited $rc, not 64"
+[[ $(stat -c '%u:%g:%a' "$STATE/guard/backup" "$STATE/guard/drill") == $'0:0:644\n0:0:644' ]] || fail "the guard marks are not root:root 0644"
+[[ -z $(find "$STATE/guard" -name '*.tmp') ]] || fail "mjk-mark left a temp file"
+ok "mjk-mark writes guard/backup from \$SERVICE_RESULT and guard/drill from its argument (0644, atomic), and refuses a bad argument with 64"
 
 # --- 8. units ----------------------------------------------------------------------------------------
 step "8. units"

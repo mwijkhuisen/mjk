@@ -48,12 +48,16 @@ export type Staff = { id: string; email: string; handle: string; role: Role; cal
 
 export type AdminApi = Awaited<ReturnType<typeof openAdminApi>>;
 
-/** `quarantineDir`: where the preview route reads pending variants (P3c PR 2), a scratch directory in tests. */
-export async function openAdminApi(o: { quarantineDir?: string } = {}) {
+/**
+ * `quarantineDir`: where the preview route reads pending variants (P3c PR 2), a scratch directory in tests;
+ * `guardDir`: where the status panel reads `backup`, `drill` and `disk` (P3c K5), likewise.
+ */
+export async function openAdminApi(o: { quarantineDir?: string; guardDir?: string } = {}) {
   const p: PassportDb = await openPassportDb();
   const { logger } = memoryLogger('api');
   const deps: ApiDeps = {
     ...(o.quarantineDir === undefined ? {} : { quarantineDir: o.quarantineDir }),
+    ...(o.guardDir === undefined ? {} : { guardDir: o.guardDir }),
     db: p.db,
     logger,
     ping: async () => true,

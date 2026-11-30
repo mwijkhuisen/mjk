@@ -116,3 +116,14 @@ rm -rf "$D" /tmp/counts-drill.txt /tmp/counts-prod.txt /tmp/schema-drill.sql
 ```
 
 Report (in the PR for P1e, later in your notes; the status panel shows the last drill from P3c): the snapshot id and time; the result of each check above (counts equal, excluded tables empty, originals match or "none yet"); the elapsed time of §1 to §5, which is your RTO figure for A§17.6; anything unexpected. Do the drill again once a month.
+
+## 8. Mark the drill
+
+The admin status panel shows the last drill from `/srv/mjk/state/guard/drill`, and goes red when it is old or failed. On the VM, as root, as the last step, with the outcome of the report above:
+
+```bash
+mjk-mark drill ok      # every check passed
+mjk-mark drill fail    # a check failed, or you stopped before the end
+```
+
+It writes the time and `ok` or `failed` and nothing else. The nightly backup marks `guard/backup` itself (`mjk-backup.service`).

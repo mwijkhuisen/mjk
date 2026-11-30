@@ -34,17 +34,22 @@ export async function pingWorkerHealth(
 ): Promise<boolean> {
   let fresh = false;
   let mailOk = false;
+  let near = false;
   const cap = mailCap(env);
   try {
     fresh = await lastSyncIsFresh(db);
-    if (cap !== undefined) mailOk = !nearCap(await mailSentThisMonth(db), cap);
+    if (cap !== undefined) {
+      near = nearCap(await mailSentThisMonth(db), cap);
+      mailOk = !near;
+    }
   } catch {
     // No message: it can quote the connection.
     logger.error({}, 'health_check_failed');
   }
   if (!fresh) logger.warn({}, 'sync_stale');
   if (cap === undefined) logger.warn({}, 'mail_unconfigured');
-  else if (fresh && !mailOk) logger.warn({}, 'mail_cap_near');
+  // Whatever the sync's freshness (P3c): a stale sync no longer hides a month at 80 % of the cap.
+  else if (near) logger.warn({}, 'mail_cap_near');
   return pinger.ping(WORKER_CHECK_SLUG, fresh && mailOk ? 'success' : 'fail');
 }
 

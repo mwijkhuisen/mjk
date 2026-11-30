@@ -6,6 +6,7 @@ import { mountMedia as mountAdminMedia } from './admin/media.ts';
 import { mountNotices } from './admin/notices.ts';
 import { mountPosting } from './admin/posting.ts';
 import { mountQueue } from './admin/queue.ts';
+import { mountStatus } from './admin/status.ts';
 import { mountUsers } from './admin/users.ts';
 import type { AdminMount } from './admin.ts';
 import { type ApiApp, type ApiDeps, buildApp, type Mount, mountCatalogue } from './app.ts';
@@ -69,6 +70,7 @@ export const ADMIN_MOUNTS: readonly AdminMount[] = [
   mountInvites,
   mountAudit,
   mountPosting,
+  mountStatus,
 ];
 
 export function createApp(deps: ApiDeps): ApiApp {
