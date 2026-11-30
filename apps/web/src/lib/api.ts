@@ -15,12 +15,43 @@ export class ApiFailure extends Error {
   }
 }
 
+// Sign-out: the account page's own reads (sessions, passkeys, …) may still be on their way, and a lazy one (the
+// passkey list waits for its chunk) may start while the sign-out runs; one that reaches the api after the session is
+// gone answers 401, which the browser logs as an error. `endSession` waits for the reads in flight, and a member
+// read (`/api/v1/me/…`) that starts from then on is refused here, without a request, until `reopenSession` (the
+// sign-out section's unmount) or a failed sign-out.
+const reads = new Set<Promise<unknown>>();
+let ending = false;
+
+export async function endSession<T>(call: () => Promise<T>): Promise<T> {
+  ending = true;
+  try {
+    await Promise.allSettled([...reads]);
+    return await call();
+  } catch (error) {
+    ending = false;
+    throw error;
+  }
+}
+
+export function reopenSession(): void {
+  ending = false;
+}
+
 export async function getJson<S extends z.ZodType>(
   path: string,
   schema: S,
   fetcher: typeof fetch = fetch,
 ): Promise<z.output<S>> {
-  const res = await fetcher(path, { headers: { accept: 'application/json' } });
+  if (ending && path.startsWith('/api/v1/me/')) throw new ApiFailure(401);
+  const req = fetcher(path, { headers: { accept: 'application/json' } });
+  reads.add(req);
+  let res: Response;
+  try {
+    res = await req;
+  } finally {
+    reads.delete(req);
+  }
   if (!res.ok) throw new ApiFailure(res.status);
   return schema.parse(await res.json());
 }

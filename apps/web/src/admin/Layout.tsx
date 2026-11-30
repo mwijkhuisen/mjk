@@ -29,6 +29,22 @@ export function screenTitle(route: AdminRoute): string {
       return m.admin_nav_audit();
     case 'posting':
       return m.admin_nav_posting();
+    case 'museums':
+      return m.admin_cur_nav_museums();
+    case 'museum':
+      return m.admin_cur_h_museum();
+    case 'changes':
+      return m.admin_cur_nav_changes();
+    case 'syncs':
+      return m.admin_cur_nav_syncs();
+    case 'sync':
+      return m.admin_cur_h_sync();
+    case 'matches':
+      return m.admin_cur_nav_matches();
+    case 'lists':
+      return m.admin_cur_nav_lists();
+    case 'status':
+      return m.admin_status_nav();
     case 'not_found':
       return m.admin_not_found_title();
   }
@@ -38,11 +54,17 @@ const NAV: readonly AdminRoute[] = [
   { page: 'queue' },
   { page: 'photos' },
   { page: 'notices' },
+  { page: 'changes' },
   { page: 'appeals' },
   { page: 'members' },
   { page: 'invites' },
   { page: 'audit' },
   { page: 'posting' },
+  { page: 'museums' },
+  { page: 'syncs' },
+  { page: 'matches' },
+  { page: 'lists' },
+  { page: 'status' },
 ];
 
 /** An <a href> that navigates in place on a plain left click. */
@@ -60,6 +82,13 @@ export function AdminLink({ to, current, children }: { to: AdminRoute; current?:
   );
 }
 
+const DETAIL_OF: Partial<Record<AdminRoute['page'], AdminRoute['page']>> = {
+  notice: 'notices',
+  member: 'members',
+  museum: 'museums',
+  sync: 'syncs',
+};
+
 const roleText = (role: AdminMe['role']) => (role === 'admin' ? m.role_admin() : m.role_moderator());
 
 type Props = {
@@ -72,8 +101,8 @@ type Props = {
 };
 
 export function Layout({ me, route, signOut, error, children }: Props) {
-  // A notice or a member belongs to its list in the navigation.
-  const section = route.page === 'notice' ? 'notices' : route.page === 'member' ? 'members' : route.page;
+  // A detail belongs to its list in the navigation.
+  const section = DETAIL_OF[route.page] ?? route.page;
   return (
     <>
       <header className="site-header">

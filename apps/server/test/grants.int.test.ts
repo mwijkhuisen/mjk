@@ -340,7 +340,8 @@ describe('the catalog', () => {
   it('column grants on museum_change and museum_source_row', async () => {
     const change = await columnsOf('museum_change');
     expect(await columnGrants('mjk_worker', 'museum_change', 'INSERT')).toEqual(
-      sorted(change.filter((c) => !['id', 'created_at', 'origin', 'reporter_id', 'decided_by'].includes(c))),
+      // P3c: `note` is a member's report text, never the sync's.
+      sorted(change.filter((c) => !['id', 'created_at', 'origin', 'reporter_id', 'decided_by', 'note'].includes(c))),
     );
     expect(await columnGrants('mjk_worker', 'museum_change', 'UPDATE')).toEqual(['decided_at', 'state']);
     expect(await columnGrants('mjk_api', 'museum_change', 'UPDATE')).toEqual(['decided_at', 'decided_by', 'state']);

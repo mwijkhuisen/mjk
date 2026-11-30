@@ -16,6 +16,15 @@ const ROUTES: [string, AdminRoute][] = [
   ['/uitnodigingen', { page: 'invites' }],
   ['/logboek', { page: 'audit' }],
   ['/plaatsen', { page: 'posting' }],
+  ['/musea', { page: 'museums' }],
+  [`/musea/${ID}`, { page: 'museum', id: ID }],
+  ['/wijzigingen', { page: 'changes' }],
+  ['/synchronisaties', { page: 'syncs' }],
+  ['/synchronisaties/1', { page: 'sync', id: '1' }],
+  ['/synchronisaties/123456789012345678', { page: 'sync', id: '123456789012345678' }],
+  ['/koppelen', { page: 'matches' }],
+  ['/lijsten', { page: 'lists' }],
+  ['/status', { page: 'status' }],
 ];
 
 describe('the admin router', () => {
@@ -53,6 +62,25 @@ describe('the admin router', () => {
     '/toString',
     '/api/admin/me',
     '/en/map',
+    '/musea/',
+    '/musea/1',
+    `/musea/${ID.toUpperCase()}`,
+    `/musea/${ID}/x`,
+    '/wijzigingen/1',
+    `/wijzigingen/${ID}`,
+    '/synchronisaties/',
+    '/synchronisaties/0',
+    '/synchronisaties/01',
+    '/synchronisaties/-1',
+    '/synchronisaties/1.5',
+    '/synchronisaties/1e3',
+    '/synchronisaties/1234567890123456789',
+    `/synchronisaties/${ID}`,
+    '/synchronisaties/1/2',
+    '/koppelen/1',
+    '/lijsten/1',
+    '/status/1',
+    '/Status',
   ])('%j is not found', (path) => {
     expect(adminRouteOf(path)).toEqual(NF);
   });
@@ -67,6 +95,8 @@ describe('the admin router', () => {
       `/leden/${'a'.repeat(N)}`,
       `/${'%2F'.repeat(N / 3)}`,
       `/leden/${ID}${'/'.repeat(N)}`,
+      `/synchronisaties/${'9'.repeat(N)}`,
+      `/musea/${'a'.repeat(N)}`,
     ]) {
       expect(adminRouteOf(path)).toEqual(NF);
     }
@@ -74,9 +104,15 @@ describe('the admin router', () => {
   });
 
   it('marks the admin-only pages', () => {
-    expect(['appeals', 'invites', 'audit'].every((p) => adminOnly(p as never))).toBe(true);
     expect(
-      ['queue', 'photos', 'notices', 'notice', 'members', 'member', 'posting'].some((p) => adminOnly(p as never)),
+      ['appeals', 'invites', 'audit', 'museums', 'museum', 'syncs', 'sync', 'matches', 'lists'].every((p) =>
+        adminOnly(p as never),
+      ),
+    ).toBe(true);
+    expect(
+      ['queue', 'photos', 'notices', 'notice', 'members', 'member', 'posting', 'changes', 'status'].some((p) =>
+        adminOnly(p as never),
+      ),
     ).toBe(false);
   });
 });

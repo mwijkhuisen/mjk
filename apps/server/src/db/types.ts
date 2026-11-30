@@ -266,6 +266,7 @@ export interface MuseumChange {
   id: Generated<string>;
   museum_id: string | null;
   new: Json | null;
+  note: string | null;
   old: Json | null;
   origin: Generated<string>;
   reporter_id: string | null;

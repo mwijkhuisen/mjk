@@ -16,6 +16,8 @@ const item = {
 const summary = {
   photos: { count: 2, oldest_age_s: 10 },
   notices: { count: 0, urgent: 0, oldest_age_s: null },
+  changes: { count: 4, reports: 1, oldest_age_s: 99 },
+  matches: null,
   appeals: null,
 };
 const paths = (
@@ -38,6 +40,15 @@ describe('AdminQueueSummary', () => {
     const { appeals: _a, ...no } = summary;
     expect(paths(AdminQueueSummary, no)).toEqual(['appeals']);
     expect(paths(AdminQueueSummary, { ...summary, x: 1 })).toEqual(['']);
+  });
+  it('takes changes and an admin-only matches count', () => {
+    expect(paths(AdminQueueSummary, { ...summary, matches: { count: 2 } })).toBeNull();
+    const { changes: _c, ...no } = summary;
+    expect(paths(AdminQueueSummary, no)).toEqual(['changes']);
+    expect(paths(AdminQueueSummary, { ...summary, changes: { count: 1, reports: -1, oldest_age_s: null } })).toEqual([
+      'changes.reports',
+    ]);
+    expect(paths(AdminQueueSummary, { ...summary, matches: { count: -1 } })).toEqual(['matches.count']);
   });
 });
 

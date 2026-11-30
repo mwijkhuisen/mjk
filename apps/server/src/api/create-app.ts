@@ -2,10 +2,16 @@ import { mountActions } from './admin/actions.ts';
 import { mountAppeals as mountAdminAppeals } from './admin/appeals.ts';
 import { mountAudit } from './admin/audit.ts';
 import { mountInvites } from './admin/invites.ts';
+import { mountListVersions } from './admin/list-versions.ts';
 import { mountMedia as mountAdminMedia } from './admin/media.ts';
+import { mountMuseumChanges } from './admin/museum-changes.ts';
+import { mountMuseums } from './admin/museums.ts';
 import { mountNotices } from './admin/notices.ts';
 import { mountPosting } from './admin/posting.ts';
 import { mountQueue } from './admin/queue.ts';
+import { mountSourceRows } from './admin/source-rows.ts';
+import { mountStatus } from './admin/status.ts';
+import { mountSyncRuns } from './admin/sync-runs.ts';
 import { mountUsers } from './admin/users.ts';
 import type { AdminMount } from './admin.ts';
 import { type ApiApp, type ApiDeps, buildApp, type Mount, mountCatalogue } from './app.ts';
@@ -22,6 +28,7 @@ import { mountMeProgress } from './routes/me-progress.ts';
 import { mountMeVisits } from './routes/me-visits.ts';
 import { mountMeWishlist } from './routes/me-wishlist.ts';
 import { mountMedia } from './routes/media.ts';
+import { mountMuseumReports } from './routes/museum-reports.ts';
 import { mountPassword } from './routes/password.ts';
 import { mountReports } from './routes/reports.ts';
 import { mountReviews } from './routes/reviews.ts';
@@ -49,6 +56,7 @@ export const mountAccounts: Mount = (v1, d) => {
   mountMeImports(v1, d);
   mountMeExports(v1, d);
   mountReviews(v1, d);
+  mountMuseumReports(v1, d);
   mountUploads(v1, d);
   mountMedia(v1, d);
   mountReports(v1, d);
@@ -67,6 +75,12 @@ export const ADMIN_MOUNTS: readonly AdminMount[] = [
   mountInvites,
   mountAudit,
   mountPosting,
+  mountStatus,
+  mountMuseums,
+  mountMuseumChanges,
+  mountSyncRuns,
+  mountSourceRows,
+  mountListVersions,
 ];
 
 export function createApp(deps: ApiDeps): ApiApp {

@@ -85,10 +85,14 @@ export function failOf(error: unknown): Fail {
   }
 }
 
+/** The fixed line, then the refusal's codes as the api named them (server data, a text node, not a UI string). */
 export function ErrorLine({ fail }: { fail: Fail | null }) {
-  return fail === null ? null : (
+  if (fail === null) return null;
+  const codes = Object.keys(fail.fields);
+  return (
     <p role="alert" className="form-error">
       {fail.text}
+      {codes.length === 0 ? null : ` (${codes.join(', ')})`}
     </p>
   );
 }

@@ -26,18 +26,33 @@ describe('the admin shell', () => {
       '/',
       '/fotos',
       '/meldingen',
+      '/wijzigingen',
       '/bezwaren',
       '/leden',
       '/uitnodigingen',
       '/logboek',
       '/plaatsen',
+      '/musea',
+      '/synchronisaties',
+      '/koppelen',
+      '/lijsten',
+      '/status',
     ]);
   });
 
   it('hides the admin-only sections from a moderator', () => {
     const links = hrefs(html('moderator', { page: 'queue' }));
-    expect(links).toEqual(['/', '/fotos', '/meldingen', '/leden', '/plaatsen']);
-    for (const hidden of ['/bezwaren', '/uitnodigingen', '/logboek']) expect(links).not.toContain(hidden);
+    expect(links).toEqual(['/', '/fotos', '/meldingen', '/wijzigingen', '/leden', '/plaatsen', '/status']);
+    for (const hidden of [
+      '/bezwaren',
+      '/uitnodigingen',
+      '/logboek',
+      '/musea',
+      '/synchronisaties',
+      '/koppelen',
+      '/lijsten',
+    ])
+      expect(links).not.toContain(hidden);
   });
 
   it('shows the account line, sign-out and one heading from messages', () => {
@@ -52,6 +67,8 @@ describe('the admin shell', () => {
   it('marks the section of a detail route as current', () => {
     expect(html('admin', { page: 'member', id: ID })).toContain('<a href="/leden" aria-current="page">');
     expect(html('admin', { page: 'notice', id: ID })).toContain('<a href="/meldingen" aria-current="page">');
+    expect(html('admin', { page: 'museum', id: ID })).toContain('<a href="/musea" aria-current="page">');
+    expect(html('admin', { page: 'sync', id: '7' })).toContain('<a href="/synchronisaties" aria-current="page">');
     expect(html('admin', { page: 'photos' })).not.toContain('href="/leden" aria-current');
   });
 
@@ -67,6 +84,14 @@ describe('the admin shell', () => {
       { page: 'invites' },
       { page: 'audit' },
       { page: 'posting' },
+      { page: 'museums' },
+      { page: 'museum', id: ID },
+      { page: 'changes' },
+      { page: 'syncs' },
+      { page: 'sync', id: '7' },
+      { page: 'matches' },
+      { page: 'lists' },
+      { page: 'status' },
     ] satisfies AdminRoute[]) {
       const markup = html('admin', route);
       expect(markup).toContain('<h1>');

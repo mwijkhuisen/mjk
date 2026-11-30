@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { AdminSyncRun } from '@mjk/contracts';
 import { HttpResponse, http } from 'msw';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -297,6 +298,10 @@ describe('one week of news (week2)', () => {
     expect(await count('museum')).toBe(museumsBefore);
     expect(r.summary.counts?.applied).toEqual({ coordinates: 1, website: 1 });
     expect(r.summary.counts?.pending).toEqual({ closed_on: 1, commons_file: 1, coordinates: 1, name: 1, presence: 2 });
+    // What the sync stores fits the admin screens' contract: flat counts, codes, flags and nulls.
+    const stored = await q<{ counts: unknown }>('SELECT counts FROM museum_sync_run');
+    expect(stored.length).toBeGreaterThan(1);
+    for (const row of stored) expect(AdminSyncRun.shape.counts.parse(row.counts)).toBeTruthy();
   });
 
   it('the same week again changes no row', async () => {

@@ -222,6 +222,10 @@ describe('the migration round trip', () => {
     const before = await shape();
     expect(before).toContain('posting.state');
     expect(before).toContain('promote_trusted_members');
+    // Roll back every later migration first, then this one, so a newer migration never turns this into its test.
+    const newest = async () =>
+      (await a.admin.query<{ v: string }>('SELECT max(version) AS v FROM schema_migrations')).rows[0]?.v as string;
+    while ((await newest()) > '20261202000001') await run('rollback');
     await run('rollback');
     const down = await shape();
     expect(down).not.toContain('posting.');

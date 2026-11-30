@@ -339,3 +339,37 @@ export function testPhoto(seed: number): Buffer {
     chunk('IEND', Buffer.alloc(0)),
   ]);
 }
+
+// ---- P3c PR 3: the curation and report specs -----------------------------------------------------------------------
+
+/** The two seeded museums the photo specs and admin-flows.spec read the photo policy of: never changed here. */
+const POLICY_MUSEUMS = ['scheepvaartmuseum-bergen-op-zoom', 'beeldhouwkunstmuseum-woerden'];
+
+/**
+ * Three museums only this PR's specs touch (reports and curation), found through the public API: the first by name that
+ * are not the hostile or a photo museum, have no rating (so no review spec reads them) and whose name no neighbour
+ * shares (the admin search then has one link of that name). The name order never moves, whatever other specs review.
+ * Index 0 and 1 are the two engines' report museums, 2 is the curation spec's.
+ */
+export async function spareMuseums(request: APIRequestContext): Promise<{ slug: string; name: string }[]> {
+  const list = (await (await request.get(`${PUBLIC_URL}/api/v1/museums?sort=name&limit=50`)).json()) as {
+    items: { slug: string; name: string; rating_count: number }[];
+  };
+  const spare = list.items.filter(
+    (m, i, all) =>
+      m.slug !== HOSTILE_SLUG &&
+      !POLICY_MUSEUMS.includes(m.slug) &&
+      m.rating_count === 0 &&
+      all[i - 1]?.name !== m.name &&
+      all[i + 1]?.name !== m.name,
+  );
+  if (spare.length < 3) throw new Error('fewer than three spare museums in the first 50 by name');
+  return spare.slice(0, 3);
+}
+
+/** A museum's public detail (the API a fresh page load reads), for the fields the museum page does not print. */
+export const publicDetail = async (request: APIRequestContext, slug: string) =>
+  (await (await request.get(`${PUBLIC_URL}/api/v1/museums/${slug}`)).json()) as {
+    admission_adult_cents: number | null;
+    photo_policy: 'allowed' | 'no_flash' | 'forbidden' | 'unknown';
+  };

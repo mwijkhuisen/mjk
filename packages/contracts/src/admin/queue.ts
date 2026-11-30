@@ -10,6 +10,9 @@ const Age = z.int().min(0).nullable();
 export const AdminQueueSummary = z.strictObject({
   photos: z.strictObject({ count: z.int().min(0), oldest_age_s: Age }),
   notices: z.strictObject({ count: z.int().min(0), urgent: z.int().min(0), oldest_age_s: Age }),
+  changes: z.strictObject({ count: z.int().min(0), reports: z.int().min(0), oldest_age_s: Age }),
+  /** Null for a moderator: the match queue is an admin's. */
+  matches: z.strictObject({ count: z.int().min(0) }).nullable(),
   /** Null for a moderator: appeals are an admin's. */
   appeals: z.strictObject({ count: z.int().min(0) }).nullable(),
 });

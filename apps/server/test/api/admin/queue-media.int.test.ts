@@ -44,6 +44,25 @@ describe('GET /queue and GET /queue/photos', () => {
     expect(asAdmin.appeals?.count).toBeGreaterThanOrEqual(1);
   });
 
+  it('counts the match queue as the list does: a row gone from its source is not in it', async () => {
+    const run = (
+      await api.rows<{ id: string }>(
+        `INSERT INTO museum_sync_run (mode, outcome) VALUES ('sync', 'applied') RETURNING id`,
+      )
+    )[0] as { id: string };
+    const count = async () =>
+      AdminQueueSummary.parse((await admin.call('GET', '/api/admin/queue')).body).matches?.count;
+    const before = await count();
+    await api.rows(
+      `INSERT INTO museum_source_row
+         (source, external_id, payload, hash, run_id, match_state, match_reason, gone_since_run_id)
+       VALUES ('wikidata', 'Q-queue-live', '{}', repeat('a', 64), $1, 'new', 'no_candidate', NULL),
+              ('wikidata', 'Q-queue-gone', '{}', repeat('b', 64), $1, 'new', 'no_candidate', $1)`,
+      [run.id],
+    );
+    expect(await count()).toBe((before ?? 0) + 1);
+  });
+
   it('lists waiting photos oldest first, by cursor, without drafts or a banned author', async () => {
     const a = await waiting();
     const b = await waiting();

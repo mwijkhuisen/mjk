@@ -98,14 +98,24 @@ const user = (over: Partial<AdminUserDetail> = {}): AdminUserDetail => ({
 
 describe('the queue summary', () => {
   it('links to the queues and hides appeals from a moderator', () => {
-    const base = { photos: { count: 2, oldest_age_s: 400 }, notices: { count: 1, urgent: 1, oldest_age_s: 90_000 } };
-    const admin = renderToStaticMarkup(<QueueView summary={{ ...base, appeals: { count: 4 } }} />);
+    const base = {
+      photos: { count: 2, oldest_age_s: 400 },
+      notices: { count: 1, urgent: 1, oldest_age_s: 90_000 },
+      changes: { count: 3, reports: 2, oldest_age_s: 7_200 },
+    };
+    const admin = renderToStaticMarkup(
+      <QueueView summary={{ ...base, appeals: { count: 4 }, matches: { count: 0 } }} />,
+    );
     expect(admin).toContain('href="/fotos"');
     expect(admin).toContain('href="/meldingen"');
     expect(admin).toContain('href="/bezwaren"');
     expect(admin).toContain('1 dringend');
-    const mod = renderToStaticMarkup(<QueueView summary={{ ...base, appeals: null }} />);
+    expect(admin).toContain('href="/wijzigingen"');
+    expect(admin).toContain('href="/koppelen"');
+    const mod = renderToStaticMarkup(<QueueView summary={{ ...base, appeals: null, matches: null }} />);
     expect(mod).not.toContain('/bezwaren');
+    expect(mod).not.toContain('/koppelen');
+    expect(mod).toContain('href="/wijzigingen"');
   });
 });
 

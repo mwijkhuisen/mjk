@@ -29,6 +29,8 @@ ExecStart=/usr/bin/flock -s -w 3600 /run/mjk/deploy.lock /usr/bin/docker compose
 # outside the lock: remove it, by the compose project and service labels only, before the ping.
 ExecStopPost=-/bin/sh -c 'docker ps -aq --filter label=com.docker.compose.project=mjk --filter label=com.docker.compose.service=backup --filter label=com.docker.compose.oneoff=True | xargs -r docker rm -f'
 ExecStopPost=-/usr/local/bin/mjk-ping result
+# The status panel's last-backup mark (P3c): guard/backup, from $SERVICE_RESULT. Also not fatal.
+ExecStopPost=-/usr/local/bin/mjk-mark backup
 # Above the worst case: the lock wait (1 h) plus the role's own bounds (pg_dump 1 h, the repository probe
 # 5 min, restic backup 6 h; apps/server/src/backup/run.ts) = 8 h 5 min.
 TimeoutStartSec=9h
@@ -38,7 +40,8 @@ RuntimeDirectoryMode=0700
 
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/run/mjk
+# The `-`: a missing guard directory (a host before P3b's mjk-install) never stops a backup; only the mark fails.
+ReadWritePaths=/run/mjk -/srv/mjk/state/guard
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
