@@ -2,11 +2,16 @@ import { mountActions } from './admin/actions.ts';
 import { mountAppeals as mountAdminAppeals } from './admin/appeals.ts';
 import { mountAudit } from './admin/audit.ts';
 import { mountInvites } from './admin/invites.ts';
+import { mountListVersions } from './admin/list-versions.ts';
 import { mountMedia as mountAdminMedia } from './admin/media.ts';
+import { mountMuseumChanges } from './admin/museum-changes.ts';
+import { mountMuseums } from './admin/museums.ts';
 import { mountNotices } from './admin/notices.ts';
 import { mountPosting } from './admin/posting.ts';
 import { mountQueue } from './admin/queue.ts';
+import { mountSourceRows } from './admin/source-rows.ts';
 import { mountStatus } from './admin/status.ts';
+import { mountSyncRuns } from './admin/sync-runs.ts';
 import { mountUsers } from './admin/users.ts';
 import type { AdminMount } from './admin.ts';
 import { type ApiApp, type ApiDeps, buildApp, type Mount, mountCatalogue } from './app.ts';
@@ -71,6 +76,11 @@ export const ADMIN_MOUNTS: readonly AdminMount[] = [
   mountAudit,
   mountPosting,
   mountStatus,
+  mountMuseums,
+  mountMuseumChanges,
+  mountSyncRuns,
+  mountSourceRows,
+  mountListVersions,
 ];
 
 export function createApp(deps: ApiDeps): ApiApp {
