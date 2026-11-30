@@ -46,6 +46,25 @@ export const mountQueue: AdminMount = (admin, { db }) => {
             .where('category', '=', 'appeal')
             .executeTakeFirstOrThrow()
         : null;
+    // P3c PR 3: the museum changes that wait (the sync's diffs and members' reports), and the source rows no rule
+    // matched (match resolution is an admin's).
+    const changes = await db
+      .selectFrom('museum_change')
+      .select([
+        sql<number>`count(*)::int`.as('count'),
+        sql<number>`count(*) FILTER (WHERE origin = 'report')::int`.as('reports'),
+        AGE(sql`created_at`).as('oldest'),
+      ])
+      .where('state', '=', 'pending')
+      .executeTakeFirstOrThrow();
+    const matches =
+      staff.user.role === 'admin'
+        ? await db
+            .selectFrom('museum_source_row')
+            .select(sql<number>`count(*)::int`.as('count'))
+            .where('match_state', 'in', ['new', 'ambiguous'])
+            .executeTakeFirstOrThrow()
+        : null;
     return sendJson(
       c,
       AdminQueueSummary,
@@ -57,6 +76,12 @@ export const mountQueue: AdminMount = (admin, { db }) => {
           oldest_age_s: notices.oldest === null ? null : Math.max(0, notices.oldest),
         },
         appeals: appeals === null ? null : { count: appeals.count },
+        changes: {
+          count: changes.count,
+          reports: changes.reports,
+          oldest_age_s: changes.oldest === null ? null : Math.max(0, changes.oldest),
+        },
+        matches: matches === null ? null : { count: matches.count },
       },
       CACHE_PRIVATE,
     );
