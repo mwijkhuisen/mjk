@@ -40,7 +40,8 @@ RuntimeDirectoryMode=0700
 
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/run/mjk /srv/mjk/state/guard
+# The `-`: a missing guard directory (a host before P3b's mjk-install) never stops a backup; only the mark fails.
+ReadWritePaths=/run/mjk -/srv/mjk/state/guard
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

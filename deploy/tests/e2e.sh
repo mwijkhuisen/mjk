@@ -695,6 +695,9 @@ step "7. mjk-backup.service command line and mjk-ping"
 exec_line=$(sed -n 's/^ExecStart=//p' "$REPO/deploy/host/systemd/mjk-backup.service")
 [[ $exec_line == "/usr/bin/flock -s -w 3600 /run/mjk/deploy.lock /usr/bin/docker compose -p mjk -f /etc/mjk/compose.yaml --env-file /srv/mjk/state/current.env --profile backup run --rm -T backup" ]] ||
   fail "the ExecStart of mjk-backup.service is not the expected command line"
+# The guard directory is optional (`-`): a host without it still backs up, only the mark fails (P3c review L4).
+grep -qx 'ReadWritePaths=/run/mjk -/srv/mjk/state/guard' "$REPO/deploy/host/systemd/mjk-backup.service" ||
+  fail "mjk-backup.service must list the guard directory as optional in ReadWritePaths"
 # The same command line in the test root, plus the override: the role itself belongs to WP7 (it may still
 # answer "not built yet"); what matters here is that the one-shot starts on the backup image under the lock.
 read -r -a backup_cmd <<<"${exec_line//\/etc\/mjk/$ETC}"
