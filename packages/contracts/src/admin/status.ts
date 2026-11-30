@@ -4,6 +4,10 @@ import { AdminSyncRun } from './curation.ts';
 
 // The status panel (P3c K5): codes and counts only. No path, address, email, secret or free text.
 
+/** The worker's healthchecks ping is green while the newest applied sync finished within this many days; the
+ * status panel uses the same number. */
+export const SYNC_MAX_AGE_DAYS = 8;
+
 const Count = z.int().min(0);
 const Code = z.string().regex(/^[a-z_]{1,40}$/);
 const Age = Count.nullable();

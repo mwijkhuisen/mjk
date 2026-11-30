@@ -872,6 +872,7 @@
   "admin_cur_list_date_hint": "Leeg is vandaag. Niet in de toekomst en niet ouder dan de nieuwste versie.",
   "admin_cur_list_n": "{n} musea",
   "admin_cur_list_publish": "Nieuwe versie publiceren",
+  "admin_cur_list_confirm": "Deze lijstversie publiceren? Een versie kan nooit worden verwijderd of gewijzigd.",
   "admin_cur_lists_empty": "Nog geen lijstversies.",
   "admin_cur_matches_empty": "Geen bronrijen om te koppelen.",
   "admin_cur_mode_seed": "Eerste vulling",

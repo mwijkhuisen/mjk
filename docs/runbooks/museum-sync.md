@@ -246,11 +246,11 @@ node apps/server/src/main.ts admin list show
 "Status" on the admin host (moderators and admins) is one page of codes and counts: no name, address, secret or free text. A line is marked "Aandacht" (Attention), in words and not by colour alone, when:
 
 - "Laatste back-up" (Last backup): unknown, not `ok`, or older than 36 hours. The nightly `mjk-backup.service` writes the mark itself.
-- "Laatste herstel-oefening" (Last restore drill): unknown, not `ok`, or older than 100 days. Do the drill monthly and mark it as its last step.
+- "Laatste herstel-oefening" (Last restore drill): unknown, not `ok`, or older than 45 days (a month and two weeks). Do the drill monthly and mark it as its last step.
 - "Schijf" (Disk): unknown, or under the photo guard (`/srv/mjk/state/guard/disk`).
-- "E-mail deze maand" (Email this month): at or past 80 % of `MJK_MAIL_CAP`. The worker's health ping then fails with `mail_cap_near`.
+- "E-mail deze maand" (Email this month): `MJK_MAIL_CAP` unset (mail is unconfigured), or at or past 80 % of it. The worker's health ping then fails with `mail_unconfigured` or `mail_cap_near`.
 - "Mislukte taken" (Failed jobs): any failed job; the list below names kind, code and count.
-- "Laatste synchronisatie" (Last sync): none, or the last run `failed` or `refused`.
+- "Laatste synchronisatie" (Last sync): no applied run that finished within the last 8 days (the worker's health ping turns red then too), or the last run `failed` or `refused`.
 
 It also shows the jobs per kind and state, the last five sync runs and the age of the oldest waiting item in the photo, notice, change and (admins only) match queues.
 

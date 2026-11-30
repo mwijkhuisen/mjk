@@ -1,3 +1,4 @@
+import { SYNC_MAX_AGE_DAYS } from '@mjk/contracts';
 import { sql } from 'kysely';
 import type { Db } from '../db/kysely.ts';
 import type { Pinger } from '../lib/healthchecks.ts';
@@ -13,7 +14,6 @@ import { mailCap, mailSentThisMonth, nearCap } from '../mail/budget.ts';
 
 export const WORKER_CHECK_SLUG = 'mjk-worker';
 export const PING_EVERY_MS = 3_600_000;
-export const SYNC_MAX_AGE_DAYS = 8;
 
 /** True while the newest applied museum_sync_run finished within SYNC_MAX_AGE_DAYS. */
 export async function lastSyncIsFresh(db: Db): Promise<boolean> {

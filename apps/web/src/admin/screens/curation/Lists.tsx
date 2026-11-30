@@ -21,6 +21,8 @@ export function ListsView({
   const { busy, fail, run } = useDo();
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    // A version is never removed: ask first.
+    if (!window.confirm(m.admin_cur_list_confirm())) return;
     void run(() => sendJson('POST', '/api/admin/list-versions', date === '' ? {} : { published_on: date })).then(
       (ok) => ok && onPublished(),
     );

@@ -1,5 +1,6 @@
 import {
   AdminChangeApply,
+  AdminChangeDone,
   type AdminChangeItem,
   AdminChangeList,
   AdminChangeQuery,
@@ -24,9 +25,6 @@ import { actorOf, DATE_FLOOR, inTx } from './museums.ts';
 // calls the CLI's `applyChange` and `rejectChange` (museums/review.ts): the same code applies a report's value as
 // `admin museum flag|price|…` writes it, and each call writes one audit row there. The reporter's handle and
 // note are for staff only; the note is plain text.
-
-/** The answer of apply and reject: what became of the change (a kept presence change is `rejected`). */
-const ChangeDone = z.strictObject({ outcome: z.enum(['applied', 'rejected']) });
 
 /** `old` and `new` are jsonb of every shape the sync writes: a scalar or a small string array travels as it is, any
  * other value (coordinates, a link) as its JSON text. */
@@ -113,7 +111,7 @@ export const mountMuseumChanges: AdminMount = (admin, { db }) => {
             ? { close: body.date }
             : {};
     const r = await inTx(db, (trx) => applyChange(trx, actorOf(staff), id, choice));
-    return sendJson(c, ChangeDone, { outcome: r.outcome }, CACHE_PRIVATE);
+    return sendJson(c, AdminChangeDone, { outcome: r.outcome }, CACHE_PRIVATE);
   });
 
   admin.post('/museum-changes/:id/reject', async (c) => {
@@ -121,6 +119,6 @@ export const mountMuseumChanges: AdminMount = (admin, { db }) => {
     const id = parseParam('id', c.req.param('id'), z.uuid());
     await readJson(c, AdminChangeReject);
     const r = await inTx(db, (trx) => rejectChange(trx, actorOf(staff), id));
-    return sendJson(c, ChangeDone, { outcome: r.outcome }, CACHE_PRIVATE);
+    return sendJson(c, AdminChangeDone, { outcome: r.outcome }, CACHE_PRIVATE);
   });
 };

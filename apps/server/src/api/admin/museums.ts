@@ -43,7 +43,6 @@ const CONFLICT = new Set([
   'qid_conflict',
   'rce_conflict',
   'list_exists',
-  'list_in_future',
   'list_not_newest',
   'list_empty',
   'hide_not_processed_yet',

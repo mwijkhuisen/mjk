@@ -1,4 +1,10 @@
-import { type AdminChangeItem, AdminChangeList, CHANGE_ORIGINS, PRESENCE_CHOICES } from '@mjk/contracts';
+import {
+  AdminChangeDone,
+  type AdminChangeItem,
+  AdminChangeList,
+  CHANGE_ORIGINS,
+  PRESENCE_CHOICES,
+} from '@mjk/contracts';
 import { useState } from 'react';
 import { Field } from '../../../components/auth/fields.tsx';
 import { sendJson } from '../../../lib/api.ts';
@@ -19,20 +25,41 @@ const CHOICE = {
 
 export type ApplyBody = { choice?: (typeof PRESENCE_CHOICES)[number]; date?: string };
 
+/** A website's parsed host, so a link text cannot hide where it goes; null for anything that does not parse. */
+export function hostOf(v: AdminChangeItem['new']): string | null {
+  if (typeof v !== 'string') return null;
+  try {
+    return new URL(v).host;
+  } catch {
+    return null;
+  }
+}
+
+function Value({ field, v }: { field: string; v: AdminChangeItem['new'] }) {
+  const host = field === 'website' ? hostOf(v) : null;
+  return (
+    <dd>
+      {valueText(field, v)}
+      {host === null ? null : <span className="muted"> ({host})</span>}
+    </dd>
+  );
+}
+
 /** The old and the new value of one change (also used by a sync run's detail). */
 export function ChangeValues({ item }: { item: AdminChangeItem }) {
   return (
     <dl className="cluster">
       <dt>{m.admin_cur_old()}</dt>
-      <dd>{valueText(item.field, item.old)}</dd>
+      <Value field={item.field} v={item.old} />
       <dt>{m.admin_cur_new()}</dt>
-      <dd>{valueText(item.field, item.new)}</dd>
+      <Value field={item.field} v={item.new} />
     </dl>
   );
 }
 
 export function ChangeCard({
   item,
+  admin,
   done,
   busy,
   fail,
@@ -40,6 +67,8 @@ export function ChangeCard({
   onReject,
 }: {
   item: AdminChangeItem;
+  /** The museum screen is for admins: a moderator sees the name as text. */
+  admin: boolean;
   done: 'applied' | 'rejected' | null;
   busy: boolean;
   fail: Fail | null;
@@ -53,7 +82,12 @@ export function ChangeCard({
   return (
     <article className="stack">
       <p>
-        <AdminLink to={{ page: 'museum', id: item.museum_id }}>{item.museum_name}</AdminLink> · {fieldLabel(item.field)}
+        {admin ? (
+          <AdminLink to={{ page: 'museum', id: item.museum_id }}>{item.museum_name}</AdminLink>
+        ) : (
+          item.museum_name
+        )}{' '}
+        · {fieldLabel(item.field)}
       </p>
       <ChangeValues item={item} />
       <p className="muted">
@@ -116,26 +150,29 @@ export function ChangeCard({
   );
 }
 
-function Item({ item }: { item: AdminChangeItem }) {
+function Item({ item, admin }: { item: AdminChangeItem; admin: boolean }) {
   const [done, setDone] = useState<'applied' | 'rejected' | null>(null);
   const { busy, fail, run } = useDo();
-  const send = (verb: 'apply' | 'reject', body: ApplyBody, to: 'applied' | 'rejected') =>
-    void run(() => sendJson('POST', `/api/admin/museum-changes/${item.id}/${verb}`, body)).then(
-      (ok) => ok && setDone(to),
-    );
+  // The server's outcome: a presence change kept by "keep" answers `rejected`.
+  const send = (verb: 'apply' | 'reject', body: ApplyBody) =>
+    void run(async () => {
+      const r = await sendJson('POST', `/api/admin/museum-changes/${item.id}/${verb}`, body, AdminChangeDone);
+      setDone(r.outcome);
+    });
   return (
     <ChangeCard
       item={item}
+      admin={admin}
       done={done}
       busy={busy}
       fail={fail}
-      onApply={(b) => send('apply', b, 'applied')}
-      onReject={() => send('reject', {}, 'rejected')}
+      onApply={(b) => send('apply', b)}
+      onReject={() => send('reject', {})}
     />
   );
 }
 
-export function ChangesScreen(_: ScreenProps) {
+export function ChangesScreen({ me }: ScreenProps) {
   const [origin, setOrigin] = useState('');
   const path = origin === '' ? '/api/admin/museum-changes' : `/api/admin/museum-changes?origin=${origin}`;
   const paged = usePaged(path, AdminChangeList, (p) => p.next_cursor, 'cursor');
@@ -157,7 +194,7 @@ export function ChangesScreen(_: ScreenProps) {
       <Paged paged={paged} empty={m.admin_cur_changes_empty()}>
         <div className="stack">
           {paged.items.map((item) => (
-            <Item key={item.id} item={item} />
+            <Item key={item.id} item={item} admin={me.role === 'admin'} />
           ))}
         </div>
       </Paged>

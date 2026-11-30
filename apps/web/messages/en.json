@@ -872,6 +872,7 @@
   "admin_cur_list_date_hint": "Empty means today. Not in the future and not older than the newest version.",
   "admin_cur_list_n": "{n} museums",
   "admin_cur_list_publish": "Publish a new version",
+  "admin_cur_list_confirm": "Publish this list version? A version can never be removed or changed.",
   "admin_cur_lists_empty": "No list versions yet.",
   "admin_cur_matches_empty": "No source rows to match.",
   "admin_cur_mode_seed": "Seed",

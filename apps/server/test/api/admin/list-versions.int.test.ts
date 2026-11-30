@@ -111,7 +111,7 @@ describe('POST /list-versions', () => {
     const future = await admin.call('POST', '/api/admin/list-versions', {
       published_on: nextDay(nextDay(todayAmsterdam())),
     });
-    expect([future.status, future.body]).toEqual([409, { error: 'conflict', fields: ['list_in_future'] }]);
+    expect([future.status, future.body]).toEqual([422, { error: 'invalid', fields: ['list_in_future'] }]);
     expect((await versions()).length).toBe(count);
     expect(await api.count('SELECT count(*) AS n FROM audit_log')).toBe(audit);
   });

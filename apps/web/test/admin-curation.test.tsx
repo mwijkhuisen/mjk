@@ -13,7 +13,15 @@ import { ListsView } from '../src/admin/screens/curation/Lists.tsx';
 import { MatchCard } from '../src/admin/screens/curation/Matches.tsx';
 import { MuseumView, patchOf } from '../src/admin/screens/curation/Museums.tsx';
 import { RunsView, RunView } from '../src/admin/screens/curation/SyncRuns.tsx';
-import { backupNeedsAttention, drillNeedsAttention, StatusView } from '../src/admin/screens/status/Status.tsx';
+import { ErrorLine, failOf } from '../src/admin/screens/lib.tsx';
+import {
+  backupNeedsAttention,
+  drillNeedsAttention,
+  mailNeedsAttention,
+  StatusView,
+  syncNeedsAttention,
+} from '../src/admin/screens/status/Status.tsx';
+import { ApiError } from '../src/lib/api.ts';
 import { setLocale } from '../src/paraglide/runtime.js';
 
 // The curation and status screens' views (P3c PR 3, K6): user text stays text, admin-only data is not shown
@@ -52,8 +60,10 @@ const change = (over: Partial<AdminChangeItem> = {}): AdminChangeItem => ({
   ...over,
 });
 
-const render = (c: AdminChangeItem, done: 'applied' | 'rejected' | null = null) =>
-  renderToStaticMarkup(<ChangeCard item={c} done={done} busy={false} fail={null} onApply={noop} onReject={noop} />);
+const render = (c: AdminChangeItem, done: 'applied' | 'rejected' | null = null, admin = true) =>
+  renderToStaticMarkup(
+    <ChangeCard item={c} admin={admin} done={done} busy={false} fail={null} onApply={noop} onReject={noop} />,
+  );
 
 describe('the change queue', () => {
   it('shows the museum, the values, the reporter and the note as text', () => {
@@ -63,6 +73,21 @@ describe('the change queue', () => {
     expect(markup).toContain('lid_1');
     expect(markup).toContain('Website');
     expect(markup).toContain(`href="/musea/${ID2}"`);
+  });
+
+  it('links the museum for an admin only: a moderator sees its name as text', () => {
+    const markup = render(change(), null, false);
+    expect(markup).not.toContain('href=');
+    expect(markup).toContain(ESCAPED);
+  });
+
+  it("shows a website's parsed host beside it, as text", () => {
+    const markup = render(
+      change({ old: 'https://museum.example/', new: 'https://evil.example/museum.example', note: null }),
+    );
+    expect(markup).toContain('https://evil.example/museum.example<span class="muted"> (evil.example)</span>');
+    expect(markup).toContain('(museum.example)');
+    expect(render(change({ note: null }))).not.toContain('class="muted"> (');
   });
 
   it('names a sync change by its source and offers the presence choice only for presence', () => {
@@ -85,6 +110,17 @@ describe('the change queue', () => {
     const markup = render(change(), 'applied');
     expect(markup).toContain('Toegepast.');
     expect(markup).not.toContain('<button');
+  });
+});
+
+describe('a refusal', () => {
+  it("shows the fixed line, then the api's codes as text", () => {
+    const fail = failOf(new ApiError(422, 'invalid', ['list_in_future'], null));
+    const markup = renderToStaticMarkup(<ErrorLine fail={fail} />);
+    expect(markup).toContain('(list_in_future)</p>');
+    expect(renderToStaticMarkup(<ErrorLine fail={failOf(new ApiError(409, 'conflict', [], null))} />)).not.toContain(
+      '(',
+    );
   });
 });
 
@@ -160,7 +196,7 @@ const run = (over: Partial<AdminSyncRunDetail> = {}): AdminSyncRunDetail => ({
   code: 'mass_change',
   accept_drop: null,
   accept_changes: false,
-  counts: { changed: 150, nested: { a: EVIL } },
+  counts: { changed: 150, mode: 'sync', dry_run: false, code: null },
   changes: [change({ origin: 'sync', source: 'rce', reporter_handle: null, note: null })],
   ...over,
 });
@@ -231,7 +267,7 @@ const status = (over: Partial<AdminStatus> = {}): AdminStatus => ({
   failed: [],
   sync_runs: [],
   backup: { known: true, at: '2026-11-30T03:00:00.000Z', result: 'ok' },
-  drill: { known: true, at: '2026-10-15T12:00:00.000Z', result: 'ok' },
+  drill: { known: true, at: '2026-11-15T12:00:00.000Z', result: 'ok' },
   disk: { known: true, free_pct: 61.4, checked: AT, under_guard: false },
   queues: { photos: 120, notices: null, changes: 4_000, matches: null },
   mail: { count: 10, cap: 3_000, near: false },
@@ -273,8 +309,25 @@ describe('the status panel', () => {
     expect(backupNeedsAttention(at('2026-11-30T03:00:00.000Z', 'failed'), NOW)).toBe(true);
     expect(backupNeedsAttention(at('2026-11-28T03:00:00.000Z'), NOW)).toBe(true);
     expect(backupNeedsAttention({ known: false }, NOW)).toBe(true);
-    expect(drillNeedsAttention(at('2026-09-01T00:00:00.000Z'), NOW)).toBe(false);
-    expect(drillNeedsAttention(at('2026-06-01T00:00:00.000Z'), NOW)).toBe(true);
+    expect(drillNeedsAttention(at('2026-10-20T00:00:00.000Z'), NOW)).toBe(false);
+    expect(drillNeedsAttention(at('2026-10-10T00:00:00.000Z'), NOW)).toBe(true);
+  });
+
+  it("judges the sync by the worker's threshold and an unset mail cap as unconfigured", () => {
+    const applied = (finished: string) => ({
+      ...run(),
+      outcome: 'applied' as const,
+      code: null,
+      finished_at: finished,
+    });
+    // 7 days ago is fresh, 9 days ago (past SYNC_MAX_AGE_DAYS = 8) is stale, even as the newest run.
+    expect(syncNeedsAttention([applied('2026-11-23T10:00:00.000Z')], NOW)).toBe(false);
+    expect(syncNeedsAttention([applied('2026-11-21T10:00:00.000Z')], NOW)).toBe(true);
+    expect(syncNeedsAttention([], NOW)).toBe(true);
+    // A refused newest run over an older fresh one still needs attention.
+    expect(syncNeedsAttention([run(), applied('2026-11-29T10:00:00.000Z')], NOW)).toBe(true);
+    expect(mailNeedsAttention({ count: 0, cap: null, near: false })).toBe(true);
+    expect(mailNeedsAttention({ count: 10, cap: 3_000, near: false })).toBe(false);
   });
 
   it('hides the match queue age from a moderator and shows an admin its own', () => {

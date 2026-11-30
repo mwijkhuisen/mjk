@@ -1,4 +1,4 @@
-import { AdminStatus } from '@mjk/contracts';
+import { AdminStatus, SYNC_MAX_AGE_DAYS } from '@mjk/contracts';
 import type { ReactNode } from 'react';
 import { m } from '../../../paraglide/messages.js';
 import { RunLine } from '../curation/SyncRuns.tsx';
@@ -8,9 +8,9 @@ import { ageText, Loaded, useLoad, when } from '../lib.tsx';
 // The status panel (K5, K6; staff): codes and counts only. Whatever needs attention carries the class
 // `status--attention` and the fixed word "Aandacht", never a colour alone.
 
-/** A backup older than this, or a drill older than the second, needs attention. */
+/** A backup older than this, or a drill older than the second (the drill is monthly: a month and two weeks of slack), needs attention. */
 export const BACKUP_STALE_S = 36 * 3_600;
-export const DRILL_STALE_S = 100 * 86_400;
+export const DRILL_STALE_S = 45 * 86_400;
 
 type Mark = AdminStatus['backup'];
 
@@ -20,6 +20,17 @@ export const backupNeedsAttention = (b: Mark, now: number): boolean =>
   !b.known || b.result !== 'ok' || ageOf(b.at, now) > BACKUP_STALE_S;
 export const drillNeedsAttention = (d: Mark, now: number): boolean =>
   !d.known || d.result !== 'ok' || ageOf(d.at, now) > DRILL_STALE_S;
+
+/** The worker's own rule: no applied sync finished within SYNC_MAX_AGE_DAYS (its ping is red then). */
+export const syncNeedsAttention = (runs: AdminStatus['sync_runs'], now: number): boolean =>
+  !runs.some(
+    (r) => r.outcome === 'applied' && r.finished_at !== null && ageOf(r.finished_at, now) < SYNC_MAX_AGE_DAYS * 86_400,
+  ) ||
+  runs[0]?.outcome === 'failed' ||
+  runs[0]?.outcome === 'refused';
+
+/** An unset cap is mail unconfigured: the worker sends nothing, so it is never OK. */
+export const mailNeedsAttention = (mail: AdminStatus['mail']): boolean => mail.cap === null || mail.near;
 
 function Row({ label, attention, children }: { label: string; attention: boolean; children: ReactNode }) {
   return (
@@ -57,7 +68,7 @@ export function StatusView({ status: s, now }: { status: AdminStatus; now: numbe
             ? `${m.admin_status_free({ pct: String(Math.round(s.disk.free_pct)) })} · ${when(s.disk.checked)}`
             : m.admin_status_unknown()}
         </Row>
-        <Row label={m.admin_status_mail()} attention={s.mail.near}>
+        <Row label={m.admin_status_mail()} attention={mailNeedsAttention(s.mail)}>
           {s.mail.cap === null
             ? String(s.mail.count)
             : m.admin_status_mail_of({ count: String(s.mail.count), cap: String(s.mail.cap) })}
@@ -65,10 +76,7 @@ export function StatusView({ status: s, now }: { status: AdminStatus; now: numbe
         <Row label={m.admin_status_failed()} attention={failed > 0}>
           {String(failed)}
         </Row>
-        <Row
-          label={m.admin_status_sync()}
-          attention={lastRun === undefined || lastRun.outcome === 'failed' || lastRun.outcome === 'refused'}
-        >
+        <Row label={m.admin_status_sync()} attention={syncNeedsAttention(s.sync_runs, now)}>
           {lastRun === undefined ? m.admin_status_unknown() : when(lastRun.started_at)}
         </Row>
       </ul>
