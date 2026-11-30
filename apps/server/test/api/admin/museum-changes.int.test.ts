@@ -58,12 +58,14 @@ const sync = (museumId: string, field: string, oldV: unknown, newV: unknown) =>
       [museumId, field, JSON.stringify(oldV), JSON.stringify(newV)],
     )
     .then((r) => (r[0] as { id: string }).id);
-const report = (museumId: string, field: string, oldV: unknown, newV: unknown, note: string | null = null) =>
+/** A member's report as the route files it: `old` is the museum's current value of the field. */
+const report = (museumId: string, field: string, newV: unknown, note: string | null = null) =>
   api
     .rows<{ id: string }>(
       `INSERT INTO museum_change (museum_id, field, old, new, origin, state, reporter_id, note)
-       VALUES ($1, $2, $3::jsonb, $4::jsonb, 'report', 'pending', $5, $6) RETURNING id`,
-      [museumId, field, JSON.stringify(oldV), JSON.stringify(newV), reporter.id, note],
+       SELECT $1, $2, to_jsonb(m) -> $2, $3::jsonb, 'report', 'pending', $4, $5 FROM museum m WHERE m.id = $1
+       RETURNING id`,
+      [museumId, field, JSON.stringify(newV), reporter.id, note],
     )
     .then((r) => (r[0] as { id: string }).id);
 const row = async (museumId: string) =>
@@ -103,7 +105,8 @@ describe('GET /museum-changes', () => {
     const s1 = await sync(m.id, 'name_en', null, 'Een naam');
     const s2 = await sync(m.id, 'coordinates', { lat: 52.1, lon: 4.2 }, { lat: 52.2, lon: 4.3 });
     const s3 = await sync(m.id, 'categories', ['art'], ['art', 'history']);
-    const r1 = await report(m.id, 'photo_policy', 'unknown', 'no_flash', 'Zie hun site\nregel twee');
+    await api.p.owner.query("UPDATE museum SET photo_policy = 'unknown' WHERE id = $1", [m.id]);
+    const r1 = await report(m.id, 'photo_policy', 'no_flash', 'Zie hun site\nregel twee');
     const r = await mod.call('GET', '/api/admin/museum-changes', undefined, { query: 'limit=50' });
     expect(r.status).toBe(200);
     expect(r.headers.get('cache-control')).toBe('private, no-store');
@@ -133,7 +136,7 @@ describe('GET /museum-changes', () => {
   it('filters by origin and pages by id', async () => {
     const m = await museum();
     await sync(m.id, 'name_en', null, 'a');
-    await report(m.id, 'temp_closed', false, true);
+    await report(m.id, 'temp_closed', true);
     const reports = AdminChangeList.parse(
       (await admin.call('GET', '/api/admin/museum-changes', undefined, { query: 'origin=report&limit=50' })).body,
     );
@@ -164,7 +167,7 @@ describe('GET /museum-changes', () => {
 describe('a member report is applied through the CLI code', () => {
   it('museumkaart_status participating: the status, the verification stamp, no end date', async () => {
     const m = await museum();
-    const id = await report(m.id, 'museumkaart_status', 'unknown', 'participating');
+    const id = await report(m.id, 'museumkaart_status', 'participating');
     const r = await apply(mod, id);
     expect(r.status).toBe(200);
     expect(r.body).toEqual({ outcome: 'applied' });
@@ -193,39 +196,39 @@ describe('a member report is applied through the CLI code', () => {
   it('museumkaart_status left: the end date the CHECKs need (today) and the stamp', async () => {
     const m = await museum();
     await api.p.owner.query("UPDATE museum SET museumkaart_status = 'participating' WHERE id = $1", [m.id]);
-    const id = await report(m.id, 'museumkaart_status', 'participating', 'left');
+    const id = await report(m.id, 'museumkaart_status', 'left');
     expect((await apply(admin, id)).status).toBe(200);
     expect(await row(m.id)).toMatchObject({ museumkaart_status: 'left', mk_until: todayAmsterdam(), stamped: true });
   });
 
   it('admission_adult_cents: the price and its verification stamp', async () => {
     const m = await museum();
-    const id = await report(m.id, 'admission_adult_cents', null, 1850);
+    const id = await report(m.id, 'admission_adult_cents', 1850);
     expect((await apply(mod, id)).status).toBe(200);
     expect(await row(m.id)).toMatchObject({ admission_adult_cents: 1850, price_stamped: true });
   });
 
   it('photo_policy', async () => {
     const m = await museum();
-    const id = await report(m.id, 'photo_policy', 'unknown', 'forbidden');
+    const id = await report(m.id, 'photo_policy', 'forbidden');
     expect((await apply(mod, id)).status).toBe(200);
     expect(await row(m.id)).toMatchObject({ photo_policy: 'forbidden' });
   });
 
   it('temp_closed true, then false, which also clears the date', async () => {
     const m = await museum();
-    const on = await report(m.id, 'temp_closed', false, true);
+    const on = await report(m.id, 'temp_closed', true);
     expect((await apply(mod, on)).status).toBe(200);
     expect(await row(m.id)).toMatchObject({ temp_closed: true });
     await api.p.owner.query("UPDATE museum SET temp_closed_until = '2026-12-24' WHERE id = $1", [m.id]);
-    const off = await report(m.id, 'temp_closed', true, false);
+    const off = await report(m.id, 'temp_closed', false);
     expect((await apply(mod, off)).status).toBe(200);
     expect(await row(m.id)).toMatchObject({ temp_closed: false, temp_closed_until: null });
   });
 
   it('website: the column and the pin, so the next sync does not revert it', async () => {
     const m = await museum();
-    const id = await report(m.id, 'website', null, 'https://nieuw.example.org/');
+    const id = await report(m.id, 'website', 'https://nieuw.example.org/');
     expect((await apply(mod, id)).status).toBe(200);
     expect(await row(m.id)).toMatchObject({ website: 'https://nieuw.example.org/', pinned_fields: ['website'] });
     const pins = await api.rows<{ new: unknown; decided_by: string }>(
@@ -237,14 +240,14 @@ describe('a member report is applied through the CLI code', () => {
 
   it('closed_on: the column and the pin', async () => {
     const m = await museum();
-    const id = await report(m.id, 'closed_on', null, '2026-10-31');
+    const id = await report(m.id, 'closed_on', '2026-10-31');
     expect((await apply(mod, id)).status).toBe(200);
     expect(await row(m.id)).toMatchObject({ closed_on: '2026-10-31', pinned_fields: ['closed_on'] });
   });
 
   it('a second apply of the same row is a 409 and writes nothing more', async () => {
     const m = await museum();
-    const id = await report(m.id, 'photo_policy', 'unknown', 'allowed');
+    const id = await report(m.id, 'photo_policy', 'allowed');
     expect((await apply(mod, id)).status).toBe(200);
     const audit = await totalAudit();
     const again = await apply(admin, id);
@@ -266,7 +269,7 @@ describe('a member report is applied through the CLI code', () => {
       ['photo_policy', 'sometimes'],
       ['name', 'Ander'],
     ] as const) {
-      const id = await report(m.id, field, null, value);
+      const id = await report(m.id, field, value);
       const r = await apply(mod, id);
       expect(r.status, field).toBe(422);
       expect(await change(id), field).toMatchObject({ state: 'pending', decided: false });
@@ -275,9 +278,70 @@ describe('a member report is applied through the CLI code', () => {
     expect(await totalAudit()).toBe(audit);
   });
 
+  it("a staff member's own report is a 409 `self` for them, apply and reject, and another staff member decides it", async () => {
+    const m = await museum();
+    const id = (
+      (
+        await api.rows<{ id: string }>(
+          `INSERT INTO museum_change (museum_id, field, old, new, origin, state, reporter_id)
+           VALUES ($1, 'website', 'null'::jsonb, '"https://eigen.example.org/"'::jsonb, 'report', 'pending', $2)
+           RETURNING id`,
+          [m.id, mod.id],
+        )
+      )[0] as { id: string }
+    ).id;
+    const before = await row(m.id);
+    const audit = await totalAudit();
+    for (const r of [await apply(mod, id), await reject(mod, id)]) {
+      expect(r.status).toBe(409);
+      expect(r.body).toEqual({ error: 'conflict', fields: ['self'] });
+    }
+    expect(await change(id)).toMatchObject({ state: 'pending', decided: false });
+    expect(await row(m.id)).toEqual(before);
+    expect(await totalAudit()).toBe(audit);
+    expect((await apply(admin, id)).status).toBe(200);
+    expect(await change(id)).toMatchObject({ state: 'applied', decided_by: admin.id });
+  });
+
+  it('a report whose field was curated after it was filed is a 409 `stale`, changes nothing, and can be rejected', async () => {
+    const m = await museum();
+    await api.p.owner.query("UPDATE museum SET photo_policy = 'unknown' WHERE id = $1", [m.id]);
+    const id = await report(m.id, 'photo_policy', 'allowed');
+    await api.p.owner.query("UPDATE museum SET photo_policy = 'forbidden' WHERE id = $1", [m.id]);
+    const before = await row(m.id);
+    const audit = await totalAudit();
+    const r = await apply(mod, id);
+    expect(r.status).toBe(409);
+    expect(r.body).toEqual({ error: 'conflict', fields: ['stale'] });
+    expect(await row(m.id)).toEqual(before);
+    expect(await change(id)).toMatchObject({ state: 'pending', decided: false });
+    expect(await totalAudit()).toBe(audit);
+    expect((await reject(mod, id)).status).toBe(200);
+  });
+
+  it('an applied report supersedes the other news that waits for the same field', async () => {
+    const m = await museum();
+    // A sync row names its source (a report's is NULL, so both wait at once under the one-pending index).
+    const other = (
+      (
+        await api.rows<{ id: string }>(
+          `INSERT INTO museum_change (museum_id, field, old, new, origin, state, source)
+           VALUES ($1, 'website', 'null'::jsonb, '"https://sync.example.org/"'::jsonb, 'sync', 'pending', 'wikidata')
+           RETURNING id`,
+          [m.id],
+        )
+      )[0] as { id: string }
+    ).id;
+    const elsewhere = await sync(m.id, 'name_en', null, 'Een naam');
+    const id = await report(m.id, 'website', 'https://meld.example.org/');
+    expect((await apply(mod, id)).status).toBe(200);
+    expect(await change(other)).toMatchObject({ state: 'superseded' });
+    expect(await change(elsewhere)).toMatchObject({ state: 'pending' });
+  });
+
   it('a presence choice is only for a presence change', async () => {
     const m = await museum();
-    const id = await report(m.id, 'photo_policy', 'unknown', 'allowed');
+    const id = await report(m.id, 'photo_policy', 'allowed');
     expect((await apply(mod, id, { choice: 'hide' })).status).toBe(422);
     expect(await change(id)).toMatchObject({ state: 'pending' });
   });
@@ -287,7 +351,7 @@ describe('a rejected report', () => {
   it('changes nothing but its own state, and writes one museum_change.reject row', async () => {
     const m = await museum();
     const before = await row(m.id);
-    const id = await report(m.id, 'website', null, 'https://nee.example.org/');
+    const id = await report(m.id, 'website', 'https://nee.example.org/');
     const r = await reject(mod, id);
     expect(r.status).toBe(200);
     expect(r.body).toEqual({ outcome: 'rejected' });

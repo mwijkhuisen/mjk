@@ -346,23 +346,26 @@ const coordinates = opt(z.strictObject({ lat, lon }));
 export type PresenceChoice = { keep?: boolean; hide?: boolean; close?: string };
 export type ApplyResult = { id: string; slug: string; field: string; origin: string; outcome: 'applied' | 'rejected' };
 
-async function pendingChange(trx: Trx, id: string) {
+/** A pending change and its locked museum. A member's report is never decided by its own reporter (a moderator who
+ * files one would otherwise curate the field alone); the CLI's actor has no id, so it is never the reporter. */
+async function pendingChange(trx: Trx, actor: CurationActor, id: string) {
   if (!UUID.test(id)) return fail(EXIT_NOT_FOUND, 'change_not_found');
   const c = await trx
     .selectFrom('museum_change')
-    .select(['id', 'museum_id', 'field', 'new', 'state', 'origin'])
+    .select(['id', 'museum_id', 'field', 'old', 'new', 'state', 'origin', 'reporter_id'])
     .where('id', '=', id)
     .forUpdate()
     .executeTakeFirst();
   if (c === undefined || c.museum_id === null) return fail(EXIT_NOT_FOUND, 'change_not_found');
   if (c.state !== 'pending') return fail(EXIT_DATA, 'not_pending');
+  if (c.origin === 'report' && actor.id !== null && c.reporter_id === actor.id) return fail(EXIT_DATA, 'self');
   const m = await trx
     .selectFrom('museum')
     .selectAll()
     .where('id', '=', c.museum_id)
     .forUpdate()
     .executeTakeFirstOrThrow();
-  return { id: c.id, field: c.field, value: c.new, origin: c.origin, museum: m };
+  return { id: c.id, field: c.field, old: c.old, value: c.new, origin: c.origin, museum: m };
 }
 
 const decide = (trx: Trx, actor: CurationActor, id: string, state: 'applied' | 'rejected') =>
@@ -377,11 +380,27 @@ const decide = (trx: Trx, actor: CurationActor, id: string, state: 'applied' | '
  * came in under, then applied through the same code as the CLI command for that field. A source-fed field
  * (`website`, `closed_on`) is also pinned, so the next sync does not revert a decision of ours.
  */
-async function applyReport(trx: Trx, actor: CurationActor, museumId: string, field: string, value: unknown) {
-  const parsed = MuseumReport.safeParse({ field, value });
+async function applyReport(
+  trx: Trx,
+  actor: CurationActor,
+  c: { id: string; field: string; old: unknown; value: unknown; museum: Record<string, unknown> & { id: string } },
+) {
+  const parsed = MuseumReport.safeParse({ field: c.field, value: c.value });
   if (!parsed.success) return fail(EXIT_DATA, 'bad_value');
   const report = parsed.data;
-  const m = await findMuseum(trx, museumId); // the museum row is already locked by pendingChange
+  // The value the report saw (its `old`, the route's JSON of the column) must still be the museum's: a later
+  // curation of the field is never overwritten by an older claim. Each report field is the column of that name.
+  if (JSON.stringify(c.museum[report.field] ?? null) !== JSON.stringify(c.old ?? null)) return fail(EXIT_DATA, 'stale');
+  const m = await findMuseum(trx, c.museum.id); // the museum row is already locked by pendingChange
+  // The field is decided now: any other news for it that waits (a sync proposal) would undo this decision later.
+  await trx
+    .updateTable('museum_change')
+    .set({ state: 'superseded', decided_at: sql<Date>`now()` })
+    .where('museum_id', '=', m.id)
+    .where('field', '=', report.field)
+    .where('state', '=', 'pending')
+    .where('id', '<>', c.id)
+    .execute();
   switch (report.field) {
     case 'museumkaart_status':
       // `left` needs the end date the CHECKs ask for: the museum's own, else the day a moderator applies it.
@@ -439,7 +458,7 @@ export function applyChange(trx: Trx, actor: CurationActor, id: string, choice: 
 }
 
 async function applyIn(trx: Trx, actor: CurationActor, id: string, choice: PresenceChoice): Promise<ApplyResult> {
-  const c = await pendingChange(trx, id);
+  const c = await pendingChange(trx, actor, id);
   const m = c.museum;
   const chosen = [choice.keep, choice.hide, choice.close].filter((x) => x !== undefined).length;
   if (c.field === 'presence') {
@@ -465,7 +484,7 @@ async function applyIn(trx: Trx, actor: CurationActor, id: string, choice: Prese
   if (chosen > 0) return fail(EXIT_USAGE, 'choice_only_for_presence');
 
   if (c.origin === 'report') {
-    await applyReport(trx, actor, m.id, c.field, c.value);
+    await applyReport(trx, actor, c);
   } else if (c.field === 'coordinates') {
     const parsed = coordinates.safeParse(c.value);
     if (!parsed.success) return fail(EXIT_DATA, 'bad_value');
@@ -492,7 +511,7 @@ async function applyIn(trx: Trx, actor: CurationActor, id: string, choice: Prese
 
 export function rejectChange(trx: Trx, actor: CurationActor, id: string): Promise<ApplyResult> {
   return guarded(async () => {
-    const c = await pendingChange(trx, id);
+    const c = await pendingChange(trx, actor, id);
     await decide(trx, actor, c.id, 'rejected');
     await auditAs(trx, actor, 'museum_change.reject', 'museum_change', c.id, { field: c.field, origin: c.origin });
     return { id: c.id, slug: c.museum.slug, field: c.field, origin: c.origin, outcome: 'rejected' };

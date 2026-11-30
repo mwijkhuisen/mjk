@@ -47,6 +47,8 @@ const CONFLICT = new Set([
   'list_not_newest',
   'list_empty',
   'hide_not_processed_yet',
+  'self',
+  'stale',
 ]);
 
 /** A curation refusal as the route's fixed error: `not_found` 404, a state `conflict` 409, else `invalid` 422. The
