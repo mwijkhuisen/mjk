@@ -762,7 +762,8 @@ ok "mjk-ping sends the key on stdin only (absent from the process table and its 
 
 # mjk-mark (P3c): guard/backup from $SERVICE_RESULT, guard/drill from its argument; two lines, 0644, no stray temp file.
 SERVICE_RESULT=success "$BIN/mjk-mark" backup >/dev/null || fail "mjk-mark backup failed"
-[[ $(<"$STATE/guard/backup") =~ ^at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'\n'result=ok$ ]] ||
+mark_re='^at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'$'\n''result=ok$'
+[[ $(<"$STATE/guard/backup") =~ $mark_re ]] ||
   fail "mjk-mark backup did not write at= and result=ok"
 SERVICE_RESULT=exit-code "$BIN/mjk-mark" backup >/dev/null || fail "mjk-mark backup (failed run) failed"
 grep -qx 'result=failed' "$STATE/guard/backup" || fail "mjk-mark backup did not write result=failed for a failed run"
