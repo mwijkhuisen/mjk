@@ -7,6 +7,7 @@ import { MuseumImage } from '../components/museum/MuseumImage.tsx';
 import { MuseumkaartStatus } from '../components/museum/MuseumkaartStatus.tsx';
 import { MarkSlot, VisitForm } from '../components/museum/MuseumMarks.tsx';
 import { PROVINCE_NAME, provinceSlugOf } from '../components/museum/provinces.ts';
+import { ReportChange } from '../components/museum/ReportChange.tsx';
 import { MyReviewSlot } from '../components/reviews/MyReviewSlot.tsx';
 import { ScoreSummary } from '../components/reviews/ScoreSummary.tsx';
 import { IconCheck, IconExternal, IconMapPin } from '../components/ui/icons.tsx';
@@ -144,6 +145,7 @@ export function Museum({ route }: { route: Extract<Route, { page: 'museum' }> })
       </p>
       <VisitForm museumId={museum.id} name={museumName(museum, locale)} closedOn={museum.closed_on} />
       <MyReviewSlot museum={museum} locale={locale} />
+      <ReportChange slug={museum.slug} />
     </article>
   );
 }
