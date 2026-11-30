@@ -2,7 +2,12 @@
 // The export condition `mjk-dist` serves `dist` in the image and `src` in
 // development and tests (CLAUDE.md Gotchas).
 
+export * from './admin/audit.ts';
+export * from './admin/invites.ts';
 export * from './admin/moderation.ts';
+export * from './admin/posting.ts';
+export * from './admin/queue.ts';
+export * from './admin/users.ts';
 export * from './auth.ts';
 export * from './common.ts';
 export * from './commons.ts';

@@ -6,6 +6,7 @@ import { server as msw } from '../../../../../test/msw.setup.ts';
 import type { ApiDeps } from '../../../src/api/app.ts';
 import { createApp } from '../../../src/api/create-app.ts';
 import { certsUrlOf, createJwksCache, issuerOf } from '../../../src/api/middleware/access-jwt.ts';
+import type { AppKeys } from '../../../src/auth/keys.ts';
 import { SESSION_COOKIE, startSession } from '../../../src/auth/session.ts';
 import { memoryLogger } from '../../../src/lib/log.ts';
 import { makeTestKeys } from '../../auth/test-keys.ts';
@@ -47,10 +48,12 @@ export type Staff = { id: string; email: string; handle: string; role: Role; cal
 
 export type AdminApi = Awaited<ReturnType<typeof openAdminApi>>;
 
-export async function openAdminApi() {
+/** `quarantineDir`: where the preview route reads pending variants (P3c PR 2), a scratch directory in tests. */
+export async function openAdminApi(o: { quarantineDir?: string } = {}) {
   const p: PassportDb = await openPassportDb();
   const { logger } = memoryLogger('api');
   const deps: ApiDeps = {
+    ...(o.quarantineDir === undefined ? {} : { quarantineDir: o.quarantineDir }),
     db: p.db,
     logger,
     ping: async () => true,
@@ -88,7 +91,9 @@ export async function openAdminApi() {
       ...(body === undefined ? {} : { body }),
     });
     const text = await r.text();
-    return { status: r.status, body: text === '' ? null : JSON.parse(text), headers: r.headers };
+    // JSON answers are parsed; a binary one (a photo preview) is left out of `body`.
+    const json = (r.headers.get('content-type') ?? '').startsWith('application/json');
+    return { status: r.status, body: text === '' || !json ? null : JSON.parse(text), headers: r.headers };
   }
 
   /** A signed-in user of `role` on the admin host: a session and the matching Access JWT. */
@@ -161,5 +166,17 @@ export async function openAdminApi() {
   const count = async (sql: string, params: unknown[] = []): Promise<number> =>
     Number(((await rows<{ n: string }>(sql, params))[0] as { n: string }).n);
 
-  return { p, app, request, staff, notice, review, photo, rows, count, close: () => p.close() };
+  return {
+    p,
+    app,
+    keys: deps.keys as AppKeys,
+    request,
+    staff,
+    notice,
+    review,
+    photo,
+    rows,
+    count,
+    close: () => p.close(),
+  };
 }

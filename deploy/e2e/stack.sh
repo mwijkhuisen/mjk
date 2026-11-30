@@ -7,7 +7,8 @@
 # through the sink, the admin host through the Access stand-in), the log checks after them and, last, the
 # @load pass (50 parallel password sign-ins, then the api's restart count and cgroup memory events). P3b: the
 # no-network `media` role, the worker's R2 through the edge's r2.mjk.test, a fresh disk-guard file before each
-# Playwright pass, and after the main pass the media container's restart count and cgroup memory events.
+# Playwright pass, and after the main pass the media container's restart count and cgroup memory events. P3c: the
+# admin host's headers and flows in the @photos pass, and the posting pause alone in an @posting pass.
 # Run from the repository root, after `pnpm --filter @mjk/web build`.
 #   DBMATE_BIN=/path/to/dbmate deploy/e2e/stack.sh [playwright arguments, e.g. headers.spec.ts]
 # DBMATE_BIN is a dbmate 2.36.0 binary (the workflow installs it, sha256-checked). PLAYWRIGHT_IMAGE
@@ -158,7 +159,7 @@ playwright() {
     node_modules/.bin/playwright test -c e2e/playwright.config.ts "$@"
 }
 
-playwright --grep-invert '@ssr-down|@load|@photos' --pass-with-no-tests "$@"
+playwright --grep-invert '@ssr-down|@load|@photos|@posting' --pass-with-no-tests "$@"
 
 # P3b: photo-upload.spec.ts signs three members a test engine in by mailed code. With the main pass's own sign-ins
 # that passes code_prefix's 20 an hour from the one Playwright address, so the photo pass starts with the three code
@@ -167,6 +168,13 @@ playwright --grep-invert '@ssr-down|@load|@photos' --pass-with-no-tests "$@"
 compose exec -T db psql -U postgres -d mjk -q -v ON_ERROR_STOP=1 \
   -c "DELETE FROM rate_limit WHERE bucket IN ('code_prefix', 'code_email_prefix', 'code_email_day')"
 playwright --grep @photos --pass-with-no-tests "$@"
+
+# P3c PR 2: the posting pause stops every sign-up, review and photo on the site, so its spec runs alone, Chromium only
+# (the admin's engine), after the photos pass and before the scans below, and leaves posting open. It signs a member
+# up by mailed code, so the code buckets are emptied again first (test rows only).
+compose exec -T db psql -U postgres -d mjk -q -v ON_ERROR_STOP=1 \
+  -c "DELETE FROM rate_limit WHERE bucket IN ('code_prefix', 'code_email_prefix', 'code_email_day')"
+playwright --project chromium --grep @posting --pass-with-no-tests "$@"
 
 # A§15.3 "never logged": near-me.spec.ts presses the button at 52.37312, 4.89351 (rounded 52.373, 4.894). Neither the
 # raw nor the rounded position, nor a lat or lon query, is in the api's, ssr's or caddy's log. A number that merely

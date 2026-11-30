@@ -43,6 +43,7 @@ export interface AppUser {
   status: Generated<string>;
   terms_accepted_at: Timestamp;
   terms_version: string;
+  trust_hold_at: Timestamp | null;
   trusted_at: Timestamp | null;
   webauthn_user_id: Generated<Buffer>;
 }
@@ -374,6 +375,13 @@ export interface Passkey {
   user_id: string;
 }
 
+export interface Posting {
+  changed_at: Timestamp | null;
+  changed_by: string | null;
+  id: Generated<boolean>;
+  state: Generated<string>;
+}
+
 export interface Province {
   code: string;
   name_en: string;
@@ -605,6 +613,7 @@ export interface DB {
   museum_sync_run: MuseumSyncRun;
   notice: Notice;
   passkey: Passkey;
+  posting: Posting;
   province: Province;
   pub_media: PubMedia;
   pub_mk_list: PubMkList;

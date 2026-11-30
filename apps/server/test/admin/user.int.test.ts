@@ -62,6 +62,8 @@ it.each([[['ann', 'root']], [['ann']], [['Ann', 'admin']], [['a', 'admin']], [['
 
 const trustedAt = async () =>
   (await h.api.query<{ t: Date | null }>('SELECT trusted_at AS t FROM app_user WHERE id = $1', [userId])).rows[0]?.t;
+const heldAt = async () =>
+  (await h.api.query<{ t: Date | null }>('SELECT trust_hold_at AS t FROM app_user WHERE id = $1', [userId])).rows[0]?.t;
 const lastAudit = async () =>
   JSON.parse(
     (await h.api.query<{ j: string }>('SELECT row_to_json(a)::text AS j FROM audit_log a ORDER BY id DESC LIMIT 1'))
@@ -72,6 +74,7 @@ it('user trust sets trusted_at and --revoke clears it, one audit row each; no jo
   expect(await trustedAt()).toBeNull();
   expect(await h.admin('user', 'trust', 'ann')).toEqual({ code: 0, out: ['user ann trusted'], err: [] });
   expect(await trustedAt()).toBeInstanceOf(Date);
+  expect(await heldAt()).toBeNull();
   expect(await lastAudit()).toMatchObject({
     actor_kind: 'admin',
     actor_id: null,
@@ -82,7 +85,13 @@ it('user trust sets trusted_at and --revoke clears it, one audit row each; no jo
   });
   expect(await h.admin('user', 'trust', 'ann', '--revoke')).toEqual({ code: 0, out: ['user ann untrusted'], err: [] });
   expect(await trustedAt()).toBeNull();
+  // A revoke sets the hold (Q3): the daily rule never promotes the member again.
+  expect(await heldAt()).toBeInstanceOf(Date);
   expect(await lastAudit()).toMatchObject({ action: 'user.untrust', target_id: userId });
+  // Setting trust by hand lifts the hold; the next test starts untrusted and held again.
+  expect(await h.admin('user', 'trust', 'ann')).toMatchObject({ code: 0 });
+  expect(await heldAt()).toBeNull();
+  expect(await h.admin('user', 'trust', 'ann', '--revoke')).toMatchObject({ code: 0 });
   expect((await h.api.query('SELECT 1 FROM job')).rowCount).toBe(0);
 });
 

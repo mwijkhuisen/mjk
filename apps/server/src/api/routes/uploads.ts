@@ -23,6 +23,7 @@ import {
   ownUpload,
   uploadStatus,
 } from '../../media/uploads.ts';
+import { assertPostingOpen } from '../../posting.ts';
 import type { ApiApp, ApiDeps } from '../app.ts';
 import { readJson } from '../body.ts';
 import { CACHE_PRIVATE } from '../cache.ts';
@@ -99,6 +100,7 @@ export function mountUploads(v1: ApiApp, deps: ApiDeps): void {
     const body = await readJson(c, UploadCreate);
     const { own_photo, no_people, no_artwork } = body.consents;
     if (!(own_photo && no_people && no_artwork)) throw new ApiError('invalid', ['consents']);
+    await assertPostingOpen(db);
     const client = clientOr429(c, logger, BUCKETS.photoUserDay);
     if (!(await diskAllowsUploads(guardDir))) {
       logger.warn({}, 'upload_disk_guard');

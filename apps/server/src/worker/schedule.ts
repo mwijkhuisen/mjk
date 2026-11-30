@@ -15,6 +15,8 @@ export const TILES_REFRESH_PATTERN = '23 2 * 1,4,7,10 0#1';
 export const COMMONS_SYNC_PATTERN = '11 4 * * 4';
 /** The daily audit_log retention purge (P3c, A§13.2): 03:41, a quiet slot of its own. */
 export const AUDIT_PURGE_PATTERN = '41 3 * * *';
+/** The daily trust rule (P3c, A§13.1): 04:37, a slot of its own. */
+export const TRUST_PROMOTE_PATTERN = '37 4 * * *';
 export const PURGE_PATTERN = '*/10 * * * *';
 export const SCHEDULE_TIMEZONE = 'Europe/Amsterdam';
 /** A quarterly job that fails on a flaky night tries again twice (15 and 30 minutes later), then waits for the owner. */
@@ -29,6 +31,8 @@ export type Schedule = {
   commonsCron: Cron;
   /** The audit log purge's. */
   auditCron: Cron;
+  /** The trust rule's. */
+  trustCron: Cron;
   /** The retention purge's. */
   purgeCron: Cron;
   stop(): void;
@@ -52,6 +56,7 @@ export function startSchedule(opts: { db: Db; logger: Logger } & PurgeOpts): Sch
   const tilesCron = every(TILES_REFRESH_PATTERN, 'tiles_refresh', TILES_REFRESH_ATTEMPTS);
   const commonsCron = every(COMMONS_SYNC_PATTERN, 'commons_sync');
   const auditCron = every(AUDIT_PURGE_PATTERN, 'audit_purge');
+  const trustCron = every(TRUST_PROMOTE_PATTERN, 'trust_promote');
   // The retention purge (A§13.2) runs here directly, with no job row.
   const purgeCron = new Cron(PURGE_PATTERN, { timezone: SCHEDULE_TIMEZONE, protect: true, name: 'purge' }, async () => {
     try {
@@ -70,12 +75,14 @@ export function startSchedule(opts: { db: Db; logger: Logger } & PurgeOpts): Sch
     tilesCron,
     commonsCron,
     auditCron,
+    trustCron,
     purgeCron,
     stop: () => {
       cron.stop();
       tilesCron.stop();
       commonsCron.stop();
       auditCron.stop();
+      trustCron.stop();
       purgeCron.stop();
     },
   };
