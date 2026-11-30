@@ -17,7 +17,7 @@ import { CACHE_PRIVATE } from '../cache.ts';
 import { ApiError } from '../errors.ts';
 import { parseParam, parseQuery } from '../query.ts';
 import { sendJson } from '../respond.ts';
-import { actorOf, inTx } from './museums.ts';
+import { actorOf, DATE_FLOOR, inTx } from './museums.ts';
 
 // The change queue (P3c PR 3; A§7.4, A§14): the sync's field news and members' reports that wait for a decision,
 // oldest first (museum_change ids are uuidv7, so the id is both the order and the cursor). Applying or rejecting
@@ -102,7 +102,8 @@ export const mountMuseumChanges: AdminMount = (admin, { db }) => {
     const staff = requireStaff(c);
     const id = parseParam('id', c.req.param('id'), z.uuid());
     const body = await readJson(c, AdminChangeApply);
-    if (body.date !== undefined && body.date > todayAmsterdam()) throw new ApiError('invalid', ['date']);
+    if (body.date !== undefined && (body.date > todayAmsterdam() || body.date < DATE_FLOOR))
+      throw new ApiError('invalid', ['date']);
     const choice: PresenceChoice =
       body.choice === 'keep'
         ? { keep: true }

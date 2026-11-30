@@ -69,6 +69,12 @@ export async function inTx<T>(db: Db, work: (trx: Transaction<DB>) => Promise<T>
 
 export const actorOf = (staff: StaffSession): CurationActor => ({ id: staff.user.id, kind: staff.user.role });
 
+/** The earliest date a staff input takes, as the member route's: `0000-01-01` passes the ISO check, and PostgreSQL
+ * would refuse it with a 500 and log the value. Compared as text (ISO dates sort as strings), before SQL. */
+export const DATE_FLOOR = '1800-01-01';
+const FLOOR_MS = Date.UTC(1800, 0, 1);
+
+const DATES: ReadonlySet<string> = new Set(['mk_since', 'mk_until', 'closed_on', 'temp_closed_until']);
 const iso = (d: Date | null): string | null => d?.toISOString() ?? null;
 const PINNABLE_SET: readonly string[] = PINNABLE;
 
@@ -187,9 +193,10 @@ export const mountMuseums: AdminMount = (admin, { db }) => {
       if (v === undefined) continue;
       if (f === 'mk_last_verified_at' || f === 'price_verified_at') {
         const ms = v === null ? null : parseInstantMs(v as string);
-        if (ms === undefined) throw new ApiError('invalid', [f]);
+        if (ms === undefined || (ms !== null && ms < FLOOR_MS)) throw new ApiError('invalid', [f]);
         patch[f] = ms;
       } else {
+        if (DATES.has(f) && typeof v === 'string' && v < DATE_FLOOR) throw new ApiError('invalid', [f]);
         patch[f] = v;
       }
     }

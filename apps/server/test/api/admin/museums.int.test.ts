@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { AdminMuseumDetail, AdminMuseumList } from '@mjk/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CLI_ACTOR, flagMuseum, priceMuseum, type Trx } from '../../../src/museums/curation.ts';
 import { describeAuthz } from './authz-table.ts';
 import { type AdminApi, openAdminApi, type Staff, useAccessCerts } from './harness.ts';
 
@@ -198,6 +199,85 @@ describe('PATCH /museums/:id', () => {
       'temp_closed_until',
     ]);
     expect(changes.every((c) => c.state === 'applied' && c.decided_by === admin.id)).toBe(true);
+  });
+
+  it('a status or a price by PATCH leaves the same row as `museum flag` and `museum price` (stamps, mk_until)', async () => {
+    const [a, b] = [await api.p.visible(40), await api.p.visible(41)];
+    const COLS = `museumkaart_status, mk_since::text, mk_until::text, admission_adult_cents,
+      mk_last_verified_at, price_verified_at`;
+    const row = async (id: string) =>
+      (await api.rows<Record<string, unknown>>(`SELECT ${COLS} FROM museum WHERE id = $1`, [id]))[0] as Record<
+        string,
+        unknown
+      >;
+    for (const id of [a.id, b.id]) {
+      await api.p.owner.query(
+        `UPDATE museum SET museumkaart_status = 'left', mk_since = '2020-01-01', mk_until = '2025-06-30',
+           mk_last_verified_at = '2024-01-01Z', admission_adult_cents = 900, price_verified_at = '2023-01-01Z'
+         WHERE id = $1`,
+        [id],
+      );
+    }
+    const cli = (work: (trx: Trx) => Promise<unknown>) => api.p.db.transaction().execute(work);
+    // Without the stamps, the two rows match exactly; the stamps are now on both (the old ones were years ago).
+    const same = async (t0: number) => {
+      const [ra, rb] = [await row(a.id), await row(b.id)];
+      for (const r of [ra, rb]) {
+        expect((r.mk_last_verified_at as Date).getTime()).toBeGreaterThanOrEqual(t0 - 1000);
+        expect((r.price_verified_at as Date).getTime()).toBeGreaterThanOrEqual(t0 - 1000);
+      }
+      const bare = (r: Record<string, unknown>) => ({ ...r, mk_last_verified_at: 0, price_verified_at: 0 });
+      expect(bare(ra)).toEqual(bare(rb));
+      return ra;
+    };
+    const t0 = Date.now();
+
+    // A price: stamped now, as `museum price` does.
+    expect((await admin.call('PATCH', `/api/admin/museums/${a.id}`, { admission_adult_cents: 1500 })).status).toBe(200);
+    await cli((trx) => priceMuseum(trx, CLI_ACTOR, b.id, 1500));
+    // left → participating: mk_until cleared and the flag stamped, as `museum flag` does.
+    expect(
+      (await admin.call('PATCH', `/api/admin/museums/${a.id}`, { museumkaart_status: 'participating' })).status,
+    ).toBe(200);
+    await cli((trx) => flagMuseum(trx, CLI_ACTOR, b.id, 'participating', {}));
+    expect(await same(t0)).toMatchObject({
+      museumkaart_status: 'participating',
+      mk_until: null,
+      admission_adult_cents: 1500,
+    });
+    // → left with its end date.
+    expect(
+      (await admin.call('PATCH', `/api/admin/museums/${a.id}`, { museumkaart_status: 'left', mk_until: '2026-10-01' }))
+        .status,
+    ).toBe(200);
+    await cli((trx) => flagMuseum(trx, CLI_ACTOR, b.id, 'left', { until: '2026-10-01' }));
+    expect(await same(t0)).toMatchObject({ museumkaart_status: 'left', mk_until: '2026-10-01' });
+
+    // A stamp the body sends wins.
+    const r = AdminMuseumDetail.parse(
+      (
+        await admin.call('PATCH', `/api/admin/museums/${a.id}`, {
+          admission_adult_cents: 1600,
+          price_verified_at: '2026-11-01T00:00:00Z',
+        })
+      ).body,
+    );
+    expect(r.price_verified_at).toBe('2026-11-01T00:00:00.000Z');
+  });
+
+  it('refuses a date before 1800 with 422 invalid before SQL, and logs nothing', async () => {
+    const m = await api.p.visible(42);
+    const audit = await totalAudit();
+    for (const [body, field] of [
+      [{ closed_on: '0000-01-01' }, 'closed_on'],
+      [{ mk_since: '1799-12-31' }, 'mk_since'],
+      [{ price_verified_at: '0000-01-01T00:00:00Z' }, 'price_verified_at'],
+    ] as const) {
+      const res = await admin.call('PATCH', `/api/admin/museums/${m.id}`, body);
+      expect(res.status, field).toBe(422);
+      expect(res.body).toEqual({ error: 'invalid', fields: [field] });
+    }
+    expect(await totalAudit()).toBe(audit);
   });
 
   it('hiding a museum queues the recompute, as the CLI and the import do', async () => {

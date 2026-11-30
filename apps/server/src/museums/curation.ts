@@ -224,25 +224,29 @@ const verifiedMs = (verified: string | undefined): number =>
 
 export type FlagOptions = { since?: string; until?: string; verified?: string };
 
-/** The flag's rules on a locked museum, no audit row: `flagMuseum` and the application of a member's report share it. */
-export async function flagCore(
-  trx: Trx,
-  actor: CurationActor,
-  m: MuseumRow,
+/** The flag's rules as a patch: the status, its verification stamp and the dates. */
+function flagPatch(
+  cur: Curated,
   status: string,
-  opts: FlagOptions,
-): Promise<Editable[]> {
-  const patch: Partial<Curated> = { museumkaart_status: status, mk_last_verified_at: verifiedMs(opts.verified) };
-  if (opts.since !== undefined) patch.mk_since = opts.since;
-  if (opts.until !== undefined) patch.mk_until = opts.until;
+  since: string | null | undefined,
+  until: string | null | undefined,
+  verifiedAt: number,
+): Partial<Curated> {
+  const patch: Partial<Curated> = { museumkaart_status: status, mk_last_verified_at: verifiedAt };
+  if (since !== undefined) patch.mk_since = since;
+  if (until !== undefined) patch.mk_until = until;
   // A museum that rejoins (or goes back to unknown) no longer has an end date, unless one is given.
   else if (status !== 'left') patch.mk_until = null;
-  const final = { ...m.cur, ...patch };
+  const final = { ...cur, ...patch };
   if (final.mk_since !== null && final.mk_until !== null && final.mk_until < final.mk_since) {
     throw new AdminError(EXIT_DATA, 'until_before_since');
   }
-  return applyPatch(trx, actor, m.id, m.cur, patch);
+  return patch;
 }
+
+/** The flag's rules on a locked museum, no audit row: `flagMuseum` and the application of a member's report share it. */
+export const flagCore = (trx: Trx, actor: CurationActor, m: MuseumRow, status: string, opts: FlagOptions) =>
+  applyPatch(trx, actor, m.id, m.cur, flagPatch(m.cur, status, opts.since, opts.until, verifiedMs(opts.verified)));
 
 /** The checks that need no database: the CLI runs them before it opens a connection (exit 64 before any query). */
 export function checkFlag(status: string, opts: FlagOptions): void {
@@ -269,9 +273,14 @@ export async function flagMuseum(
 
 export const MAX_PRICE_CENTS = 20000;
 
+const pricePatch = (price: number | null, verifiedAt: number): Partial<Curated> => ({
+  admission_adult_cents: price,
+  price_verified_at: verifiedAt,
+});
+
 /** The price and its verification stamp on a locked museum, no audit row (see flagCore). */
 export const priceCore = (trx: Trx, actor: CurationActor, m: MuseumRow, price: number | null, verified?: string) =>
-  applyPatch(trx, actor, m.id, m.cur, { admission_adult_cents: price, price_verified_at: verifiedMs(verified) });
+  applyPatch(trx, actor, m.id, m.cur, pricePatch(price, verifiedMs(verified)));
 
 export function checkPrice(price: number | null, verified?: string): void {
   if (price !== null && (!Number.isInteger(price) || price < 0 || price > MAX_PRICE_CENTS)) {
@@ -294,7 +303,11 @@ export async function priceMuseum(
   return summary(m, changed);
 }
 
-/** The route's generic edit (`PATCH /museums/:id`): any of the EDITABLE columns, as the CSV import writes them. */
+/**
+ * The route's edit (`PATCH /museums/:id`): any of the EDITABLE columns. A status takes the rules of `museum flag`
+ * and a price those of `museum price` (stamped now; a status other than `left` clears `mk_until` unless the body
+ * gives one), so the screen and the CLI leave the same row; a stamp the body sends wins. One applyPatch.
+ */
 export async function curateMuseum(
   trx: Trx,
   actor: CurationActor,
@@ -302,7 +315,15 @@ export async function curateMuseum(
   patch: Partial<Curated>,
 ): Promise<Summary> {
   const m = await findMuseum(trx, ref);
-  const changed = await applyPatch(trx, actor, m.id, m.cur, patch);
+  const now = Date.now();
+  const full: Partial<Curated> = {
+    ...(patch.museumkaart_status === undefined
+      ? {}
+      : flagPatch(m.cur, patch.museumkaart_status, patch.mk_since, patch.mk_until, now)),
+    ...(patch.admission_adult_cents === undefined ? {} : pricePatch(patch.admission_adult_cents, now)),
+    ...patch,
+  };
+  const changed = await applyPatch(trx, actor, m.id, m.cur, full);
   await auditAs(trx, actor, 'museum.curate', 'museum', m.id, { changed: changed.length });
   return summary(m, changed);
 }
@@ -367,11 +388,11 @@ export type PinResult = { slug: string; name: string; changed: boolean; pinned: 
 const PINNABLE: readonly string[] = PINNABLE_FIELDS;
 
 /**
- * Adds fields to (or with `unpin` removes them from) `pinned_fields`: the sync then leaves them as they
- * are and counts them as `pinned`. `lat` and `lon` go together (plan() pins the coordinates on either).
- * Idempotent: an unchanged set writes nothing. A change leaves one `museum_change` with both arrays.
+ * The pin set of a locked museum, no audit row (see flagCore); `fields` are already checked. Adds fields to (or with
+ * `unpin` removes them from) `pinned_fields`: the sync then leaves them as they are and counts them as `pinned`.
+ * `lat` and `lon` go together (plan() pins the coordinates on either). Idempotent: an unchanged set writes nothing.
+ * A change leaves one `museum_change` with both arrays.
  */
-/** The pin set of a locked museum, no audit row (see flagCore). `fields` are already checked. */
 export async function pinCore(
   trx: Trx,
   actor: CurationActor,
@@ -605,7 +626,7 @@ export async function importCsv(trx: Trx, actor: CurationActor, text: string, dr
 
 export type PublishResult = { n: number; publishedOn: string };
 
-/** Copies the participating, visible museums into a new version. N is later the count of its members. */
+/** The list date's checks, before any query: a valid date, not in the future (the CLI runs it first). */
 export function checkPublishDate(date?: string): string {
   if (date !== undefined && parseDate(date) === undefined) throw new AdminError(EXIT_USAGE, 'bad_date');
   // A version is never removed, so a wrong date would stand for good: no future date, and only a newer one
@@ -616,6 +637,7 @@ export function checkPublishDate(date?: string): string {
   return publishedOn;
 }
 
+/** Copies the participating, visible museums into a new version. N is later the count of its members. */
 export async function publishList(trx: Trx, actor: CurationActor, date?: string): Promise<PublishResult> {
   const publishedOn = checkPublishDate(date);
   const existing = await trx

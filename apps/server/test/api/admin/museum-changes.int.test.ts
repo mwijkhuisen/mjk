@@ -400,6 +400,11 @@ describe("the sync's changes", () => {
     const closed = await sync(close.id, 'presence', null, true);
     const future = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
     expect((await apply(mod, closed, { choice: 'close', date: future })).status).toBe(422);
+    // A date before 1800 is refused before SQL (year 0000 would be a 500 that logs the value).
+    expect((await apply(mod, closed, { choice: 'close', date: '0000-01-01' })).body).toEqual({
+      error: 'invalid',
+      fields: ['date'],
+    });
     expect((await apply(mod, closed, { choice: 'close' })).status).toBe(400);
     expect((await apply(mod, closed, { choice: 'close', date: '2026-10-01' })).body).toEqual({ outcome: 'applied' });
     expect(await row(close.id)).toMatchObject({ closed_on: '2026-10-01' });
