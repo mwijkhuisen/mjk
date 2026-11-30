@@ -63,6 +63,7 @@ export const mountQueue: AdminMount = (admin, { db }) => {
             .selectFrom('museum_source_row')
             .select(sql<number>`count(*)::int`.as('count'))
             .where('match_state', 'in', ['new', 'ambiguous'])
+            .where('gone_since_run_id', 'is', null)
             .executeTakeFirstOrThrow()
         : null;
     return sendJson(

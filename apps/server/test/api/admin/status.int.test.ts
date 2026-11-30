@@ -116,8 +116,17 @@ describe('GET /api/admin/status', () => {
        VALUES ('wikidata', 'Q-status-1', '{}', repeat('a', 64), now() - interval '2 hours', $1, 'new', 'no_candidate')`,
       [run.id],
     );
+    // A row gone from its source is not in the queue (the list and the CLI skip it), so its age does not count.
+    await api.rows(
+      `INSERT INTO museum_source_row
+         (source, external_id, payload, hash, fetched_at, run_id, match_state, match_reason, gone_since_run_id)
+       VALUES ('wikidata', 'Q-status-gone', '{}', repeat('b', 64), now() - interval '2 days', $1, 'new', 'no_candidate', $1)`,
+      [run.id],
+    );
     expect((await status(mod)).body.queues.matches).toBeNull();
-    expect((await status(admin)).body.queues.matches).toBeGreaterThanOrEqual(7200);
+    const matches = (await status(admin)).body.queues.matches;
+    expect(matches).toBeGreaterThanOrEqual(7200);
+    expect(matches).toBeLessThan(86_400);
   });
 
   it('the month’s mails against MJK_MAIL_CAP', async () => {

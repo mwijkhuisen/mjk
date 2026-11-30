@@ -62,6 +62,7 @@ export const mountStatus: AdminMount = (admin, { db, guardDir }) => {
             .selectFrom('museum_source_row')
             .select(AGE(sql`fetched_at`).as('oldest'))
             .where('match_state', 'in', ['new', 'ambiguous'])
+            .where('gone_since_run_id', 'is', null)
             .executeTakeFirstOrThrow()
         : null;
     const cap = mailCap(process.env);
