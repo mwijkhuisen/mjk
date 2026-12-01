@@ -68,6 +68,8 @@ export function MuseumFilters({ route, provinces }: { route: ListRoute; province
   const query = new URLSearchParams(route.query);
   const searchPage = route.page === 'search';
   const field = (name: string) => query.get(name) ?? '';
+  // "Filters · 2" with active filters; just "Filters" without (a 0 reads as a fault).
+  const active = chipsOf(route).length;
   return (
     <GetForm action={pathOf({ ...route, query: '' })} className="filters">
       {searchPage ? (
@@ -81,7 +83,7 @@ export function MuseumFilters({ route, provinces }: { route: ListRoute; province
       {provinces === null ? null : (
         <details className="filters-panel">
           <summary className="filters-panel__button">
-            <IconFilter /> {m.filters_button({ count: chipsOf(route).length })}
+            <IconFilter /> {active === 0 ? m.filters_heading() : m.filters_button({ count: active })}
           </summary>
           <div className="filters-panel__body">
             <h2 className="filters-panel__heading">{m.filters_heading()}</h2>

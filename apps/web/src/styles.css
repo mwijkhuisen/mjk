@@ -1414,10 +1414,11 @@ html[data-member] .museum-card {
   font-weight: var(--font-weight-bold);
   line-height: var(--line-height-tight);
 }
+/* A 44 px hit area around one line of the name: the padding is what the line height (1lh) leaves of --tap. */
 .museum-card__name a {
   display: block;
-  padding: calc((var(--tap) - 1.4em) / 2) 0;
-  margin: calc((var(--tap) - 1.4em) / -2) 0;
+  padding: calc((var(--tap) - 1lh) / 2) 0;
+  margin: calc((var(--tap) - 1lh) / -2) 0;
 }
 .museum-card__place {
   display: flex;

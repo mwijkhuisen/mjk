@@ -698,7 +698,9 @@ describe('the catalogue filters, chips, results line and pager (P3f WP4b)', () =
     expect(render(ALL)).not.toContain('name="sort"');
     const plain = render('/musea');
     expect(plain).not.toContain('name="sort"');
-    expect(plain).toContain('Filters · 0');
+    // Without an active filter the button says just "Filters" (no "· 0").
+    expect(plain).not.toContain('Filters · ');
+    expect(plain).toMatch(/<summary[^>]*>.*Filters<\/summary>/s);
     expect(plain).not.toContain('class="chips"');
     expect(render('/kaart?sort=name')).toContain('<input type="hidden" name="sort" value="name"/>');
   });
