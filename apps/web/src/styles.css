@@ -16,7 +16,7 @@
  *   marks    .marks-slot .marks-filter-slot .marks-legend .visit-slot .badge--visited .marks-filter (a member's own marks on public pages, P2c)
  *   curation .report-change .status--attention .status--ok (P3c)
  *   imagery  .thumb .ink--art|history|natural_history|science_technology|ethnology|other .place (.place__other .place__own
- *            .place__ring .place__dot) .province-defs (P3f)
+ *            .place__ring .place__dot) .province-defs (P3f) .visit-stamp (.visit-stamp__date--undated) (P3g)
  *   utility  .muted .visually-hidden .icon .scroll
  * Dark theme: the colour block inside the prefers-color-scheme media query. When the toggle arrives
  * (P3a), repeat that block under `:root[data-theme="dark"]` and give the media block
@@ -1356,6 +1356,29 @@ html[data-hide-ratings] .fold:not([data-open]) > .fold-show {
 }
 .ink--other {
   color: var(--color-ink-blue);
+}
+/* the visit stamp (P3g WP1): an inked postmark drawn in currentcolor, so .ink--* colours it */
+.visit-stamp {
+  display: block;
+  flex: none;
+  height: 92px;
+  width: 92px;
+}
+.visit-stamp circle,
+.visit-stamp path {
+  fill: none;
+  stroke: currentcolor;
+}
+.visit-stamp .visit-stamp__dot {
+  fill: currentcolor;
+  stroke: none;
+}
+.visit-stamp text {
+  fill: currentcolor;
+  font-family: inherit;
+}
+.visit-stamp .visit-stamp__date--undated {
+  fill: var(--color-text-muted);
 }
 .place__other {
   fill: none;
