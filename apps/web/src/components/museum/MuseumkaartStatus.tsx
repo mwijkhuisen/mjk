@@ -4,11 +4,12 @@ import type { Locale } from '../../lib/routes.ts';
 import { m } from '../../paraglide/messages.js';
 import { IconCard, IconCross, IconQuestion } from '../ui/icons.tsx';
 
-// An icon plus a word, never colour alone (A§15.5). Chosen by name, never m[status].
+// An icon plus a word, never colour alone (A§15.5). Only "valid" is a pill; the other two are quiet lines.
+// Chosen by name, never m[status].
 const VIEW = {
-  participating: { word: m.mk_participating, Icon: IconCard },
-  left: { word: m.mk_left, Icon: IconCross },
-  unknown: { word: m.mk_unknown, Icon: IconQuestion },
+  participating: { word: m.mk_participating, Icon: IconCard, className: 'mk-pill' },
+  left: { word: m.mk_left, Icon: IconCross, className: 'mk-line mk-line--left' },
+  unknown: { word: m.mk_unknown, Icon: IconQuestion, className: 'mk-line mk-line--unknown' },
 } as const;
 
 /** `listDate`: the ISO date of the Museumkaart list the status was checked against, when known. */
@@ -21,10 +22,10 @@ export function MuseumkaartStatus({
   listDate?: string | undefined;
   locale: Locale;
 }) {
-  const { word, Icon } = VIEW[status];
+  const { word, Icon, className } = VIEW[status];
   return (
     <>
-      <span className={`badge badge--${status}`}>
+      <span className={className}>
         <Icon /> {word()}
       </span>
       {listDate === undefined ? null : (

@@ -4,7 +4,9 @@
  *   layout   .skip-link .masthead (.masthead__home .masthead__nav .masthead__bar .masthead__search .masthead__search-phone) .menu
  *            (.menu__button .menu__panel .menu__rule) .nav-visitor .nav-member .site-footer (.site-footer__inner .site-footer__promises
  *            .site-footer__legal .site-footer__links) .site-header .site-nav (the admin's and the home page's) .page .stack .cluster
- *   content  .card .card-list .facts (dl of div > dt + dd) .badge .badge--participating|left|unknown
+ *   content  .card .card-list .facts (dl of div > dt + dd) .badge
+ *   card     .museum-card (.museum-card__body .museum-card__name .museum-card__place) .mk-pill .mk-line (.mk-line--left|unknown)
+ *            .card-score__star .marks-slot--compact .marks-toggle (P3f)
  *   controls .button .button--quiet .link-button .field .field__hint .field__error .form-error .check .code-input
  *            .hp (the honeypot, off-screen) .filters .pager
  *   account  .session-list .badge--current .reauth .notice (and altcha-widget's tokens)
@@ -591,15 +593,6 @@ html:not([data-member]) .nav-member {
   font-size: var(--font-size-sm);
   font-weight: 600;
   line-height: var(--line-height-tight);
-}
-.badge--participating {
-  color: var(--color-mk-participating);
-}
-.badge--left {
-  color: var(--color-mk-left);
-}
-.badge--unknown {
-  color: var(--color-mk-unknown);
 }
 
 /* controls */
@@ -1214,4 +1207,108 @@ html[data-hide-ratings] .fold:not([data-open]) > .fold-show {
   width: 0;
   height: 0;
   overflow: hidden;
+}
+
+/* museum card (P3f WP3): thumbnail, text column, and for members a 44 px wishlist toggle at the right edge. The
+   toggle sits in the card's corner and the card reserves its column only for a member (the hint is set before
+   first paint), so nothing shifts when the marks load. Only "valid" is a pill; the other statuses are quiet
+   lines. */
+.museum-card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  height: auto;
+}
+html[data-member] .museum-card {
+  padding-right: calc(var(--space-3) + var(--tap) + var(--space-2));
+}
+.museum-card__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3125rem;
+  overflow-wrap: anywhere;
+}
+.museum-card__body > :where(*) {
+  margin: 0;
+}
+.museum-card__name {
+  font-size: 1.125rem;
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
+}
+.museum-card__name a {
+  display: block;
+  padding: calc((var(--tap) - 1.4em) / 2) 0;
+  margin: calc((var(--tap) - 1.4em) / -2) 0;
+}
+.museum-card__place {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+.mk-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border: 1.5px solid currentcolor;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-mk-participating);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-label);
+  line-height: var(--line-height-tight);
+}
+.mk-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-sm);
+}
+.mk-line--left {
+  color: var(--color-mk-left);
+}
+.mk-line--unknown {
+  color: var(--color-mk-unknown);
+}
+.museum-card .card-score {
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  gap: var(--space-2);
+}
+.card-score__star {
+  color: var(--color-star);
+  fill: currentcolor;
+}
+.marks-slot--compact {
+  min-height: 0;
+}
+.marks-slot--compact:empty {
+  display: none;
+}
+.marks-toggle {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+}
+.marks-toggle[aria-pressed="true"] .icon {
+  fill: currentcolor;
 }

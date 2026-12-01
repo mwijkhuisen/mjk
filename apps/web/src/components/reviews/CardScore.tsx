@@ -2,6 +2,7 @@ import type { MuseumListItem } from '@mjk/contracts';
 import { formatMean } from '../../lib/format.ts';
 import type { Locale } from '../../lib/routes.ts';
 import { m } from '../../paraglide/messages.js';
+import { IconStar } from '../ui/icons.tsx';
 import { HowWeCheck } from './HowWeCheck.tsx';
 import { RatingFold } from './RatingFold.tsx';
 import { countText } from './ScoreSummary.tsx';
@@ -24,7 +25,8 @@ export function CardScore({
     <div className="card-score cluster">
       <RatingFold museumId={museum.id} compact>
         <span aria-hidden="true">
-          <span className="stars">★</span> <strong>{text}</strong> <span className="muted">({count})</span>
+          <IconStar className="card-score__star" /> <strong>{text}</strong>{' '}
+          <span className="muted">{m.card_rating({ count })}</span>
         </span>
         <span className="visually-hidden">
           {m.score_mean({ mean: text })}, {countText(count)}

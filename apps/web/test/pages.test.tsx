@@ -219,7 +219,7 @@ describe('the museum page', () => {
     expect(html).toContain('<h1>Voorbeeldmuseum</h1>');
     expect(html).toContain('Kerkstraat 12');
     expect(html).toContain('2011 AB Haarlem');
-    expect(html).toContain('badge badge--participating');
+    expect(html).toContain('class="mk-pill"');
     expect(html).toContain('Museumkaart geldig');
     expect(html).toContain('lijst november 2026');
     expect(html).toContain('Kunst, Geschiedenis');
@@ -322,7 +322,7 @@ describe('the museum page', () => {
 
   it('shows the other statuses with their own word', () => {
     expect(render('/musea/voorbeeld-museum', detail({ museumkaart_status: 'left', mk_list: null }))).toContain(
-      'badge--left',
+      'mk-line--left',
     );
     const unknown = render('/musea/voorbeeld-museum', detail({ museumkaart_status: 'unknown', mk_list: null }));
     expect(unknown).toContain('Museumkaart onbekend');
