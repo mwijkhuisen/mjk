@@ -20,7 +20,7 @@ ARG RESTIC_VERSION=0.19.1
 
 # ---------------------------------------------------------------------------------------------
 # The runtime base on its own, so the library stages can ask which libraries it already has.
-FROM gcr.io/distroless/cc-debian13:nonroot@sha256:cb87acc574abe719b6e5c547384defa2f7b1f24af9605d3f618cf852495d8be2 AS runtime
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa2 AS runtime
 
 # ---------------------------------------------------------------------------------------------
 # Build stage: the toolchain, pnpm 12.5.1 from the sha512-checked script (no corepack).
