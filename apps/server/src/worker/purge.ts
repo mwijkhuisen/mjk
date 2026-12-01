@@ -1,8 +1,10 @@
 import { lstat, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { pgInterval, RETENTION, type RetentionId } from '@mjk/contracts';
 import { type RawBuilder, sql } from 'kysely';
 import type { Db } from '../db/kysely.ts';
 import type { Logger } from '../lib/log.ts';
+import { ACCOUNT_DELETE_JOB } from '../lifecycle/deletion.ts';
 import { removeUpload } from '../media/files.ts';
 import { UNATTACHED_TTL_MS } from '../media/limits.ts';
 import { markRemoved } from '../media/remove.ts';
@@ -14,14 +16,18 @@ import type { JobHandler } from './types.ts';
 // The retention purge (A§13.2), every 10 minutes, as mjk_worker, on the database clock. Counts only in the
 // log (invariant 8). audit_log is purged once a day by the `audit_purge` job below, not here.
 
+/** An A§13.2 period as an SQL interval, from the one table (`RETENTION`). */
+type Timed = { [K in RetentionId]: (typeof RETENTION)[K]['period'] extends null ? never : K }[RetentionId];
+const iv = (id: Timed) => sql`interval ${sql.lit(pgInterval(RETENTION[id].period))}`;
+
 const STEPS: Record<string, RawBuilder<unknown>> = {
   session: sql`DELETE FROM session WHERE expires_at < now() OR absolute_expires_at < now()`,
-  email_code: sql`DELETE FROM email_code WHERE created_at < now() - interval '24 hours'`,
+  email_code: sql`DELETE FROM email_code WHERE created_at < now() - ${iv('email_codes')}`,
   // A minute of grace past the expiry: a spend checks the expiry with its own statement's clock, so a
   // replay that starts just before a purge can never find the spent row already gone (P2b review L4).
   auth_challenge: sql`DELETE FROM auth_challenge WHERE expires_at < now() - interval '1 minute'`,
-  rate_limit: sql`DELETE FROM rate_limit WHERE window_end < now() - interval '24 hours'`,
-  job: sql`DELETE FROM job WHERE state IN ('done', 'failed') AND finished_at < now() - interval '30 days'`,
+  rate_limit: sql`DELETE FROM rate_limit WHERE window_end < now() - ${iv('rate_limit')}`,
+  job: sql`DELETE FROM job WHERE state IN ('done', 'failed') AND finished_at < now() - ${iv('jobs')}`,
   // A§9: an unsent sealed code is nulled at its expiry (10 minutes); a failed mail job keeps no sealed value.
   sealed_code: sql`UPDATE job SET payload = payload || '{"sealed": null}'::jsonb
     WHERE kind = 'mail_code' AND state <> 'running' AND payload -> 'sealed' <> 'null'::jsonb
@@ -31,15 +37,28 @@ const STEPS: Record<string, RawBuilder<unknown>> = {
                    ELSE '{"sealed_to": null}'::jsonb END
     WHERE kind IN ('mail_invite', 'mail_notice') AND state = 'failed'
       AND (payload -> 'sealed_to' <> 'null'::jsonb OR payload -> 'sealed_code' <> 'null'::jsonb)`,
-  invite: sql`DELETE FROM invite WHERE expires_at < now() - interval '90 days'
-    OR (uses >= max_uses AND used_at < now() - interval '90 days')`,
-  content_ip_log: sql`DELETE FROM content_ip_log WHERE created_at < now() - interval '30 days'`,
+  invite: sql`DELETE FROM invite WHERE expires_at < now() - ${iv('invite')}
+    OR (uses >= max_uses AND used_at < now() - ${iv('invite')})`,
+  content_ip_log: sql`DELETE FROM content_ip_log WHERE created_at < now() - ${iv('content_ip_log')}`,
   // A§10: the parsed rows of an import wait at most 7 days, confirmed or not (P2c pulls this forward from P3d).
-  visit_import: sql`DELETE FROM visit_import WHERE created_at < now() - interval '7 days'`,
+  visit_import: sql`DELETE FROM visit_import WHERE created_at < now() - ${iv('visit_import')}`,
   // P2c: a job that never finished stops blocking the member's next request after an hour; the rows go after 7 days.
   data_export_stuck: sql`UPDATE data_export SET state = 'failed'
     WHERE state = 'queued' AND created_at < now() - interval '1 hour'`,
-  data_export: sql`DELETE FROM data_export WHERE created_at < now() - interval '7 days'`,
+  data_export: sql`DELETE FROM data_export WHERE created_at < now() - ${iv('data_export')}`,
+  // P3d (A§13.2): notices and moderation actions (with removed_text) go after 3 years; the reporter of a museum
+  // change and its note after 3 years; a handle reservation at its own end (the deletion wrote the period).
+  notice: sql`DELETE FROM notice WHERE received_at < now() - ${iv('notices_actions')}`,
+  moderation_action: sql`DELETE FROM moderation_action WHERE created_at < now() - ${iv('notices_actions')}`,
+  museum_change_reporter: sql`UPDATE museum_change SET reporter_id = NULL, note = NULL
+    WHERE created_at < now() - ${iv('museum_change_reporter')} AND (reporter_id IS NOT NULL OR note IS NOT NULL)`,
+  handle_reservation: sql`DELETE FROM handle_reservation WHERE until < now()`,
+  // A deleted account whose account_delete job ran out of attempts, or came back from a backup as 'deleted', is deleted after all.
+  account_delete_requeued: sql`INSERT INTO job (kind, payload)
+    SELECT ${ACCOUNT_DELETE_JOB}, jsonb_build_object('user_id', u.id) FROM app_user u
+     WHERE u.status = 'deleted'
+       AND NOT EXISTS (SELECT 1 FROM job j WHERE j.kind = ${ACCOUNT_DELETE_JOB} AND j.state IN ('queued', 'running')
+                         AND j.payload ->> 'user_id' = u.id::text)`,
 };
 
 // The photo sweepers (A§12, P3b): each statement is guarded on the state it expects, so a photo that moved on
@@ -48,9 +67,9 @@ const STEPS: Record<string, RawBuilder<unknown>> = {
 type Id = { id: string };
 const MEDIA_FILES: Record<string, RawBuilder<Id>> = {
   // A§12: an upload left unfinished for 24 h (its chunk rows cascade).
-  media_uploading: sql<Id>`DELETE FROM media WHERE state = 'uploading' AND created_at < now() - interval '24 hours'
+  media_uploading: sql<Id>`DELETE FROM media WHERE state = 'uploading' AND created_at < now() - ${iv('uploads')}
     RETURNING id`,
-  media_failed: sql<Id>`DELETE FROM media WHERE state = 'failed' AND updated_at < now() - interval '24 hours'
+  media_failed: sql<Id>`DELETE FROM media WHERE state = 'failed' AND updated_at < now() - ${iv('uploads')}
     RETURNING id`,
   // A photo whose media_process job is gone (failed, reaped or never there) would wait for ever.
   media_stalled: sql<Id>`UPDATE media m SET state = 'failed', error_code = 'media_stalled'
