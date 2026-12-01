@@ -131,6 +131,8 @@ async function seedReviews(owner: pg.Client): Promise<void> {
     await visit(fold, r2.id, '2026-10-03');
     const reviewer = await user(`reviewer_${engine}`, `reviewer-${engine}@mjk.test`, `E2E Reviewer ${engine}`);
     await visit(reviewer, r4.id, '2026-09-12');
+    // P3d: the member of deletion.spec.ts, who deletes the account (email `delete-<engine>@mjk.test`).
+    await user(`delete_${engine}`, `delete-${engine}@mjk.test`, `E2E Delete ${engine}`);
   }
   console.log(`seed-e2e: reviewed hostile=${r1.slug} rich=${r2.slug} plain=${r3.slug} prompt=${r4.slug}`);
   await seedPhotos(owner, user, visit, r4.id);

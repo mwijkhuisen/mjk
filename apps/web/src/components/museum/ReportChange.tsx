@@ -2,7 +2,9 @@ import { MuseumReport, MuseumReportAccepted, REPORT_FIELDS, REPORT_NOTE_MAX, typ
 import { type FormEvent, useId, useState } from 'react';
 import { ApiError, sendJson } from '../../lib/api.ts';
 import { useMarks } from '../../lib/member.ts';
+import type { Locale } from '../../lib/routes.ts';
 import { m } from '../../paraglide/messages.js';
+import { TermsAccept } from '../account/TermsAccept.tsx';
 import { describeError } from '../auth/errors.ts';
 
 // "Meld een wijziging" (P3c K4, owner Q7): a member's structured report of one museum field, under the museum page.
@@ -66,12 +68,22 @@ export function errorText(error: unknown): string {
 }
 
 /** A member's slot: empty for everyone else, on the server and in the first client render (A§15.1). */
-export function ReportChange({ slug }: { slug: string }) {
-  return useMarks() === undefined ? null : <ReportForm slug={slug} />;
+export function ReportChange({ slug, locale }: { slug: string; locale: Locale }) {
+  return useMarks() === undefined ? null : <ReportForm slug={slug} locale={locale} />;
 }
 
-export function ReportForm({ slug, first = 'museumkaart_status' }: { slug: string; first?: ReportField }) {
+export function ReportForm({
+  slug,
+  locale,
+  first = 'museumkaart_status',
+}: {
+  slug: string;
+  locale: Locale;
+  first?: ReportField;
+}) {
   const uid = useId();
+  // P3d: a 403 `terms_required` shows the accept panel instead of the error; the member sends again afterwards.
+  const [terms, setTerms] = useState(false);
   const [field, setField] = useState<ReportField>(first);
   const [text, setText] = useState(initial(first));
   const [note, setNote] = useState('');
@@ -90,7 +102,8 @@ export function ReportForm({ slug, first = 'museumkaart_status' }: { slug: strin
       setNote('');
       setStatus({ ok: true, text: m.report_change_sent() });
     } catch (error) {
-      setStatus({ ok: false, text: errorText(error) });
+      if (error instanceof ApiError && error.code === 'terms_required') setTerms(true);
+      else setStatus({ ok: false, text: errorText(error) });
     } finally {
       setBusy(false);
     }
@@ -208,6 +221,7 @@ export function ReportForm({ slug, first = 'museumkaart_status' }: { slug: strin
               onChange={(e) => setNote(e.target.value)}
             />
           </div>
+          {terms ? <TermsAccept locale={locale} onAccepted={() => setTerms(false)} /> : null}
           {status === null ? null : status.ok ? (
             <p role="status" className="notice">
               {status.text}

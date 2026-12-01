@@ -44,8 +44,8 @@ async function seedMembers(): Promise<void> {
       ['deleted_in', 'deleted', { profile_indexable: true }],
     ] as const) {
       await owner.query(
-        `INSERT INTO app_user (email, email_verified_at, handle, display_name, age_confirmed_at, terms_version, terms_accepted_at, status, settings)
-         VALUES ($1, now(), $2, 'U', now(), 'v1', now(), $3, $4)`,
+        `INSERT INTO app_user (email, email_verified_at, handle, display_name, age_confirmed_at, terms_version, terms_accepted_at, status, settings, deletion_choice, deleted_at)
+         VALUES ($1, now(), $2, 'U', now(), 'v1', now(), $3, $4, CASE WHEN $3 = 'deleted' THEN 'all' END, CASE WHEN $3 = 'deleted' THEN now() END)`,
         [`${handle}@example.org`, handle, status, JSON.stringify(settings)],
       );
     }

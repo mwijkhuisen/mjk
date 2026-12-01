@@ -1,6 +1,8 @@
 // The photo pipeline's limits and paths (P3b, A§12, A§17.1, A§17.7). One place, named, so the [box] run can tune
 // them (owner, Q5). The values the browser also needs come from @mjk/contracts.
 
+import { RETENTION } from '@mjk/contracts';
+
 export { ALT_TEXT_MAX, CHUNK_BYTES, PHOTO_MAX_BYTES, PHOTO_TYPES, PHOTOS_PER_REVIEW } from '@mjk/contracts';
 
 const MiB = 1024 * 1024;
@@ -29,7 +31,7 @@ export const MEDIA_WATCHDOG_MS = 130_000;
 /** An upload still `uploading` after this is purged (A§12). */
 export const UPLOAD_TTL_MS = 24 * HOUR_MS;
 /** A photo not attached to a review after this is removed (owner, N1: 7 days). */
-export const UNATTACHED_TTL_MS = 7 * 24 * HOUR_MS;
+export const UNATTACHED_TTL_MS = RETENTION.unattached_photos.period.n * 24 * HOUR_MS;
 /** The variant widths (A§12); never upscaled. */
 export const VARIANT_WIDTHS = [400, 1200, 2000] as const;
 

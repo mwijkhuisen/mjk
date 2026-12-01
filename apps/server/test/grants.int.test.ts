@@ -116,6 +116,8 @@ const TABLE_LEVEL: Record<(typeof LOGINS)[number], Record<string, readonly strin
     media: ['SELECT', 'DELETE'],
     media_variant: ['SELECT', 'INSERT', 'DELETE'],
     museum_image: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
+    // P3d: the handle check; notices, actions and reservations are purged by retention_purge_records() only
+    handle_reservation: ['SELECT'],
   },
   mjk_api: {
     ...Object.fromEntries(P1A.map((t) => [t, ['SELECT']])),
@@ -133,6 +135,7 @@ const TABLE_LEVEL: Record<(typeof LOGINS)[number], Record<string, readonly strin
     invite: ['SELECT', 'INSERT'],
     rate_limit: ['SELECT', 'INSERT', 'UPDATE'],
     audit_log: ['SELECT'], // P3c: INSERT on six columns only
+    handle_reservation: ['SELECT'], // P3d
     content_ip_log: ['INSERT'],
     passkey: ['SELECT', 'INSERT', 'DELETE'], // P2b
     visit: ['SELECT', 'INSERT', 'DELETE'],
@@ -343,6 +346,7 @@ describe('the catalog', () => {
       // P3c: `note` is a member's report text, never the sync's.
       sorted(change.filter((c) => !['id', 'created_at', 'origin', 'reporter_id', 'decided_by', 'note'].includes(c))),
     );
+    // P3d: the reporter and the note go through retention_purge_records(), never a worker UPDATE
     expect(await columnGrants('mjk_worker', 'museum_change', 'UPDATE')).toEqual(['decided_at', 'state']);
     expect(await columnGrants('mjk_api', 'museum_change', 'UPDATE')).toEqual(['decided_at', 'decided_by', 'state']);
     expect(await columnGrants('mjk_api', 'museum_source_row', 'UPDATE')).toEqual(
@@ -521,7 +525,7 @@ describe('mjk_worker', () => {
         worker.query("UPDATE museum_change SET state = 'superseded', decided_at = now() WHERE id = $1", [chId]),
       ),
     ).toBe('ok');
-    for (const col of ['field', 'old', 'new', 'museum_id', 'origin', 'decided_by', 'reporter_id'])
+    for (const col of ['field', 'old', 'new', 'museum_id', 'origin', 'decided_by'])
       expect(await attempt(worker, `UPDATE museum_change SET ${col} = ${col} WHERE false`), col).toBe(DENIED);
   });
 
@@ -731,6 +735,10 @@ describe('P2a: the accounts grants', () => {
         'trusted_at', // P3b: the admin user trust CLI
         'profile_restricted_at', // P3c
         'trust_hold_at', // P3c PR 2
+        'terms_version', // P3d: POST /me/terms
+        'terms_accepted_at',
+        'deletion_choice', // P3d: the member's deletion
+        'deleted_at',
       ],
       session: ['expires_at', 'last_used_at'],
       email_code: ['attempts', 'used_at'],
@@ -764,11 +772,20 @@ describe('P2a: the accounts grants', () => {
         'settings',
         'created_at',
         'trusted_at', // P3b: the media job's trusted-author check
+        // P3d: the export and the purges
+        'role',
+        'trust_hold_at',
+        'profile_restricted_at',
+        'banned_until',
+        'ban_reason',
+        'invite_id',
+        'deletion_choice',
+        'deleted_at',
       ],
       email_code: ['id', 'email', 'purpose', 'expires_at', 'created_at'],
       session: ['user_id', 'host', 'method', 'created_at', 'last_used_at', 'expires_at', 'absolute_expires_at'],
       auth_challenge: ['expires_at'],
-      invite: ['id', 'expires_at', 'used_at', 'uses', 'max_uses'],
+      invite: ['id', 'expires_at', 'used_at', 'uses', 'max_uses', 'created_by', 'created_at'], // P3d: created_by, created_at
       content_ip_log: ['user_id', 'target_kind', 'target_id', 'ip', 'created_at'],
       // P2c's export: the passkeys' metadata, never credential_id, public_key, ref or sign_count
       passkey: ['user_id', 'name', 'transports', 'backed_up', 'created_at', 'last_used_at'],
@@ -806,15 +823,7 @@ describe('P2a: the accounts grants', () => {
 
   it('mjk_api cannot touch the columns it was not given', async () => {
     expect(await attempt(api, "UPDATE app_user SET handle = 'someone_else' WHERE false")).toBe(DENIED);
-    for (const col of [
-      'id',
-      'handle',
-      'age_confirmed_at',
-      'terms_version',
-      'terms_accepted_at',
-      'invite_id',
-      'created_at',
-    ])
+    for (const col of ['id', 'handle', 'age_confirmed_at', 'invite_id', 'created_at'])
       expect(await attempt(api, `UPDATE app_user SET ${col} = ${col} WHERE false`), col).toBe(DENIED);
     expect(await attempt(api, "UPDATE invite SET code_hmac = '\\x00' WHERE false")).toBe(DENIED);
     for (const col of ['id', 'ref', 'user_id', 'host', 'method', 'created_at', 'absolute_expires_at', 'reauth_at'])

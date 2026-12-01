@@ -15,7 +15,8 @@ import type { AppKeys } from './keys.ts';
 //     the same statements against the nil id and compares against a dummy, so the timing matches.
 //   - Consuming marks the code used, conditionally, inside the success transaction.
 
-export type CodePurpose = 'signup' | 'signin' | 'email_change';
+/** `delete` (P3d): issued only to a signed-in member's own address, checked by POST /me/deletion. */
+export type CodePurpose = 'signup' | 'signin' | 'email_change' | 'delete';
 
 export const CODE_TTL_S = 600;
 export const CODE_ATTEMPTS = 5;

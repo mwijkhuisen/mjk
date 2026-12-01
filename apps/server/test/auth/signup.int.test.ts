@@ -160,6 +160,27 @@ describe('sign-up', () => {
     const u = await a.newUser();
     expect((await signup({ handle: u.handle })).res.status).toBe(409);
   });
+
+  it('a deleted account’s reserved handle → 409 at the request and at the code, until the reservation ends (P3d)', async () => {
+    await a.admin.query(
+      `INSERT INTO handle_reservation (handle, until) VALUES ('kept_name', now() + interval '1 day')`,
+    );
+    const refused = await signup({ handle: 'kept_name' });
+    expect(refused.res.status).toBe(409);
+    expect(await refused.res.json()).toEqual({ error: 'conflict', fields: ['handle'] });
+    // Reserved between the request and the code (the deletion committed meanwhile): the verify refuses too.
+    const who = next();
+    expect((await signup({}, who)).res.status).toBe(202);
+    await a.admin.query(`INSERT INTO handle_reservation (handle, until) VALUES ($1, now() + interval '1 day')`, [
+      who.handle,
+    ]);
+    const late = await verifySignup(who.email, await codeFor(a, t.keys, who.email, 'signup'));
+    expect(late.status).toBe(409);
+    expect(await accounts(who.email)).toBe(0);
+    // An ended reservation frees the handle.
+    await a.admin.query(`UPDATE handle_reservation SET until = now() - interval '1 second' WHERE handle = 'kept_name'`);
+    expect((await signup({ handle: 'kept_name' })).res.status).toBe(202);
+  });
 });
 
 describe('the anonymous mail budget (A§17.7)', () => {

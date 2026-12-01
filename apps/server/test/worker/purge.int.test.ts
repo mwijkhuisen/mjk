@@ -1,6 +1,8 @@
 import { mkdirSync, mkdtempSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pgInterval, RETENTION } from '@mjk/contracts';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { Logger } from '../../src/lib/log.ts';
 import { auditPurgeJob, purge } from '../../src/worker/purge.ts';
@@ -271,4 +273,201 @@ it('the audit_purge job deletes audit rows older than three years and logs only 
   await auditPurgeJob(a.worker, logger)({}, { signal: new AbortController().signal });
   expect(lines).toEqual([[{ deleted: 1 }, 'audit_purge']]);
   expect((await q('SELECT action FROM audit_log')).rows).toEqual([{ action: 'young.row' }]);
+});
+
+// A§13.2: every row whose mechanism is `purge` or `function` has a case (a new row without one fails). The value
+// names the test that covers it.
+const CASES: Record<string, string> = {
+  sessions: 'purges every table at its limit',
+  email_codes: 'purges every table at its limit',
+  rate_limit: 'purges every table at its limit',
+  content_ip_log: 'purges every table at its limit',
+  jobs: 'purges every table at its limit',
+  invite: 'purges every table at its limit',
+  audit_log: 'the audit_purge job deletes audit rows', // and 'no login can delete from audit_log directly'
+  visit_import: 'purges a visit import after 7 days',
+  data_export: 'fails a stuck export',
+  notices_actions: 'notices and moderation actions go after 3 years',
+  museum_change_reporter: 'museum_change reporter and note are nulled',
+  reserved_handles: 'a handle reservation goes at its own end',
+  uploads: 'media/purge.int.test.ts: purges an upload left unfinished',
+  unattached_photos: 'media/purge.int.test.ts: unattached',
+};
+
+it('every purge or function row of A§13.2 has a case', async () => {
+  const { readFileSync } = await import('node:fs');
+  const ids = Object.entries(RETENTION)
+    .filter(([, r]) => r.mechanism === 'purge' || r.mechanism === 'function')
+    .map(([id]) => id);
+  expect(Object.keys(CASES).sort()).toEqual(ids.sort());
+  const here = readFileSync(import.meta.filename, 'utf8');
+  const media = readFileSync(join(import.meta.dirname, '../media/purge.int.test.ts'), 'utf8');
+  for (const t of Object.values(CASES)) {
+    const [file, name] = t.startsWith('media/') ? [media, t.slice(t.indexOf(': ') + 2)] : [here, t];
+    expect(file).toContain(name);
+  }
+});
+
+it('no login can delete from audit_log directly; only audit_log_purge() removes rows', async () => {
+  for (const db of [a.worker, a.db]) {
+    await expect(sql`DELETE FROM audit_log`.execute(db)).rejects.toThrow(/permission denied/);
+  }
+});
+
+it('notices and moderation actions go after 3 years, their removed text with them; a younger one stays', async () => {
+  const notice = async (age: string) =>
+    (
+      await q(
+        `INSERT INTO notice (target_kind, target_id, category, explanation, good_faith, notifier_name, notifier_email, locale, received_at)
+         VALUES ('review', uuidv7(), 'other_illegal', 'x', true, 'N', 'n@example.org', 'nl', now() - $1::interval) RETURNING id`,
+        [age],
+      )
+    ).rows[0].id as string;
+  const action = async (age: string, noticeId: string | null) =>
+    q(
+      `INSERT INTO moderation_action (target_kind, target_id, type, ground_kind, ground_ref, facts, removed_text, notice_id, created_at)
+       VALUES ('review', uuidv7(), 'remove', 'law', 'x', 'f', 'text', $2, now() - $1::interval)`,
+      [age, noticeId],
+    );
+  await q('DELETE FROM moderation_action');
+  await q('DELETE FROM notice');
+  const oldN = await notice('3 years 1 day');
+  const newN = await notice('2 years 364 days');
+  await action('3 years 1 day', oldN);
+  await action('2 years 364 days', newN);
+  const counts = await purge(a.worker, quiet);
+  expect(counts).toMatchObject({ notice: 1, moderation_action: 1 });
+  expect((await q('SELECT id FROM notice')).rows).toEqual([{ id: newN }]);
+  expect(await count('moderation_action')).toBe(1);
+  expect((await q('SELECT removed_text FROM moderation_action')).rows).toEqual([{ removed_text: 'text' }]);
+});
+
+it('keeps an old action while its sanction is in force: a ban of a member still banned, a restriction still on', async () => {
+  await q('DELETE FROM moderation_action');
+  const sanction = async (kind: 'user' | 'profile', type: string, userId: string, age: string) =>
+    (
+      await q(
+        `INSERT INTO moderation_action (target_kind, target_id, affected_user_id, type, ground_kind, ground_ref, facts, created_at)
+         VALUES ($1, $2, $2, $3, CASE WHEN $3 IN ('ban', 'restrict') THEN 'terms' END,
+                 CASE WHEN $3 IN ('ban', 'restrict') THEN 'spam' END, CASE WHEN $3 IN ('ban', 'restrict') THEN 'f' END,
+                 now() - $4::interval) RETURNING id`,
+        [kind, userId, type, age],
+      )
+    ).rows[0].id as string;
+  const old = '3 years 1 day';
+  // In force: a permanent ban of a member who is still banned, a restriction of a profile still restricted.
+  const banned = await a.newUser({ status: 'banned' });
+  const restricted = await a.newUser();
+  await q('UPDATE app_user SET profile_restricted_at = now() WHERE id = $1', [restricted.id]);
+  const banKept = await sanction('user', 'ban', banned.id, old);
+  const restrictKept = await sanction('profile', 'restrict', restricted.id, old);
+  // Lifted: the ban of a member who is active again, the restriction of a profile restored since.
+  const lifted = await a.newUser();
+  await sanction('user', 'ban', lifted.id, old);
+  await sanction('user', 'unban', lifted.id, '3 years 12 hours');
+  await sanction('profile', 'restrict', lifted.id, old);
+  // A member banned again later: the earlier ban is not the one in force.
+  await sanction('user', 'ban', banned.id, '4 years');
+  const counts = await purge(a.worker, quiet);
+  expect(counts.moderation_action).toBe(4);
+  expect((await q('SELECT id FROM moderation_action ORDER BY id')).rows.map((r) => r.id).sort()).toEqual(
+    [banKept, restrictKept].sort(),
+  );
+  // Once the sanction ends, the next run deletes the record past its 3 years.
+  await q(`UPDATE app_user SET status = 'active' WHERE id = $1`, [banned.id]);
+  await q('UPDATE app_user SET profile_restricted_at = NULL WHERE id = $1', [restricted.id]);
+  expect((await purge(a.worker, quiet)).moderation_action).toBe(2);
+  expect(await count('moderation_action')).toBe(0);
+});
+
+it('every SQL interval of the database purges equals RETENTION (code review M2)', async () => {
+  const literals = async (fn: string) =>
+    [
+      ...((await q('SELECT pg_get_functiondef($1::regprocedure) AS d', [fn])).rows[0].d as string).matchAll(
+        /interval '([^']+)'/g,
+      ),
+    ].map((m) => m[1]);
+  expect(await literals('public.retention_purge_records()')).toEqual([
+    pgInterval(RETENTION.notices_actions.period),
+    pgInterval(RETENTION.notices_actions.period),
+    pgInterval(RETENTION.museum_change_reporter.period),
+  ]);
+  expect(await literals('public.audit_log_purge()')).toEqual([pgInterval(RETENTION.audit_log.period)]);
+  expect(await literals('public.delete_account(uuid)')).toEqual([pgInterval(RETENTION.reserved_handles.period)]);
+});
+
+it('museum_change reporter and note are nulled after 3 years; a younger change keeps both', async () => {
+  const u = await a.newUser();
+  const change = async (age: string) =>
+    (
+      await q(
+        `INSERT INTO museum_change (field, origin, state, reporter_id, note, created_at)
+         VALUES ('name', 'report', 'rejected', $1, 'n', now() - $2::interval) RETURNING id`,
+        [u.id, age],
+      )
+    ).rows[0].id as string;
+  const oldC = await change('3 years 1 day');
+  const newC = await change('2 years 364 days');
+  expect((await purge(a.worker, quiet)).museum_change_reporter).toBe(1);
+  const row = async (id: string) =>
+    (await q('SELECT reporter_id, note FROM museum_change WHERE id = $1', [id])).rows[0];
+  expect(await row(oldC)).toEqual({ reporter_id: null, note: null });
+  expect(await row(newC)).toEqual({ reporter_id: u.id, note: 'n' });
+  expect((await purge(a.worker, quiet)).museum_change_reporter).toBe(0);
+});
+
+it('a handle reservation goes at its own end', async () => {
+  await q(
+    `INSERT INTO handle_reservation (handle, until) VALUES ('gone_handle', now() - interval '1 minute'),
+       ('kept_handle', now() + interval '1 minute')`,
+  );
+  expect((await purge(a.worker, quiet)).handle_reservation).toBe(1);
+  expect((await q('SELECT handle FROM handle_reservation')).rows.map((r) => r.handle)).toEqual(['kept_handle']);
+});
+
+it('account_delete_requeued queues one job for a deleted account without an open one, and only once', async () => {
+  const bare = await a.newUser({ status: 'deleted' });
+  const queued = await a.newUser({ status: 'deleted' });
+  const active = await a.newUser();
+  await q(`INSERT INTO job (kind, payload) VALUES ('account_delete', $1)`, [JSON.stringify({ user_id: queued.id })]);
+  const open = async (id: string) =>
+    Number(
+      (await q(`SELECT count(*) AS n FROM job WHERE kind = 'account_delete' AND payload->>'user_id' = $1`, [id]))
+        .rows[0].n,
+    );
+  const lines: Record<string, number>[] = [];
+  const logger: Logger = { ...quiet, info: (f) => lines.push(f as Record<string, number>) };
+  const counts = await purge(a.worker, logger);
+  expect(counts.account_delete_requeued).toBeGreaterThanOrEqual(1);
+  expect([await open(bare.id), await open(queued.id), await open(active.id)]).toEqual([1, 1, 0]);
+  expect(Object.values(lines[0] ?? {}).every((v) => typeof v === 'number')).toBe(true);
+  for (const k of ['notice', 'moderation_action', 'museum_change_reporter', 'handle_reservation']) {
+    expect(counts).toHaveProperty(k);
+  }
+  expect((await purge(a.worker, quiet)).account_delete_requeued).toBe(0);
+  expect(await open(bare.id)).toBe(1);
+});
+
+it('account_delete_requeued waits an hour after a failed deletion before it queues the next (code review L5)', async () => {
+  const recent = await a.newUser({ status: 'deleted' });
+  const older = await a.newUser({ status: 'deleted' });
+  const failed = (id: string, age: string) =>
+    q(
+      `INSERT INTO job (kind, state, payload, attempts, finished_at, last_error)
+       VALUES ('account_delete', 'failed', $1, 5, now() - $2::interval, 'account_media_left')`,
+      [JSON.stringify({ user_id: id }), age],
+    );
+  await failed(recent.id, '59 minutes');
+  await failed(older.id, '61 minutes');
+  await purge(a.worker, quiet);
+  const queued = async (id: string) =>
+    Number(
+      (
+        await q(
+          `SELECT count(*) AS n FROM job WHERE kind = 'account_delete' AND state = 'queued' AND payload->>'user_id' = $1`,
+          [id],
+        )
+      ).rows[0].n,
+    );
+  expect([await queued(recent.id), await queued(older.id)]).toEqual([0, 1]);
 });

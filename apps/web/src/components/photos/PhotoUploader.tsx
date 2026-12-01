@@ -8,8 +8,10 @@ import {
 } from '@mjk/contracts';
 import { type ChangeEvent, useEffect, useId, useRef, useState } from 'react';
 import { sendJson } from '../../lib/api.ts';
+import type { Locale } from '../../lib/routes.ts';
 import { checkFile, UploadError, type UploadErrorCode, uploadPhoto } from '../../lib/upload.ts';
 import { m } from '../../paraglide/messages.js';
+import { TermsAccept } from '../account/TermsAccept.tsx';
 import { OwnPhotoView, photoAlt } from './Picture.tsx';
 
 // The photo section of the review form (P3b, A§12): three consents that unlock the file input, the museum's photo
@@ -56,6 +58,8 @@ export function uploadErrorText(code: UploadErrorCode | 'failed'): string {
       return m.photo_err_network();
     case 'timeout':
       return m.photo_err_timeout();
+    case 'terms':
+      return m.termsaccept_intro();
     case 'rejected':
       return m.photo_err_rejected();
     case 'failed':
@@ -112,10 +116,12 @@ function photoOf(status: UploadStatus, alt: string): OwnPhoto {
 export function PhotoUploader({
   museum,
   museumLabel,
+  locale,
   reviewId,
   photos = [],
   onChange,
 }: {
+  locale: Locale;
   museum: Pick<MuseumDetail, 'id' | 'photo_policy'>;
   /** The museum's name in the page's language, for the generated alt text. */
   museumLabel: string;
@@ -282,6 +288,12 @@ export function PhotoUploader({
                   <progress value={item.sent} max={item.total} aria-label={m.photo_sending({ name: item.name })} />
                 ) : item.stage === 'waiting' ? (
                   <p role="status">{m.photo_processing()}</p>
+                ) : item.stage === 'error' && item.error === 'terms' ? (
+                  // P3d: the terms changed; once accepted the member picks the file again.
+                  <TermsAccept
+                    locale={locale}
+                    onAccepted={() => setItems((old) => old.filter((i) => i.key !== item.key))}
+                  />
                 ) : item.stage === 'error' ? (
                   <p role="alert" className="field__error">
                     {uploadErrorText(item.error ?? 'other')}

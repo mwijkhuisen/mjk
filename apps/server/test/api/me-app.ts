@@ -1,5 +1,6 @@
 import { type ApiDeps, buildApp, type Mount } from '../../src/api/app.ts';
 import { mountMe } from '../../src/api/routes/me.ts';
+import { mountMeTerms } from '../../src/api/routes/me-terms.ts';
 import type { AppKeys } from '../../src/auth/keys.ts';
 import { SESSION_COOKIE, type SessionHost, startSession } from '../../src/auth/session.ts';
 import { memoryLogger } from '../../src/lib/log.ts';
@@ -11,7 +12,14 @@ import { makeTestKeys } from '../auth/test-keys.ts';
 
 export const SITE = { domain: 'mjk.test', adminHost: 'admin.mjk.test' };
 
-export function meApp(a: AuthDb, mount: Mount = mountMe, extra: Partial<ApiDeps> = {}) {
+export function meApp(
+  a: AuthDb,
+  mount: Mount = (v1, d) => {
+    mountMe(v1, d);
+    mountMeTerms(v1, d);
+  },
+  extra: Partial<ApiDeps> = {},
+) {
   const keys: AppKeys = makeTestKeys();
   const { logger, lines } = memoryLogger('api');
   const state: { peer: string | undefined } = { peer: '203.0.113.7' };

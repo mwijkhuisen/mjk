@@ -69,8 +69,9 @@ afterAll(async () => {
 const addUser = (email: string, status = 'active') =>
   admin.query(
     `INSERT INTO app_user (email, email_verified_at, handle, display_name, age_confirmed_at, terms_version,
-       terms_accepted_at, status)
-     VALUES ($1, now(), $2, 'Alice', now(), 'v1', now(), $3)`,
+       terms_accepted_at, status, deletion_choice, deleted_at)
+     VALUES ($1, now(), $2, 'Alice', now(), 'v1', now(), $3,
+       CASE WHEN $3 = 'deleted' THEN 'all' END, CASE WHEN $3 = 'deleted' THEN now() END)`,
     [email, `u${randomBytes(6).toString('hex')}`, status],
   );
 

@@ -1,4 +1,5 @@
-import { mkdtempSync, readdirSync, statSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -15,6 +16,9 @@ import { MjkExportV1 } from '../../src/passport/mjk-format.ts';
 import { mailJobs } from '../../src/worker/mail.ts';
 import type { JobHandler } from '../../src/worker/types.ts';
 import { meApp } from '../api/me-app.ts';
+import { readZip } from '../lib/zip-reader.ts';
+import { jpeg } from '../media/fixtures.ts';
+import { pendingPhoto } from '../media/pending.ts';
 import { openPassportDb, type PassportDb } from './fixtures.ts';
 
 // P2c criterion 8: export → import (`mjk`) into a fresh account gives the same visits and wishlist; the
@@ -28,6 +32,8 @@ const HASH = '$argon2id$v=19$m=19456,t=2,p=1$c2VjcmV0c2FsdA$c2VjcmV0aGFzaHNlY3Jl
 let p: PassportDb;
 let app: ReturnType<typeof meApp>;
 const dir = mkdtempSync(join(tmpdir(), 'mjk-exports-'));
+const originals = mkdtempSync(join(tmpdir(), 'mjk-originals-'));
+const quarantine = mkdtempSync(join(tmpdir(), 'mjk-quarantine-'));
 beforeAll(async () => {
   p = await openPassportDb();
   app = meApp(p, (v1, d) => {
@@ -41,7 +47,12 @@ afterAll(() => p.close());
 async function runJobs(kind: string) {
   const mail = memoryMailer();
   const handlers: Record<string, JobHandler> = {
-    [DATA_EXPORT_JOB]: dataExportJob({ db: p.worker, exportsDir: dir }),
+    [DATA_EXPORT_JOB]: dataExportJob({
+      db: p.worker,
+      exportsDir: dir,
+      originalsDir: originals,
+      quarantineDir: quarantine,
+    }),
     ...mailJobs({ db: p.worker, keys: app.keys, mailer: mail.mailer, logger: memoryLogger('worker').logger, env: ENV }),
   };
   const jobs = await p.admin.query(`SELECT id, payload FROM job WHERE kind = $1 AND state = 'queued' ORDER BY id`, [
@@ -115,7 +126,7 @@ describe('the data export', () => {
     );
     expect(row.rows).toEqual([{ state: 'ready', day: true }]);
     const list = (await (await app.call('/me/exports', { token: alice.token })).json()) as { items: { files: [] }[] };
-    expect(list.items[0]?.files).toEqual(['export.json', 'visits.csv', 'wishlist.csv']);
+    expect(list.items[0]?.files).toEqual(['export.json', 'visits.csv', 'wishlist.csv', 'photos.zip']);
   });
 
   it('holds her account, visits with notes, wishlist, sessions and exports', () => {
@@ -357,5 +368,321 @@ describe('photos in the export (P3b)', () => {
     for (const secret of [...keys, sha.toString('hex'), sha.toString('base64'), theirs, 'public_key', 'sha256'])
       expect(text).not.toContain(secret);
     expect(parseMjk(text, todayAmsterdam())).toMatchObject({ ok: true });
+  });
+});
+
+describe('the rest of A§9 and the photos ZIP (P3d)', () => {
+  type Seeded = {
+    id: string;
+    email: string;
+    handle: string;
+    token: string;
+    needles: string[];
+    /** Ids of the member's own rows their export must leave out. */
+    hidden: string[];
+    photos: Map<string, Buffer>;
+  };
+  let seq = 0;
+
+  /** One row of every category for one member; `needles` holds every id and text that must stay with the member. */
+  async function seed(): Promise<Seeded> {
+    const n = ++seq;
+    const q = (text: string, params: unknown[] = []) => p.owner.query(text, params);
+    const id1 = async (text: string, params: unknown[]) => ((await q(text, params)).rows[0] as { id: string }).id;
+    const pend = await pendingPhoto(p, quarantine);
+    const u = (await q('SELECT id, email, handle FROM app_user WHERE id = $1', [pend.userId])).rows[0] as {
+      id: string;
+      email: string;
+      handle: string;
+    };
+    const token = await app.signIn(u.id);
+    const needles = [
+      u.id,
+      u.email,
+      u.handle,
+      pend.id,
+      `STRANGERNAME${n}`,
+      `STRANGEREXPL${n}`,
+      `GEWISTETEKST${n}`,
+      `AUDITDETAIL${n}`,
+    ];
+    const photos = new Map<string, Buffer>([[`${pend.id}.jpg`, pend.original]]);
+    const mod = await p.newMember();
+    const museum = async (k: number) => (await p.visible(k)).id;
+
+    // An approved photo with its original under originals/<id>, decided by the member (as staff).
+    const original = await jpeg(n);
+    const approved = await id1(
+      `INSERT INTO media (user_id, museum_id, type, state, declared_size, chunk_count, sha256, width, height,
+         public_key, consents_at, decided_by, decided_at)
+       VALUES ($1, $2, 'image/jpeg', 'approved', $3, 1, $4, 640, 480, $5, now(), $1, now()) RETURNING id`,
+      [u.id, await museum(1), original.length, randomBytes(32), randomBytes(16).toString('hex')],
+    );
+    writeFileSync(join(originals, approved), original);
+    photos.set(`${approved}.jpg`, original);
+    needles.push(approved);
+    // A rejected photo has no original to export.
+    await q(
+      `INSERT INTO media (user_id, museum_id, type, state, declared_size, chunk_count, sha256, consents_at)
+       VALUES ($1, $2, 'image/jpeg', 'rejected', 10, 1, $3, now())`,
+      [u.id, await museum(1), randomBytes(32)],
+    );
+
+    await p.addVisit(u.id, await museum(2), { on: '2026-01-02', note: `note ${n}` });
+    await p.addWishlist(u.id, await museum(3));
+    await q(
+      `INSERT INTO visit_import (user_id, format, state, rows, confirmed_at) VALUES ($1, 'csv', 'confirmed', '[]', now())`,
+      [u.id],
+    );
+    await q(
+      `INSERT INTO passkey (credential_id, user_id, public_key, backed_up, name) VALUES ($1, $2, $3, false, $4)`,
+      [randomBytes(16), u.id, randomBytes(64), `key ${n}`],
+    );
+    await q(`INSERT INTO content_ip_log (user_id, target_kind, target_id, ip) VALUES ($1, 'review', $2, $3)`, [
+      u.id,
+      pend.reviewId,
+      `10.9.${n}.1`,
+    ]);
+    await q(`INSERT INTO review_revision (review_id, rating, body) VALUES ($1, 2, $2)`, [
+      pend.reviewId,
+      `oude tekst ${n}`,
+    ]);
+
+    // A statement against the member, its appeal, and a notice the member filed with its appeal.
+    const statement = await id1(
+      `INSERT INTO moderation_action (target_kind, target_id, affected_user_id, type, ground_kind, ground_ref, facts,
+         removed_text, actor_id)
+       VALUES ('review', $1, $2, 'remove', 'terms', 'spam', $3, $4, $5) RETURNING id`,
+      [pend.reviewId, u.id, `feiten ${n}`, `GEWISTETEKST${n}`, mod.id],
+    );
+    // An approval about the member is not a statement.
+    await q(
+      `INSERT INTO moderation_action (target_kind, target_id, affected_user_id, type, actor_id)
+       VALUES ('media', $1, $2, 'approve', $3)`,
+      [approved, u.id, mod.id],
+    );
+    const appeal = await id1(
+      `INSERT INTO notice (target_kind, target_id, category, explanation, locale)
+       VALUES ('moderation_action', $1, 'appeal', $2, 'nl') RETURNING id`,
+      [statement, `bezwaar ${n}`],
+    );
+    const filed = await id1(
+      `INSERT INTO notice (target_kind, target_id, category, explanation, notifier_name, notifier_email, good_faith, locale)
+       VALUES ('profile', $1, 'terms', $2, $3, $4, true, 'nl') RETURNING id`,
+      [mod.id, `melding ${n}`, `Naam ${n}`, u.email],
+    );
+    const filedAppeal = await id1(
+      `INSERT INTO notice (target_kind, target_id, category, explanation, locale)
+       VALUES ('notice', $1, 'appeal', $2, 'nl') RETURNING id`,
+      [filed, `bezwaar tegen afwijzing ${n}`],
+    );
+    // A stranger's decided notice about the member's profile: the notifier's data is not the member's.
+    const aboutMe = (category: string, decided: boolean) =>
+      id1(
+        `INSERT INTO notice (target_kind, target_id, category, explanation, notifier_name, notifier_email, good_faith,
+           locale, decision, decided_at)
+         VALUES ('profile', $1, $2, $3, $4, $5, true, 'nl', CASE WHEN $6 THEN 'no_action' END, CASE WHEN $6 THEN now() END)
+         RETURNING id`,
+        [u.id, category, `STRANGEREXPL${n}`, `STRANGERNAME${n}`, `stranger${n}@example.org`, decided],
+      );
+    const about = await aboutMe('privacy', true);
+    needles.push(statement, appeal, filed, filedAppeal, about, `stranger${n}@example.org`);
+    // Never in the member's own export (security review M2 and L2): a notice about them still undecided, a decided
+    // threat report, and a notice filed from their address before it became theirs.
+    const hidden = [
+      await aboutMe('privacy', false),
+      await aboutMe('threat', true),
+      await id1(
+        `INSERT INTO notice (target_kind, target_id, category, explanation, notifier_name, notifier_email, good_faith,
+           locale, received_at)
+         VALUES ('profile', $1, 'terms', $2, $3, $4, true, 'nl',
+                 (SELECT email_verified_at - interval '1 day' FROM app_user WHERE id = $5)) RETURNING id`,
+        [mod.id, `EARLIERHOLDER${n}`, `EARLIERNAME${n}`, u.email, u.id],
+      ),
+    ];
+    needles.push(...hidden);
+
+    needles.push(
+      await id1(
+        `INSERT INTO museum_change (museum_id, field, new, origin, state, reporter_id, note)
+         VALUES ($1, 'website', '"https://x.test"', 'report', 'pending', $2, $3) RETURNING id`,
+        [await museum(4 + 2 * n), u.id, `bron ${n}`],
+      ),
+    );
+
+    // The member as staff: an action, a decided change, a published list, an invite, an audit trail.
+    needles.push(
+      await id1(
+        `INSERT INTO moderation_action (target_kind, target_id, type, actor_id)
+         VALUES ('media', $1, 'approve', $2) RETURNING id`,
+        [approved, u.id],
+      ),
+      await id1(
+        `INSERT INTO museum_change (museum_id, field, new, origin, state, decided_by, decided_at)
+         VALUES ($1, 'website', '"https://y.test"', 'admin', 'applied', $2, now()) RETURNING id`,
+        [await museum(5 + 2 * n), u.id],
+      ),
+      await id1(`INSERT INTO mk_list_version (published_on, published_by) VALUES ($1, $2) RETURNING id`, [
+        `2026-0${n}-01`,
+        u.id,
+      ]),
+    );
+    const invite = await id1(`INSERT INTO invite (code_hmac, created_by) VALUES ($1, $2) RETURNING id`, [
+      randomBytes(32),
+      u.id,
+    ]);
+    needles.push(invite);
+    await q(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, detail) VALUES ($1, 'user', 'test.by_member', $2::jsonb)`,
+      [u.id, JSON.stringify({ x: `AUDITDETAIL${n}` })],
+    );
+    await q(
+      `INSERT INTO audit_log (actor_id, actor_kind, action, target_kind, target_id, detail)
+       VALUES ($1, 'moderator', 'test.about_member', 'user', $2, $3::jsonb)`,
+      [mod.id, u.id, JSON.stringify({ x: `AUDITDETAIL${n}` })],
+    );
+    await q(
+      `UPDATE app_user SET role = 'moderator', trusted_at = now(), trust_hold_at = now(), profile_restricted_at = now(),
+         banned_until = now() + interval '1 day', ban_reason = $2, invite_id = $3 WHERE id = $1`,
+      [u.id, `reden ${n}`, invite],
+    );
+    return { ...u, token, needles, hidden, photos };
+  }
+
+  it('holds one row of every category for the member, the originals byte for byte, and nothing of another member', async () => {
+    const a = await seed();
+    const b = await seed();
+    await p.owner.query('UPDATE posting SET changed_by = $1, changed_at = now()', [a.id]);
+    const exportId = await exportOf(a.token);
+    const text = async (f: string) => (await download(exportId, f, a.token)).text();
+    const texts = [await text('export.json'), await text('visits.csv'), await text('wishlist.csv')];
+    const doc = JSON.parse(texts[0] as string);
+    expect(MjkExportV1.safeParse(doc).success).toBe(true);
+
+    expect(doc.account).toMatchObject({ role: 'moderator', ban_reason: expect.stringMatching(/^reden/) });
+    for (const k of ['trusted_at', 'trust_hold_at', 'profile_restricted_at', 'banned_until', 'invite_id'])
+      expect(doc.account[k], k).not.toBeNull();
+    expect(doc.sessions).toHaveLength(1);
+    expect(doc.passkeys).toHaveLength(1);
+    expect(doc.imports).toHaveLength(1);
+    expect(doc.content_ip_log).toHaveLength(1);
+    expect(doc.visits.some((v: { note: string | null }) => v.note?.startsWith('note'))).toBe(true);
+    expect(doc.wishlist).toHaveLength(1);
+    expect(doc.reviews[0].revisions).toHaveLength(1);
+    expect(doc.photos).toHaveLength(3);
+
+    expect(doc.statements).toHaveLength(1);
+    expect(doc.statements[0]).toMatchObject({
+      type: 'remove',
+      ground_kind: 'terms',
+      ground_ref: 'spam',
+      automated: false,
+    });
+    expect(Object.keys(doc.statements[0]).sort()).toEqual([
+      'automated',
+      'created_at',
+      'facts',
+      'ground_kind',
+      'ground_ref',
+      'id',
+      'target_kind',
+      'type',
+      'until',
+    ]);
+    expect(doc.notices_filed).toHaveLength(1);
+    expect(doc.notices_filed[0]).toMatchObject({
+      notifier_email: a.email,
+      explanation: expect.stringMatching(/^melding/),
+    });
+    expect(doc.appeals.map((x: { target_kind: string }) => x.target_kind).sort()).toEqual([
+      'moderation_action',
+      'notice',
+    ]);
+    // About the member: no notifier name, address or explanation.
+    expect(doc.notices_about_me).toHaveLength(1);
+    expect(Object.keys(doc.notices_about_me[0]).sort()).toEqual([
+      'category',
+      'decided_at',
+      'decision',
+      'id',
+      'received_at',
+      'target_id',
+      'target_kind',
+    ]);
+    expect(doc.change_reports).toMatchObject([
+      { field: 'website', note: expect.stringMatching(/^bron/), state: 'pending' },
+    ]);
+    expect(doc.change_reports[0].museum_slug).toEqual(expect.any(String));
+    expect(Object.fromEntries(Object.entries(doc.staff).map(([k, v]) => [k, (v as unknown[]).length]))).toEqual({
+      actions_taken: 1,
+      changes_decided: 1,
+      lists_published: 1,
+      invites_created: 1,
+      photos_decided: 1,
+      posting_changed: 1,
+    });
+    expect(doc.audit.map((x: { action: string }) => x.action).sort()).toEqual(['test.about_member', 'test.by_member']);
+
+    // The ZIP: exactly the approved and the pending original, under generated names.
+    const zip = await download(exportId, 'photos.zip', a.token);
+    expect(zip.status).toBe(200);
+    expect(zip.headers.get('content-type')).toBe('application/zip');
+    const bytes = Buffer.from(await zip.arrayBuffer());
+    expect(zip.headers.get('content-length')).toBe(String(bytes.length));
+    const entries = readZip(bytes);
+    expect(entries.map((e) => e.name).sort()).toEqual([...a.photos.keys()].sort());
+    for (const e of entries) expect(e.data.equals(a.photos.get(e.name) as Buffer), e.name).toBe(true);
+
+    // Nothing of the other member in any file or in the ZIP; no secret either.
+    const all = [...texts, bytes.toString('latin1')].join('\n');
+    for (const needle of b.needles) expect(all, needle).not.toContain(needle);
+    for (const needle of [
+      'STRANGERNAME',
+      'STRANGEREXPL',
+      'GEWISTETEKST',
+      'AUDITDETAIL',
+      'EARLIERHOLDER',
+      'EARLIERNAME',
+    ])
+      expect(all).not.toContain(needle);
+    // The member's own undecided notice, threat notice and the notice from before their address was theirs.
+    for (const id of a.hidden) expect(all, id).not.toContain(id);
+    expect(all).not.toMatch(/password_hash|code_hmac|webauthn_user_id|removed_text|"detail"/);
+  });
+
+  it('an empty, valid ZIP for a member without photos', async () => {
+    const u = await p.newMember();
+    const token = await app.signIn(u.id);
+    const r = await download(await exportOf(token), 'photos.zip', token);
+    expect(r.headers.get('content-type')).toBe('application/zip');
+    expect(readZip(Buffer.from(await r.arrayBuffer()))).toEqual([]);
+  });
+
+  it('fails with export_disk, without a retry and without a bundle, when the ZIP would leave under 10 % free', async () => {
+    const v = await pendingPhoto(p, quarantine);
+    const token = await app.signIn(v.userId);
+    const queued = await app.call('/me/exports', { method: 'POST', token });
+    expect(queued.status).toBe(202);
+    const { id } = (await queued.json()) as { id: string };
+    const jobs = await p.admin.query(
+      `SELECT payload FROM job WHERE kind = 'data_export' AND payload->>'export_id' = $1`,
+      [id],
+    );
+    const full = () => Promise.resolve({ bavail: 100, bsize: 1024 * 1024, blocks: 1000 });
+    const job = dataExportJob({
+      db: p.worker,
+      exportsDir: dir,
+      originalsDir: originals,
+      quarantineDir: quarantine,
+      statfs: full,
+    });
+    await expect(job(jobs.rows[0]?.payload, { signal: new AbortController().signal })).rejects.toMatchObject({
+      message: 'export_disk',
+      retry: false,
+    });
+    expect(readdirSync(dir)).not.toContain(id);
+    expect((await p.owner.query('SELECT state FROM data_export WHERE id = $1', [id])).rows).toEqual([
+      { state: 'queued' },
+    ]);
   });
 });

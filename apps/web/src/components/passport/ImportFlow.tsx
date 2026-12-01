@@ -16,6 +16,7 @@ import { museumName } from '../../lib/names.ts';
 import { Link } from '../../lib/router.tsx';
 import { type Locale, pathOf } from '../../lib/routes.ts';
 import { m } from '../../paraglide/messages.js';
+import { TermsAccept } from '../account/TermsAccept.tsx';
 import { describeError } from '../auth/errors.ts';
 import { CheckField, Field } from '../auth/fields.tsx';
 
@@ -196,6 +197,8 @@ export function Preview({
   const [chosen, setChosen] = useState<ReadonlyMap<number, string>>(new Map());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // P3d: a rated file needs the current terms; the 403 shows the accept panel and the file stays pending.
+  const [needTerms, setNeedTerms] = useState(false);
   const by = (status: ImportRow['status']) => preview.rows.filter((r) => r.status === status);
   const matched = by('matched');
   const ambiguous = by('ambiguous');
@@ -229,6 +232,7 @@ export function Preview({
         ),
       );
     } catch (e) {
+      setNeedTerms(e instanceof ApiError && e.code === 'terms_required');
       setError(importErrorText(e));
       setBusy(false);
     }
@@ -303,7 +307,15 @@ export function Preview({
           </ul>
         </div>
       )}
-      {error === null ? null : (
+      {needTerms ? (
+        <TermsAccept
+          locale={locale}
+          onAccepted={() => {
+            setNeedTerms(false);
+            setError(null);
+          }}
+        />
+      ) : error === null ? null : (
         <p role="alert" className="form-error">
           {error}
         </p>
