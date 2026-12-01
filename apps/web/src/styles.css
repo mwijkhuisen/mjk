@@ -1237,10 +1237,10 @@ html[data-hide-ratings] .fold:not([data-open]) > .fold-show {
 .choice-value {
   margin-inline-start: var(--space-2);
 }
+/* The summary stays a list item, so it keeps the disclosure marker that says it opens; the padding makes it 44 px. */
 .review-aspects-more > summary {
-  display: flex;
-  align-items: center;
   min-height: var(--tap);
+  padding-block: calc((var(--tap) - 1lh) / 2);
   cursor: pointer;
 }
 /* P3a WP6, P3g WP2: scores and reviews. The stars are an SVG row beside the rating as visible text; the filled
@@ -1648,10 +1648,12 @@ html:not([data-member]) .visit-actions {
 .fact-line {
   display: block; /* an address line of its own, with no <br> for user text to sit beside */
 }
-/* A link that stands alone on its line is a 44 px target (a link inside running text is not touched). */
+/* A link that stands alone on its line is a 44 px target (a link inside running text is not touched): on the museum
+   page, and the score summary's and the heading's links on the reviews page too. */
 .visit-actions a,
+.score-summary p > a,
+.page h1 > a,
 .museum-page > section > p > a,
-.museum-page .score-summary p > a,
 .museum-page .facts dd > a {
   display: inline-flex;
   align-items: center;

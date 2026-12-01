@@ -28,12 +28,14 @@ export function MuseumkaartStatus({
   long?: boolean;
 }) {
   const { word, Icon, className } = VIEW[status];
+  // The long text says the museum was not checked, so no list date follows it.
+  const unchecked = long && status === 'unknown';
   return (
     <>
       <span className={className}>
-        <Icon /> {long && status === 'unknown' ? m.mk_unknown_long() : word()}
+        <Icon /> {unchecked ? m.mk_unknown_long() : word()}
       </span>
-      {listDate === undefined ? null : (
+      {listDate === undefined || unchecked ? null : (
         <span className="muted"> · {m.mk_list_date({ date: formatMonth(listDate, locale) })}</span>
       )}
     </>

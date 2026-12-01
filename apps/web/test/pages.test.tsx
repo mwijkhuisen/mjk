@@ -451,6 +451,10 @@ describe('the museum page in the P3g order', () => {
     expect(html).toContain('class="province-defs"');
     expect(html).toMatch(/class="museum-hero">.*class="thumb place"/s);
     expect(html).toContain('Museumkaart onbekend: we hebben dit museum nog niet nagekeken.');
+    // Not checked, so no list date follows the long text, even when a list is published.
+    const listed = render('/musea/voorbeeld-museum', detail({ museumkaart_status: 'unknown' }));
+    expect(listed).toContain('nog niet nagekeken.</span>');
+    expect(listed).not.toMatch(/nog niet nagekeken\.<\/span><span class="muted">/);
     expect(html).toContain('Nog geen beoordelingen');
     expect(html).not.toContain('Entree volwassene');
     expect(html).not.toContain('id="museum-reviews"');
