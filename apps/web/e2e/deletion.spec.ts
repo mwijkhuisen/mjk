@@ -6,7 +6,10 @@ import { mailbox, t } from './helpers.ts';
 // own seeded member (seed-e2e.ts: `delete_<engine>`), and one mailbox object reads the sign-in code and then the
 // deletion code.
 
-test('delete the account with a fresh code and the "keep" choice', async ({ page, request, browserName }) => {
+// @deletion: its own pass in deploy/e2e/stack.sh, with the code buckets emptied first. It asks for two codes an engine
+// (the sign-in and the deletion), which the main pass's sign-ins leave no room for under code_prefix's 20 an hour
+// from the one Playwright address.
+test('@deletion delete the account with a fresh code and the "keep" choice', async ({ page, request, browserName }) => {
   test.slow(); // an ALTCHA solution and two mailed codes
   const email = `delete-${browserName}@mjk.test`;
   const name = `E2E Delete ${browserName}`;
