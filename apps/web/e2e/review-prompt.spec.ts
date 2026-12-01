@@ -90,6 +90,9 @@ test('log a visit in one tap, add a date, review it with a rating alone, edit by
   await expect(form.getByLabel(t('review_form_visit'))).toHaveValue(/.+/);
   await expect(form.locator('select option:checked')).toHaveText('1 oktober 2026');
   await expect(form.getByText(t('review_form_public_date').replace('{date}', '1 oktober 2026'))).toBeVisible();
+  // The open form, its aspects shown too, at a phone's and a laptop's width: nothing sideways, every target 44 px.
+  await form.locator('details.review-aspects-more > summary').click();
+  await expectFits(page, 'form.review-form', 'the review form');
 
   // The rating alone saves (no aspect, no text).
   const group = (legend: string) => form.getByRole('group', { name: legend });
