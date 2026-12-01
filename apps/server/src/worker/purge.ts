@@ -46,19 +46,15 @@ const STEPS: Record<string, RawBuilder<unknown>> = {
   data_export_stuck: sql`UPDATE data_export SET state = 'failed'
     WHERE state = 'queued' AND created_at < now() - interval '1 hour'`,
   data_export: sql`DELETE FROM data_export WHERE created_at < now() - ${iv('data_export')}`,
-  // P3d (A§13.2): notices and moderation actions (with removed_text) go after 3 years; the reporter of a museum
-  // change and its note after 3 years; a handle reservation at its own end (the deletion wrote the period).
-  notice: sql`DELETE FROM notice WHERE received_at < now() - ${iv('notices_actions')}`,
-  moderation_action: sql`DELETE FROM moderation_action WHERE created_at < now() - ${iv('notices_actions')}`,
-  museum_change_reporter: sql`UPDATE museum_change SET reporter_id = NULL, note = NULL
-    WHERE created_at < now() - ${iv('museum_change_reporter')} AND (reporter_id IS NOT NULL OR note IS NOT NULL)`,
-  handle_reservation: sql`DELETE FROM handle_reservation WHERE until < now()`,
-  // A deleted account whose account_delete job ran out of attempts, or came back from a backup as 'deleted', is deleted after all.
+  // A deleted account whose account_delete job ran out of attempts, or came back from a backup as 'deleted', is
+  // deleted after all; an hour after its last failure at the earliest (code review L5: one that can never succeed
+  // is retried hourly, not on every run).
   account_delete_requeued: sql`INSERT INTO job (kind, payload)
     SELECT ${ACCOUNT_DELETE_JOB}, jsonb_build_object('user_id', u.id) FROM app_user u
      WHERE u.status = 'deleted'
-       AND NOT EXISTS (SELECT 1 FROM job j WHERE j.kind = ${ACCOUNT_DELETE_JOB} AND j.state IN ('queued', 'running')
-                         AND j.payload ->> 'user_id' = u.id::text)`,
+       AND NOT EXISTS (SELECT 1 FROM job j WHERE j.kind = ${ACCOUNT_DELETE_JOB} AND j.payload ->> 'user_id' = u.id::text
+                         AND (j.state IN ('queued', 'running')
+                              OR (j.state = 'failed' AND j.finished_at > now() - interval '1 hour')))`,
 };
 
 // The photo sweepers (A§12, P3b): each statement is guarded on the state it expects, so a photo that moved on
@@ -153,6 +149,21 @@ export async function purge(db: Db, logger: Logger, opts: PurgeOpts = {}): Promi
   for (const [name, stmt] of Object.entries(STEPS)) {
     counts[name] = Number((await stmt.execute(db)).numAffectedRows ?? 0);
   }
+  // P3d (A§13.2): notices and moderation actions (with removed_text) after 3 years but the record of a sanction in
+  // force, a museum change's reporter and note after 3 years, a handle reservation at its own end. The worker holds
+  // no DELETE on those tables: the database function is the only way (its cutoffs are static, the audit_log pattern).
+  const rec = (
+    await sql<{
+      notices: string;
+      actions: string;
+      change_reporters: string;
+      handles: string;
+    }>`SELECT * FROM public.retention_purge_records()`.execute(db)
+  ).rows[0];
+  counts.notice = Number(rec?.notices ?? 0);
+  counts.moderation_action = Number(rec?.actions ?? 0);
+  counts.museum_change_reporter = Number(rec?.change_reporters ?? 0);
+  counts.handle_reservation = Number(rec?.handles ?? 0);
   for (const [name, stmt] of Object.entries(MEDIA_FILES)) {
     const { rows } = await stmt.execute(db);
     counts[name] = rows.length;

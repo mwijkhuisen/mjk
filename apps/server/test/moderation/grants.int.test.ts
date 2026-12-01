@@ -51,10 +51,11 @@ const columnsOf = async (table: string) =>
 const denied = (pool: pg.Pool, sql: string) => expect(pool.query(sql), sql).rejects.toMatchObject({ code: DENIED });
 
 describe('the new tables', () => {
-  it('mjk_api reads both, never DELETE, TRUNCATE, REFERENCES or TRIGGER; mjk_worker only DELETE (P3d), mjk_ssr no table-level privilege, mjk_backup only SELECT', async () => {
+  it('mjk_api reads both, never DELETE, TRUNCATE, REFERENCES or TRIGGER; mjk_worker and mjk_ssr no table-level privilege, mjk_backup only SELECT', async () => {
     for (const t of TABLES) {
       expect(sorted(await tablePrivs('mjk_api', t)), `api ${t}`).toEqual(['SELECT']);
-      expect(await tablePrivs('mjk_worker', t), `worker ${t}`).toEqual(['DELETE']); // P3d: the retention purge
+      // P3d: the retention purge goes through retention_purge_records(), never a table DELETE (review M1)
+      expect(await tablePrivs('mjk_worker', t), `worker ${t}`).toEqual([]);
       expect(await tablePrivs('mjk_ssr', t), `ssr ${t}`).toEqual([]);
       expect(await tablePrivs('mjk_backup', t), `backup ${t}`).toEqual(['SELECT']); // pg_read_all_data
     }
@@ -149,6 +150,8 @@ describe('the new tables', () => {
     await denied(p.pools.worker, 'UPDATE notice SET decision = decision WHERE false');
     await denied(p.pools.worker, 'UPDATE moderation_action SET type = type WHERE false');
     await denied(p.pools.worker, 'TRUNCATE notice');
+    await denied(p.pools.worker, 'DELETE FROM notice');
+    await denied(p.pools.worker, 'DELETE FROM moderation_action');
     await denied(p.pools.api, 'UPDATE notice SET ack_sent_at = ack_sent_at WHERE false');
     await denied(p.pools.api, 'UPDATE notice SET explanation = explanation WHERE false');
     await denied(p.pools.api, 'UPDATE moderation_action SET sor_sent_at = sor_sent_at WHERE false');

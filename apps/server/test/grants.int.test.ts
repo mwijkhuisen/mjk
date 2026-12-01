@@ -116,10 +116,8 @@ const TABLE_LEVEL: Record<(typeof LOGINS)[number], Record<string, readonly strin
     media: ['SELECT', 'DELETE'],
     media_variant: ['SELECT', 'INSERT', 'DELETE'],
     museum_image: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
-    // P3d: the retention purges
-    notice: ['DELETE'],
-    moderation_action: ['DELETE'],
-    handle_reservation: ['SELECT', 'DELETE'],
+    // P3d: the handle check; notices, actions and reservations are purged by retention_purge_records() only
+    handle_reservation: ['SELECT'],
   },
   mjk_api: {
     ...Object.fromEntries(P1A.map((t) => [t, ['SELECT']])),
@@ -348,12 +346,8 @@ describe('the catalog', () => {
       // P3c: `note` is a member's report text, never the sync's.
       sorted(change.filter((c) => !['id', 'created_at', 'origin', 'reporter_id', 'decided_by', 'note'].includes(c))),
     );
-    expect(await columnGrants('mjk_worker', 'museum_change', 'UPDATE')).toEqual([
-      'decided_at',
-      'note',
-      'reporter_id',
-      'state',
-    ]); // P3d: the retention purge
+    // P3d: the reporter and the note go through retention_purge_records(), never a worker UPDATE
+    expect(await columnGrants('mjk_worker', 'museum_change', 'UPDATE')).toEqual(['decided_at', 'state']);
     expect(await columnGrants('mjk_api', 'museum_change', 'UPDATE')).toEqual(['decided_at', 'decided_by', 'state']);
     expect(await columnGrants('mjk_api', 'museum_source_row', 'UPDATE')).toEqual(
       sorted(['candidate_ids', 'match_reason', 'match_rule', 'match_state', 'matched_museum_id']),

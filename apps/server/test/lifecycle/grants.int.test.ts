@@ -99,16 +99,35 @@ describe('grants', () => {
       expect(await colHas('mjk_worker', t, c, 'SELECT'), `${t}.${c}`).toBe(false);
   });
 
-  it('mjk_worker purges: DELETE on notice, moderation_action and handle_reservation, UPDATE reporter_id and note', async () => {
+  it('mjk_worker purges the records only through retention_purge_records(): no DELETE on them, no UPDATE of the reporter', async () => {
     for (const t of ['notice', 'moderation_action', 'handle_reservation'])
-      expect(await tabHas('mjk_worker', t, 'DELETE'), t).toBe(true);
+      expect(await tabHas('mjk_worker', t, 'DELETE'), t).toBe(false);
     expect(await tabHas('mjk_worker', 'handle_reservation', 'SELECT')).toBe(true);
-    for (const c of ['reporter_id', 'note'])
-      expect(await colHas('mjk_worker', 'museum_change', c, 'UPDATE'), c).toBe(true);
-    expect(await colHas('mjk_worker', 'museum_change', 'field', 'UPDATE')).toBe(false);
+    for (const c of ['reporter_id', 'note', 'field'])
+      expect(await colHas('mjk_worker', 'museum_change', c, 'UPDATE'), c).toBe(false);
     for (const p of ['INSERT', 'UPDATE']) expect(await tabHas('mjk_worker', 'handle_reservation', p), p).toBe(false);
     expect(await colHas('mjk_worker', 'handle_reservation', 'until', 'UPDATE')).toBe(false);
     expect(await tabHas('mjk_worker', 'app_user', 'DELETE')).toBe(false);
+    for (const l of LOGINS) {
+      const has = (
+        await admin.query<{ h: boolean }>(
+          "SELECT has_function_privilege($1, 'public.retention_purge_records()', 'EXECUTE') AS h",
+          [l],
+        )
+      ).rows[0]?.h;
+      expect(has, l).toBe(l === 'mjk_worker' || l === 'mjk_migrator');
+    }
+    const fn = (
+      await admin.query<{ proconfig: string[]; prosecdef: boolean; owner: string }>(
+        `SELECT proconfig, prosecdef, pg_get_userbyid(proowner) AS owner
+           FROM pg_proc WHERE oid = 'public.retention_purge_records()'::regprocedure`,
+      )
+    ).rows[0];
+    expect(fn).toEqual({
+      proconfig: ['search_path=pg_catalog, pg_temp', 'TimeZone=UTC'],
+      prosecdef: true,
+      owner: 'mjk_migrator',
+    });
   });
 
   it('mjk_api reads handle_reservation and updates the deletion and terms columns, never the handle', async () => {
