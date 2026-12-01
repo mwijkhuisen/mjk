@@ -91,11 +91,19 @@ const list = (): MuseumList =>
   });
 
 /** The cache keys a route needs, seeded with fixtures (the same data on the server and in the browser). */
-function seed(route: Route, museum: MuseumDetail, profile: unknown, userReviews: ReviewList): Map<string, unknown> {
+function seed(
+  route: Route,
+  museum: MuseumDetail,
+  profile: unknown,
+  userReviews: ReviewList,
+  latest: ReviewList,
+): Map<string, unknown> {
   const data = new Map<string, unknown>();
   for (const path of apiPathsOf(route)) {
     if (path === apiPath.provinces) data.set(path, provinces);
     else if (path === apiPath.mkList) data.set(path, mkList);
+    else if (path.endsWith('/reviews?limit=2'))
+      data.set(path, latest); // the museum page's two newest
     else if (path.endsWith('/reviews')) data.set(path, path.startsWith('/api/v1/users/') ? userReviews : reviewList());
     else if (path.startsWith('/api/v1/reviews/')) data.set(path, review());
     else if (path.startsWith('/api/v1/museums/')) data.set(path, museum);
@@ -110,12 +118,14 @@ function render(
   museum: MuseumDetail = detail(),
   profile: unknown = null,
   userReviews: ReviewList = reviewList([]),
+  latest: ReviewList = reviewList(),
 ): string {
   const resolved = routeOf(path);
   if (resolved.kind !== 'route') throw new Error('not a route');
   setLocale(resolved.route.locale, { reload: false });
   const queryClient = createQueryClient();
-  for (const [key, value] of seed(resolved.route, museum, profile, userReviews)) queryClient.setQueryData([key], value);
+  for (const [key, value] of seed(resolved.route, museum, profile, userReviews, latest))
+    queryClient.setQueryData([key], value);
   return renderToStaticMarkup(
     <App
       path={path}
@@ -335,6 +345,141 @@ describe('the museum page', () => {
     expect(html).toContain('&lt;/script&gt;');
     expect(html).not.toContain('<script>alert(1)');
     expect(html).not.toContain('</script><script>');
+  });
+});
+
+describe('the museum page in the P3g order', () => {
+  const KEY = 'cd'.repeat(16);
+  const image = {
+    public_key: KEY,
+    widths: [640, 1280],
+    width: 1920,
+    height: 1280,
+    licence: 'cc-by-sa-4.0',
+    attribution: 'Jane Doe',
+    file: 'Het Muzeum (1).jpg',
+  };
+  const second = review({ id: '0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5c', body: 'Tweede review.' });
+  const two = reviewList([review(), second], 'cursor-2');
+  const full = (path = '/musea/voorbeeld-museum') =>
+    render(
+      path,
+      detail({
+        image,
+        description_nl: 'Een kunstmuseum met een grote collectie.',
+        description_en: 'An art museum with a large collection.',
+        admission_adult_cents: 1750,
+        price_verified_at: '2026-11-20T09:30:00.000Z',
+        rating_count: 12,
+        rating_mean: 4.3,
+      }),
+      null,
+      reviewList([]),
+      two,
+    );
+  const inOrder = (html: string, markers: string[]) => {
+    const at = markers.map((marker) => html.indexOf(marker));
+    expect(at, markers.join(' < ')).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  };
+
+  it('puts the image, name, status, actions, description, practical, score, reviews and details in order', () => {
+    const html = full();
+    inOrder(html, [
+      '<figure class="museum-image">',
+      '<h1>Voorbeeldmuseum</h1>',
+      'Museumkaart geldig',
+      '<div class="visit-actions"></div>',
+      'Een kunstmuseum met een grote collectie.',
+      '<h2 id="museum-practical">Praktisch</h2>',
+      'Entree volwassene',
+      '<h2 id="museum-score">',
+      '<h2 id="museum-reviews">Reviews</h2>',
+      'Tweede review.',
+      'Lees alle 12 reviews',
+      '<h2 id="museum-facts">Meer gegevens</h2>',
+    ]);
+    expect(html).toContain('Foto: Jane Doe');
+    expect(html).toContain('href="/musea/voorbeeld-museum/reviews"'); // "Lees alle" and the score's own link
+    expect(html).not.toMatch(/\sstyle=/);
+    // The English page: the same order, the English words.
+    inOrder(full('/en/museums/voorbeeld-museum'), [
+      '<figure class="museum-image">',
+      '<h1>Example Museum</h1>',
+      'An art museum with a large collection.',
+      '<h2 id="museum-practical">Practical</h2>',
+      'Adult admission',
+      '<h2 id="museum-reviews">Reviews</h2>',
+      'Read all 12 reviews',
+      '<h2 id="museum-facts">More details</h2>',
+    ]);
+  });
+
+  it('gives the adult admission with its check date, and never calls it a saving', () => {
+    for (const path of ['/musea/voorbeeld-museum', '/en/museums/voorbeeld-museum']) {
+      const html = full(path);
+      const practical = html.slice(html.indexOf('id="museum-practical"'), html.indexOf('id="museum-score"'));
+      expect(practical).toMatch(/€\s?17[,.]50/);
+      expect(practical).toMatch(/nagekeken 20 november 2026|checked 20 November 2026/);
+      expect(practical).not.toMatch(/bespaar|saving|\bsave/i);
+    }
+    // No curated price: no admission row, not even a dash.
+    expect(render('/musea/voorbeeld-museum')).not.toContain('Entree volwassene');
+    // A price with no check date shows alone.
+    const unchecked = render('/musea/voorbeeld-museum', detail({ admission_adult_cents: 900 }));
+    expect(unchecked).toMatch(/€\s?9,00/);
+    expect(unchecked).not.toContain('nagekeken');
+  });
+
+  it('shows "Lees alle" only when there is a next page, and no reviews section without reviews', () => {
+    const noNext = render('/musea/voorbeeld-museum', detail({ rating_count: 2 }), null, reviewList([]), reviewList());
+    expect(noNext).toContain('<h2 id="museum-reviews">Reviews</h2>');
+    expect(noNext).not.toContain('Lees alle');
+    const none = render('/musea/voorbeeld-museum', detail(), null, reviewList([]), reviewList([]));
+    expect(none).not.toContain('id="museum-reviews"');
+  });
+
+  it('shows the fallback hero, the long unknown status and nothing else for a sparse museum', () => {
+    const html = render(
+      '/musea/voorbeeld-museum',
+      detail({ museumkaart_status: 'unknown', mk_list: null, description_nl: null }),
+      null,
+      reviewList([]),
+      reviewList([]),
+    );
+    expect(html).not.toContain('<figure');
+    expect(html).toContain('class="province-defs"');
+    expect(html).toMatch(/class="museum-hero">.*class="thumb place"/s);
+    expect(html).toContain('Museumkaart onbekend: we hebben dit museum nog niet nagekeken.');
+    expect(html).toContain('Nog geen beoordelingen');
+    expect(html).not.toContain('Entree volwassene');
+    expect(html).not.toContain('id="museum-reviews"');
+    expect(html).not.toContain('Een Nederlandse beschrijving.');
+    // Without a point the fallback is the category tile.
+    const tile = render('/musea/voorbeeld-museum', detail({ lat: null, lon: null }));
+    expect(tile).toMatch(/class="museum-hero">.*class="thumb ink--art"/s);
+    // The English page says it too.
+    expect(render('/en/museums/voorbeeld-museum', detail({ museumkaart_status: 'unknown', mk_list: null }))).toContain(
+      'Museumkaart unknown: we have not checked this museum yet.',
+    );
+  });
+
+  it('leaves out a description that only repeats the place, and keeps one that says more', () => {
+    expect(render('/musea/voorbeeld-museum', detail({ description_nl: 'museum in Haarlem' }))).not.toContain(
+      'museum in Haarlem',
+    );
+    expect(
+      render('/musea/voorbeeld-museum', detail({ description_nl: 'Museum in Noord-Holland, Nederland' })),
+    ).not.toContain('Museum in Noord-Holland');
+    expect(
+      render(
+        '/en/museums/voorbeeld-museum',
+        detail({ description_en: 'museum in North Holland', description_nl: 'x' }),
+      ),
+    ).not.toContain('museum in North Holland');
+    expect(render('/musea/voorbeeld-museum', detail({ description_nl: 'museum in Haarlem over kunst' }))).toContain(
+      'museum in Haarlem over kunst',
+    );
   });
 });
 

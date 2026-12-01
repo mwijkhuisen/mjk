@@ -44,7 +44,7 @@ export function MuseumCard({
         </div>
         <CardScore museum={museum} locale={locale} />
         <ClosureNote closedOn={museum.closed_on} tempClosed={museum.temp_closed} locale={locale} />
-        <MarkSlot museumId={museum.id} name={name} compact />
+        <MarkSlot museumId={museum.id} name={name} />
       </div>
     </article>
   );

@@ -148,7 +148,7 @@ const fake =
     if (path === '/api/v1/provinces') return answer(200, provinces);
     if (path === '/api/v1/mk-list') return answer(200, mkList);
     if (path === '/api/v1/users/anna_b') return answer(200, profile);
-    if (/\/reviews$/.test(path)) return answer(200, reviewList());
+    if (/\/reviews(\?limit=2)?$/.test(path)) return answer(200, reviewList());
     if (path.startsWith('/api/v1/reviews/')) return answer(200, review());
     if (/^\/api\/v1\/museums\/[^/?]+$/.test(path)) return answer(200, detail);
     return answer(200, list);

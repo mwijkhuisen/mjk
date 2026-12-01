@@ -12,21 +12,26 @@ const VIEW = {
   unknown: { word: m.mk_unknown, Icon: IconQuestion, className: 'mk-line mk-line--unknown' },
 } as const;
 
-/** `listDate`: the ISO date of the Museumkaart list the status was checked against, when known. */
+/**
+ * `listDate`: the ISO date of the Museumkaart list the status was checked against, when known. `long`: the museum page
+ * says why an unknown status is unknown; a list card keeps the short word.
+ */
 export function MuseumkaartStatus({
   status,
   listDate,
   locale,
+  long = false,
 }: {
   status: Status;
   listDate?: string | undefined;
   locale: Locale;
+  long?: boolean;
 }) {
   const { word, Icon, className } = VIEW[status];
   return (
     <>
       <span className={className}>
-        <Icon /> {word()}
+        <Icon /> {long && status === 'unknown' ? m.mk_unknown_long() : word()}
       </span>
       {listDate === undefined ? null : (
         <span className="muted"> · {m.mk_list_date({ date: formatMonth(listDate, locale) })}</span>

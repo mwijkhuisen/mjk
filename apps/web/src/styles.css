@@ -15,7 +15,8 @@
  *            .chips .results-line (.results-line__total) .sort (.sort__label) .pager (.pager__position .pager__next) .outlines-credit (P3f)
  *   account  .session-list .badge--current .reauth .notice (and altcha-widget's tokens)
  *   map      .map-region .map-region__canvas .map-card .near-me__list
- *   marks    .marks-slot .marks-filter-slot .marks-legend .visit-slot .badge--visited .marks-filter (a member's own marks on public pages, P2c)
+ *   marks    .marks-slot .marks-filter-slot .marks-legend .badge--visited .marks-filter (a member's own marks on public pages, P2c)
+ *            .museum-page .museum-hero .fact-line .visit-actions .visit-panel (.visit-panel__status .visit-panel__stamp) .visit-form (the museum page, P3g)
  *   curation .report-change .status--attention .status--ok (P3c)
  *   imagery  .thumb .ink--art|history|natural_history|science_technology|ethnology|other .place (.place__other .place__own
  *            .place__ring .place__dot) .province-defs (P3f) .visit-stamp (.visit-stamp__date--undated) (P3g)
@@ -907,11 +908,6 @@ html:not([data-member]) .marks-legend {
   min-height: 0;
   margin-bottom: 0;
 }
-/* No reserved height: the visit form is the last thing in the museum article, so only the footer moves when
-   it appears, and every anonymous visitor would otherwise see 22rem of nothing. */
-.visit-slot {
-  min-height: 0;
-}
 .marks-filter {
   display: flex;
   flex-wrap: wrap;
@@ -1373,6 +1369,64 @@ html[data-hide-ratings] .fold:not([data-open]) > .fold-show {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
+}
+
+/* The museum page (P3g WP4). The hero is the Commons image or the card's fallback at hero size. The member's two
+   actions keep one row of room for a member (the server and the first client render show the same empty box) and
+   none for a visitor without the signed-in hint, like the filters' slot above (display: none, so not even the
+   stack's gap stays). */
+.museum-hero {
+  max-width: 40rem;
+}
+.museum-hero .thumb {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+}
+.visit-actions {
+  display: grid;
+  gap: var(--space-3);
+  min-height: var(--tap);
+}
+html:not([data-member]) .visit-actions {
+  display: none;
+}
+.fact-line {
+  display: block; /* an address line of its own, with no <br> for user text to sit beside */
+}
+/* A link that stands alone on its line is a 44 px target (a link inside running text is not touched). */
+.visit-actions a,
+.museum-page > section > p > a,
+.museum-page .score-summary p > a,
+.museum-page .facts dd > a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--tap);
+}
+.visit-actions .button[aria-pressed="true"] .icon {
+  fill: currentcolor;
+}
+.visit-panel {
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+.visit-panel__status {
+  margin: 0;
+  font-weight: 600;
+}
+.visit-panel__stamp {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.visit-panel__stamp p {
+  margin: 0;
+}
+.visit-form {
+  max-width: 32rem;
 }
 
 /* Photos (P3b) */

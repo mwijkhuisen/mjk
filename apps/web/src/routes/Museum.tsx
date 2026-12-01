@@ -1,17 +1,21 @@
-import { MuseumDetail } from '@mjk/contracts';
+import { MuseumDetail, ReviewList } from '@mjk/contracts';
 import type { ReactNode } from 'react';
 import { Loading } from '../components/layout/Layout.tsx';
 import { ClosureNote } from '../components/museum/ClosureNote.tsx';
 import { CATEGORY_LABEL } from '../components/museum/categories.ts';
+import { repeatsPlace } from '../components/museum/description.ts';
 import { MuseumImage } from '../components/museum/MuseumImage.tsx';
 import { MuseumkaartStatus } from '../components/museum/MuseumkaartStatus.tsx';
-import { MarkSlot, VisitForm } from '../components/museum/MuseumMarks.tsx';
+import { VisitActions } from '../components/museum/MuseumMarks.tsx';
+import { MuseumThumb, ProvinceOutlines } from '../components/museum/PlaceGraphic.tsx';
 import { PROVINCE_NAME, provinceSlugOf } from '../components/museum/provinces.ts';
 import { ReportChange } from '../components/museum/ReportChange.tsx';
 import { MyReviewSlot } from '../components/reviews/MyReviewSlot.tsx';
+import { ReviewCard } from '../components/reviews/ReviewCard.tsx';
 import { ScoreSummary } from '../components/reviews/ScoreSummary.tsx';
 import { IconBuilding, IconExternal, IconMapPin } from '../components/ui/icons.tsx';
 import { useApi } from '../lib/api.ts';
+import { formatDay, formatMoney } from '../lib/format.ts';
 import { museumName } from '../lib/names.ts';
 import { Link } from '../lib/router.tsx';
 import { apiPath, pathOf, type Route } from '../lib/routes.ts';
@@ -54,16 +58,33 @@ function External({ href }: { href: string }) {
 
 export function Museum({ route }: { route: Extract<Route, { page: 'museum' }> }) {
   const museum = useApi(apiPath.museum(route.slug), MuseumDetail);
+  // The two newest reviews load beside the museum; the section waits for them, the page does not.
+  const latest = useApi(apiPath.museumReviewsLatest(route.slug), ReviewList);
   if (museum === undefined) return <Loading />;
   const { locale } = route;
-  const description = locale === 'en' ? (museum.description_en ?? museum.description_nl) : museum.description_nl;
+  const name = museumName(museum, locale);
+  const text = locale === 'en' ? (museum.description_en ?? museum.description_nl) : museum.description_nl;
+  const provinceSlug = museum.province_code === null ? undefined : provinceSlugOf(museum.province_code);
+  // Q3: a description that only repeats where the museum is says nothing the place line does not.
+  const description = repeatsPlace(text, [
+    museum.place,
+    museum.municipality_name,
+    ...(provinceSlug === undefined
+      ? []
+      : [PROVINCE_NAME[provinceSlug]({}, { locale: 'nl' }), PROVINCE_NAME[provinceSlug]({}, { locale: 'en' })]),
+  ])
+    ? null
+    : text;
   const street = [museum.street, museum.house_number].filter((s) => s !== null).join(' ');
   const town = [museum.postcode, museum.place].filter((s) => s !== null).join(' ');
   const address = [street, town].filter((s) => s !== '');
-  const provinceSlug = museum.province_code === null ? undefined : provinceSlugOf(museum.province_code);
   return (
-    <article className="stack">
-      <h1>{museumName(museum, locale)}</h1>
+    <article className="stack museum-page">
+      <div className="museum-hero">
+        <ProvinceOutlines />
+        {museum.image === null ? <MuseumThumb museum={museum} /> : <MuseumImage image={museum.image} museum={name} />}
+      </div>
+      <h1>{name}</h1>
       {museum.place === null ? null : (
         <p className="muted">
           <IconMapPin /> {museum.place}
@@ -75,6 +96,7 @@ export function Museum({ route }: { route: Extract<Route, { page: 'museum' }> })
             status={museum.museumkaart_status}
             listDate={museum.mk_list?.published_on}
             locale={locale}
+            long
           />
         </span>
         {museum.registered ? (
@@ -83,34 +105,80 @@ export function Museum({ route }: { route: Extract<Route, { page: 'museum' }> })
           </span>
         ) : null}
       </p>
-      <MarkSlot museumId={museum.id} name={museumName(museum, locale)} />
+      <VisitActions museum={museum} locale={locale} />
       <ClosureNote
         closedOn={museum.closed_on}
         tempClosed={museum.temp_closed}
         tempClosedUntil={museum.temp_closed_until}
         locale={locale}
       />
-      {museum.image === null ? null : <MuseumImage image={museum.image} museum={museumName(museum, locale)} />}
       {description === null ? null : <p>{description}</p>}
-      <section className="stack" aria-labelledby="museum-score">
-        <h2 id="museum-score">{m.score_h()}</h2>
-        <ScoreSummary museum={museum} locale={locale} readSlug={museum.slug} />
-      </section>
-      <section>
-        <h2>{m.museum_facts()}</h2>
+      <section aria-labelledby="museum-practical">
+        <h2 id="museum-practical">{m.museum_practical()}</h2>
         <dl className="facts">
           <Fact label={m.fact_address()}>
             {address.length === 0 ? (
               <Unknown />
             ) : (
               address.map((line) => (
-                <span key={line}>
+                <span key={line} className="fact-line">
                   {line}
-                  <br />
                 </span>
               ))
             )}
           </Fact>
+          {museum.admission_adult_cents === null ? null : (
+            <Fact label={m.fact_admission()}>
+              {formatMoney(museum.admission_adult_cents, locale)}
+              {museum.price_verified_at === null
+                ? null
+                : ` · ${m.fact_admission_checked({ date: formatDay(museum.price_verified_at, locale) })}`}
+            </Fact>
+          )}
+          <Fact label={m.fact_categories()}>
+            {museum.categories.length === 0 ? (
+              <Unknown />
+            ) : (
+              museum.categories.map((c) => CATEGORY_LABEL[c]()).join(', ')
+            )}
+          </Fact>
+          <Fact label={m.fact_website()}>
+            {museum.website === null ? <Unknown /> : <External href={museum.website} />}
+          </Fact>
+        </dl>
+        <p>
+          <Link href={pathOf({ page: 'map', locale, query: '' })}>
+            <IconMapPin /> {m.museum_on_map()}
+          </Link>
+        </p>
+      </section>
+      <section className="stack" aria-labelledby="museum-score">
+        <h2 id="museum-score">{m.score_h()}</h2>
+        <ScoreSummary museum={museum} locale={locale} readSlug={museum.slug} />
+      </section>
+      <MyReviewSlot museum={museum} locale={locale} />
+      {latest === undefined || latest.items.length === 0 ? null : (
+        <section className="stack" aria-labelledby="museum-reviews">
+          <h2 id="museum-reviews">{m.review_list_h()}</h2>
+          <ul className="review-list plain-list stack">
+            {latest.items.map((review) => (
+              <li key={review.id}>
+                <ReviewCard review={review} locale={locale} />
+              </li>
+            ))}
+          </ul>
+          {latest.next_cursor === null ? null : (
+            <p>
+              <Link href={pathOf({ page: 'museum-reviews', locale, slug: museum.slug })}>
+                {m.review_read_all({ count: String(museum.rating_count) })}
+              </Link>
+            </p>
+          )}
+        </section>
+      )}
+      <section aria-labelledby="museum-facts">
+        <h2 id="museum-facts">{m.museum_facts()}</h2>
+        <dl className="facts">
           <Fact label={m.fact_municipality()}>
             {museum.municipality_name === null ? <Unknown /> : museum.municipality_name}
           </Fact>
@@ -123,28 +191,11 @@ export function Museum({ route }: { route: Extract<Route, { page: 'museum' }> })
               </Link>
             )}
           </Fact>
-          <Fact label={m.fact_categories()}>
-            {museum.categories.length === 0 ? (
-              <Unknown />
-            ) : (
-              museum.categories.map((c) => CATEGORY_LABEL[c]()).join(', ')
-            )}
-          </Fact>
-          <Fact label={m.fact_website()}>
-            {museum.website === null ? <Unknown /> : <External href={museum.website} />}
-          </Fact>
           <Fact label={m.fact_museumnl()}>
             {museum.museumnl_url === null ? <Unknown /> : <External href={museum.museumnl_url} />}
           </Fact>
         </dl>
       </section>
-      <p>
-        <Link href={pathOf({ page: 'map', locale, query: '' })}>
-          <IconMapPin /> {m.museum_on_map()}
-        </Link>
-      </p>
-      <VisitForm museumId={museum.id} name={museumName(museum, locale)} closedOn={museum.closed_on} />
-      <MyReviewSlot museum={museum} locale={locale} />
       <ReportChange slug={museum.slug} locale={locale} />
     </article>
   );

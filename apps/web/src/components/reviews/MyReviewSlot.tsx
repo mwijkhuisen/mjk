@@ -49,13 +49,13 @@ export function MyReviewSlot({ museum, locale }: { museum: MuseumDetail; locale:
       () => setFailed(true),
     );
   }, [museum.slug]);
-  // A new visit (signal.visitId) is fetched again so the picker lists it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: visitId is the trigger
+  // A new or changed visit (signal.visits) is fetched again so the picker lists it with its date.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: visits is the trigger
   useEffect(() => {
     if (signedIn) load();
-  }, [signedIn, load, signal.visitId]);
+  }, [signedIn, load, signal.visits]);
   useEffect(() => () => resetSignal(), []);
-  // The prompt in VisitForm asks for the form.
+  // The visit panel's "Geef een beoordeling" asks for the form.
   useEffect(() => {
     if (signal.open > 0 && !closed) setMode('create');
   }, [signal.open, closed]);
@@ -145,7 +145,7 @@ export function MyReviewSlot({ museum, locale }: { museum: MuseumDetail; locale:
         <p>{m.review_mine_needs_visit()}</p>
       ) : closed ? (
         <p>{m.review_mine_closed()}</p>
-      ) : signal.visitId !== null ? null : ( // VisitForm's prompt owns the button after a visit was just logged
+      ) : signal.visitId !== null ? null : ( // the visit panel owns the way to the form until "Niet nu"
         <button type="button" className="button" onClick={() => setMode('create')}>
           {m.review_mine_prompt({ name })}
         </button>
