@@ -13,7 +13,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { App } from '../src/App.tsx';
 import { createQueryClient } from '../src/lib/api.ts';
-import { apiPath, apiPathsOf, type Route, routeOf } from '../src/lib/routes.ts';
+import { apiPath, apiPathsOf, chipsOf, clearHref, type Route, routeOf } from '../src/lib/routes.ts';
 import { setLocale } from '../src/paraglide/runtime.js';
 import { REVIEW_ID, review, reviewList } from './review-fixture.ts';
 
@@ -412,7 +412,7 @@ describe('the list page', () => {
     expect(html).toContain(
       'href="/musea?q=haarlem&amp;province=NL-NH&amp;category=art&amp;mk=participating&amp;cursor=abc123"',
     );
-    expect(html).toContain('Aantal musea: 2');
+    expect(html).toContain('2 musea');
   });
 
   it('offers the rating filters as a GET form that works without JavaScript, pre-filled from the query', () => {
@@ -421,7 +421,7 @@ describe('the list page', () => {
     expect(html).toContain('<option value="4" selected="">4+</option>');
     expect(html).toContain('<option value="5">5</option>');
     expect(html).toContain('<input type="checkbox" name="kid_friendly" checked="" value="true"/>');
-    expect(html).toContain('Minimale beoordeling (sterren)');
+    expect(html).toContain('Minimale beoordeling<');
     expect(html).toContain('Kindvriendelijk (4 of hoger)');
     const plain = render('/musea');
     expect(plain).not.toContain('<input type="checkbox" name="kid_friendly" checked=""');
@@ -471,7 +471,7 @@ describe('the map page (server-rendered: the filters and the list, never the map
       '/kaart?province=NL-NH&mk=participating',
       '<h1>Kaart</h1>',
       'Dezelfde musea als lijst',
-      'Aantal musea: 2',
+      '2 musea',
       '/kaart',
       'Voorbeeldmuseum',
     ],
@@ -480,7 +480,7 @@ describe('the map page (server-rendered: the filters and the list, never the map
       '/en/map?province=NL-NH&mk=participating',
       '<h1>Map</h1>',
       'The same museums as a list',
-      'Number of museums: 2',
+      '2 museums',
       '/en/map',
       'Example Museum',
     ],
@@ -610,5 +610,211 @@ describe('the profile page', () => {
     const html = render('/u/anna_b', detail(), profile({ display_name: '<img src=x onerror=alert(1)>' }));
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
     expect(html).not.toContain('<img src=x');
+  });
+});
+
+describe('the catalogue filters, chips, results line and pager (P3f WP4b)', () => {
+  /** A page rendered over `answer` instead of the default two-museum list. */
+  function renderList(path: string, answer: MuseumList): string {
+    const resolved = routeOf(path);
+    if (resolved.kind !== 'route') throw new Error('not a route');
+    setLocale(resolved.route.locale, { reload: false });
+    const queryClient = createQueryClient();
+    for (const key of apiPathsOf(resolved.route)) {
+      queryClient.setQueryData([key], key === apiPath.provinces ? provinces : answer);
+    }
+    return renderToStaticMarkup(
+      <App
+        path={path}
+        queryClient={queryClient}
+        config={{
+          brand: 'Testmerk',
+          controller: 'Test Beheerder',
+          contactEmail: 'info@mjk.test',
+          media: 'https://media.mjk.test',
+        }}
+      />,
+    );
+  }
+
+  const nth = (i: number, over: Record<string, unknown> = {}) =>
+    item({
+      id: `7b0d0c3e-5b2e-4f3a-8a53-${String(i).padStart(12, '0')}`,
+      slug: `museum-${i}`,
+      name: `Museum ${i}`,
+      ...over,
+    });
+  const page = (over: Record<string, unknown> = {}, overItem: Record<string, unknown> = {}): MuseumList =>
+    MuseumListSchema.parse({
+      items: Array.from({ length: 20 }, (_, i) => nth(i + 1, overItem)),
+      next_cursor: 'nexttoken',
+      prev_cursor: 'prevtoken',
+      offset: 20,
+      total: 1336,
+      ...over,
+    });
+  const escaped = (href: string) => href.replaceAll('&', '&amp;');
+  const route = (path: string) => {
+    const resolved = routeOf(path);
+    if (resolved.kind !== 'route') throw new Error('not a route');
+    return resolved.route as Extract<Route, { page: 'museums' }>;
+  };
+  const form = (html: string) => html.slice(html.indexOf('<form class="filters"'));
+  const panel = (html: string) => form(html).slice(form(html).indexOf('<details'), form(html).indexOf('</details>'));
+
+  const ALL =
+    '/musea?q=haarlem&province=NL-NH&municipality=GM0392&category=art&mk=participating&min_rating=4&kid_friendly=true';
+
+  it('puts every filter in a GET <details> behind "Filters · n", with one chip each and the clear link', () => {
+    const html = render(`${ALL}&sort=name`);
+    expect(html).toContain('<form class="filters" action="/musea" method="get">');
+    expect(html).toContain('<details class="filters-panel">');
+    expect(html).toContain('Filters · 7');
+    const chips = chipsOf(route(`${ALL}&sort=name`));
+    expect(chips).toHaveLength(7);
+    for (const chip of chips) expect(html).toContain(`<a href="${escaped(chip.href)}"`);
+    expect(html.match(/: filter verwijderen"/g)).toHaveLength(7);
+    for (const label of [
+      '“haarlem”',
+      'Provincie NL-NH',
+      'Haarlem',
+      'Kunst',
+      'Museumkaart geldig',
+      'Minstens 4 sterren',
+    ]) {
+      expect(html).toContain(`${label} <svg`);
+    }
+    expect(html).toContain('<input type="hidden" name="sort" value="name"/>');
+    expect(html).toContain('<input type="hidden" name="municipality" value="GM0392"/>');
+    expect(html).toContain(`href="${clearHref(route(ALL))}"`);
+    expect(html).toContain('>Wis alles<');
+    expect(html).toContain('>Toon musea<');
+    // The suggestions come after hydration: the server render holds the datalist empty.
+    expect(html).toContain('list="f-q-names"');
+    expect(html).toContain('<datalist id="f-q-names"></datalist>');
+  });
+
+  it('sends the hidden sort only for sort=name, and shows no chips without a filter', () => {
+    expect(render(ALL)).not.toContain('name="sort"');
+    const plain = render('/musea');
+    expect(plain).not.toContain('name="sort"');
+    expect(plain).toContain('Filters · 0');
+    expect(plain).not.toContain('class="chips"');
+    expect(render('/kaart?sort=name')).toContain('<input type="hidden" name="sort" value="name"/>');
+  });
+
+  it('names a chip in English, and the raw value of a category it does not know', () => {
+    const html = render('/en/museums?q=a&min_rating=2&category=bogus');
+    expect(html).toContain('aria-label="Active filters"');
+    expect(html).toContain('aria-label="At least 2 stars: remove filter"');
+    expect(html).toContain('aria-label="bogus: remove filter"');
+  });
+
+  it('keeps the search field outside the panel on the search page, without a q chip', () => {
+    const html = render('/zoeken?q=haarlem&category=art');
+    const f = form(html);
+    expect(f.indexOf('name="q"')).toBeGreaterThan(-1);
+    expect(f.indexOf('name="q"')).toBeLessThan(f.indexOf('<details'));
+    expect(panel(html)).not.toContain('name="q"');
+    expect(html).toContain('>Zoek een museum of plaats<');
+    expect(html).toContain('Filters · 1');
+    expect(html.match(/: filter verwijderen"/g)).toHaveLength(1);
+    expect(html).not.toContain('“haarlem”');
+    expect(html).toContain('<form class="filters" action="/zoeken" method="get">');
+    expect(html).not.toContain('name="sort"');
+    expect(html).not.toContain('aria-label="Volgorde"');
+    // Without a q the form is the field alone (and the hint).
+    const bare = render('/zoeken');
+    expect(form(bare)).not.toContain('<details');
+    expect(form(bare)).toContain('name="q"');
+  });
+
+  it('puts the search field in the panel of the list, province and map pages', () => {
+    for (const path of ['/musea', '/provincie/noord-holland', '/kaart']) {
+      expect(panel(render(path)), path).toContain('name="q"');
+    }
+  });
+
+  it('has no province field and no province chip on a province page', () => {
+    const html = render('/provincie/noord-holland?category=art&province=NL-GE');
+    expect(panel(html)).not.toContain('name="province"');
+    expect(html).toContain('<form class="filters" action="/provincie/noord-holland" method="get">');
+    expect(html).toContain('Filters · 1');
+    expect(html).not.toContain('Provincie NL-GE');
+  });
+
+  it('shows the count, the sort links and the current sort', () => {
+    const html = render('/musea');
+    expect(html).toContain('<p class="results-line__total">2 musea</p>');
+    expect(html).toContain('aria-label="Volgorde"');
+    expect(html).toMatch(/<a href="\/musea" aria-current="true">Aanbevolen<\/a>/);
+    expect(html).toContain('<a href="/musea?sort=name">Naam</a>');
+    expect(render('/musea?sort=name')).toMatch(/<a href="\/musea\?sort=name" aria-current="true">Naam<\/a>/);
+    expect(render('/musea?q=haarlem')).not.toContain('aria-label="Volgorde"');
+    expect(renderList('/musea', page({ total: 1336 }))).toContain('1.336 musea');
+    expect(render('/en/museums')).toContain('>2 museums<');
+  });
+
+  it('shows where you are with a previous and a next link, from the list offset', () => {
+    const html = renderList('/musea?category=art', page());
+    expect(html).toContain('<nav class="pager" aria-label="Pagina’s">');
+    expect(html).toContain('21–40 van 1.336');
+    expect(html).toContain('<a href="/musea?category=art&amp;cursor=prevtoken" rel="prev">');
+    expect(html).toContain('Vorige');
+    expect(html).toContain('href="/musea?category=art&amp;cursor=nexttoken"');
+    expect(html).toContain('Volgende');
+    // The second page's previous link is the first page, which has no cursor.
+    const second = renderList('/musea?category=art&cursor=x', page({ prev_cursor: null, offset: 20 }));
+    expect(second).toContain('<a href="/musea?category=art" rel="prev">');
+    // The first page has no previous link, the last page no next link, and one page no pager at all.
+    const first = renderList('/musea', page({ offset: 0, prev_cursor: null }));
+    expect(first).toContain('1–20 van 1.336');
+    expect(first).not.toContain('Vorige');
+    expect(first).toContain('Volgende');
+    const last = renderList('/musea', page({ offset: 1320, items: page().items.slice(0, 16), next_cursor: null }));
+    expect(last).toContain('1.321–1.336 van 1.336');
+    expect(last).not.toContain('Volgende');
+    expect(render('/musea')).toContain('1–2 van 2');
+    const single = renderList('/musea', page({ offset: 0, prev_cursor: null, next_cursor: null, total: 20 }));
+    expect(single).not.toContain('class="pager"');
+    expect(single).not.toContain('Volgende');
+  });
+
+  it('credits the outlines only when a card draws one', () => {
+    const credit = 'Provinciegrenzen: CBS, PDOK';
+    expect(render('/musea')).toContain(
+      `${credit} · <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener noreferrer">CC BY 4.0</a>`,
+    );
+    const plain = renderList('/musea', page({}, { province_code: null, lat: null, lon: null }));
+    expect(plain).not.toContain(credit);
+    expect(render('/en/museums')).toContain('Province boundaries: CBS, PDOK');
+  });
+
+  it('renders the outlines once, and the cards at the right heading level', () => {
+    for (const path of ['/musea', '/zoeken?q=haarlem', '/provincie/noord-holland', '/kaart', '/en/map']) {
+      expect(render(path).match(/class="province-defs"/g), path).toHaveLength(1);
+    }
+    expect(render('/musea')).toContain('<h2 class="museum-card__name">');
+    expect(render('/musea')).not.toContain('<h3 class="museum-card__name">');
+    const map = render('/kaart');
+    expect(map).toContain('<h3 class="museum-card__name">');
+    expect(map).not.toContain('<h2 class="museum-card__name">');
+    expect(map).toContain('<h2 id="museum-list-heading">');
+  });
+
+  it('draws no style attribute or style element', () => {
+    for (const path of [
+      ALL,
+      `${ALL}&sort=name`,
+      '/zoeken?q=haarlem',
+      '/provincie/noord-holland',
+      '/kaart',
+      '/en/map',
+    ]) {
+      const html = render(path);
+      expect(html, path).not.toMatch(/\sstyle=/);
+      expect(html, path).not.toContain('<style');
+    }
+    expect(renderList('/musea', page())).not.toMatch(/\sstyle=/);
   });
 });

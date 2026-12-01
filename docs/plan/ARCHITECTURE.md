@@ -758,7 +758,7 @@ Deleting a visit that a review cites answers 409 (P3a): the `DELETE` itself chec
 
 - No router library: `routeOf(pathname)` in `apps/web/src/lib/routes.ts`, shared by `ssr` and the client, plus `history.pushState`. Links are real `<a href>`s; only a plain left click navigates in place (F1).
 - Paraglide 2.29.1 (ADR-0013): NL at `/`, EN under `/en/`. The locale comes from the URL only: no cookie and no `Accept-Language` redirect. Every page links its other language and carries an nl/en `hreflang` pair plus `x-default` (NL). `check-i18n` keeps `messages/{nl,en}.json` in step. Reviews show in the language they were written in.
-- Museum slugs are the same in both languages (name and place, stable; an old slug answers 301 through `pub_slug_redirect`, P1b). The English path segments are the table's (owner, P1c Q3). Province slugs come from the Dutch name in both languages (`/provincie/noord-holland`, `/en/province/noord-holland`, `fryslan` for Fryslân; owner, Q4). List pages keep only the API's list parameters in a fixed order, so a tracking parameter never makes a 400; a trailing slash answers 301 to our own canonical path (never request text, so `//host/` is a 404, not an open redirect).
+- Museum slugs are the same in both languages (name and place, stable; an old slug answers 301 through `pub_slug_redirect`, P1b). The English path segments are the table's (owner, P1c Q3). Province slugs come from the Dutch name in both languages (`/provincie/noord-holland`, `/en/province/noord-holland`, `fryslan` for Fryslân; owner, Q4). List pages keep only the API's list parameters in a fixed order, so a tracking parameter never makes a 400 (P3f: the search page keeps the list's filters except `sort`, because relevance wins, and the province page keeps them except `province`, which is the page's own); a trailing slash answers 301 to our own canonical path (never request text, so `//host/` is a 404, not an open redirect).
 
 | NL | EN | Page | Rendered | Indexed (from P5b) |
 |---|---|---|---|---|
@@ -767,9 +767,9 @@ Deleting a visit that a review cites answers 409 (P3a): the `DELETE` itself chec
 | `/musea/<slug>` | `/en/museums/<slug>` | museum page | SSR | yes |
 | `/musea/<slug>/reviews` | `/en/museums/<slug>/reviews` | all reviews of a museum, paged, newest first (P3a: the one three-segment path; an old slug → 301) | SSR | yes |
 | `/reviews/<id>` | `/en/reviews/<id>` | one review (a lower-case uuid, else 404) | SSR | `noindex, follow` (P3a: thin content that names a member; the museum's list is the indexed page) |
-| `/provincie/<slug>` | `/en/province/<slug>` | museums per province | SSR | yes |
+| `/provincie/<slug>` | `/en/province/<slug>` | museums per province, with the list's filters (the province is the page's own) | SSR | yes |
 | `/kaart` | `/en/map` | the list filters, the paged list and near me, server-rendered, with the map (A§15.3) added after hydration (P1d) | SSR + lazy chunk | yes |
-| `/zoeken` | `/en/search` | results for `?q=` | SSR | `noindex, follow` |
+| `/zoeken` | `/en/search` | results for `?q=` with the list's filters (P3f) | SSR | `noindex, follow` |
 | `/u/<handle>` | `/en/u/<handle>` | public profile | SSR | `noindex` unless the member opts in (`profile_indexable`, A§10) |
 | `/paspoort` | `/en/passport` | progress, visits, € saved, import | app shell | no |
 | `/verlanglijst` | `/en/wishlist` | wishlist | app shell | no |

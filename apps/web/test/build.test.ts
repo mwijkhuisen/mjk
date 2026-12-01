@@ -247,7 +247,8 @@ describe('the rendered HTML of every page kind', () => {
   it('has the header, the one <details> menu and the footer, with both account items and no style (P3e)', () => {
     for (const { name, html } of htmls) {
       expect(html, name).toContain('<header class="masthead">');
-      expect(html.match(/<details\b/g), name).toHaveLength(1);
+      // The menu is the one <details> of the shell; a list page adds the filter panel (P3f), never `open`.
+      expect(html.match(/<details\b(?! class="filters-panel">)/g), name).toHaveLength(1);
       expect(html, name).toContain('<details class="menu"><summary');
       expect(html, name).toContain('<footer class="site-footer">');
       expect(html, name).toMatch(/<li class="nav-visitor">/);

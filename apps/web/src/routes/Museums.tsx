@@ -13,8 +13,12 @@ export function Museums({ route }: { route: Extract<Route, { page: 'museums' }> 
   return (
     <>
       <h1>{m.page_museums()}</h1>
-      <MuseumFilters route={route} provinces={provinces} />
-      <MuseumResults list={list} route={route} />
+      <div className="catalogue">
+        <MuseumFilters route={route} provinces={provinces} />
+        <div className="catalogue__results">
+          <MuseumResults list={list} route={route} provinces={provinces} />
+        </div>
+      </div>
     </>
   );
 }

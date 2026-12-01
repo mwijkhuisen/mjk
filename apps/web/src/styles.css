@@ -8,7 +8,9 @@
  *   card     .museum-card (.museum-card__body .museum-card__name .museum-card__place) .mk-pill .mk-line (.mk-line--left|unknown)
  *            .card-score__star .marks-slot--compact .marks-toggle (P3f)
  *   controls .button .button--quiet .link-button .field .field__hint .field__error .form-error .check .code-input
- *            .hp (the honeypot, off-screen) .filters .pager
+ *            .hp (the honeypot, off-screen) .filters (.filters__search .filters-panel .filters-panel__button .filters-panel__body
+ *            .filters-panel__heading .filters-panel__checks .filters-panel__actions .filters-panel__clear) .catalogue (.catalogue__results)
+ *            .chips .results-line (.results-line__total) .sort (.sort__label) .pager (.pager__position .pager__next) .outlines-credit (P3f)
  *   account  .session-list .badge--current .reauth .notice (and altcha-widget's tokens)
  *   map      .map-region .map-region__canvas .map-card .near-me__list
  *   marks    .marks-slot .marks-filter-slot .marks-legend .visit-slot .badge--visited .marks-filter (a member's own marks on public pages, P2c)
@@ -647,11 +649,142 @@ html:not([data-member]) .nav-member {
   padding: var(--space-2) var(--space-3);
 }
 
+/* The filter form (P3f WP4b): the fields sit in a <details> behind "Filters · n" until 64rem, where the panel is
+   always open (a side column inside .catalogue). A browser without ::details-content keeps the working <details>. */
 .filters {
+  margin-bottom: var(--space-4);
+}
+.filters__search {
+  align-items: flex-end;
+  margin-bottom: var(--space-3);
+}
+.filters__search .field {
+  flex: 1 1 16rem;
+}
+.filters-panel__button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: 0 var(--space-4);
+  border: 2px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  font-weight: var(--font-weight-bold);
+  list-style: none;
+  cursor: pointer;
+}
+.filters-panel__button::-webkit-details-marker {
+  display: none;
+}
+.filters-panel__body {
   display: grid;
   grid-template-columns: 1fr;
   gap: var(--space-3);
-  margin-bottom: var(--space-4);
+  padding-top: var(--space-3);
+}
+.filters-panel__heading {
+  display: none;
+  margin: 0;
+}
+.filters-panel__checks {
+  display: grid;
+  gap: 0;
+}
+.filters-panel__checks label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+}
+.filters-panel__checks input {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  accent-color: var(--color-accent);
+}
+.filters-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.filters-panel__clear {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+
+/* The removable filters: a 44 px pill that is a link dropping that one filter. */
+.chips {
+  list-style: none;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.chips a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  background: var(--color-accent-soft);
+  border: 1.5px solid var(--color-accent);
+  border-radius: var(--radius-pill);
+  color: var(--color-text);
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+/* The results line: the count and the two sort links. */
+.results-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  margin-bottom: var(--space-3);
+}
+.results-line__total {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.sort__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+}
+.sort a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-pill);
+}
+.sort a[aria-current="true"] {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
+  text-decoration: none;
+}
+
+.outlines-credit {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
 }
 
 /* forms of the account screens (P2a): hints and errors are tied to the input by aria-describedby */
@@ -830,6 +963,12 @@ altcha-widget {
   min-width: var(--tap);
   padding: 0 var(--space-3);
 }
+.pager__position {
+  font-variant-numeric: tabular-nums;
+}
+.pager__next {
+  margin-left: auto;
+}
 
 /* map */
 .map-region {
@@ -914,8 +1053,12 @@ altcha-widget {
     font-size: var(--font-size-2xl);
   }
   .card-list,
-  .filters {
+  .filters-panel__body {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .filters-panel__checks,
+  .filters-panel__actions {
+    grid-column: 1 / -1;
   }
   .facts > div {
     display: grid;
@@ -934,11 +1077,41 @@ altcha-widget {
   .card-list {
     grid-template-columns: repeat(3, 1fr);
   }
-  .filters {
+  .filters-panel__body {
     grid-template-columns: repeat(4, 1fr);
   }
   .marks-filter-slot {
     min-height: calc(1.6rem + var(--tap));
+  }
+  /* The panel is always open: the summary goes and the content is forced visible. */
+  @supports selector(::details-content) {
+    .filters-panel__button {
+      display: none;
+    }
+    .filters-panel::details-content {
+      content-visibility: visible;
+      display: block;
+    }
+  }
+  /* The list page's two columns: the filters at about 18rem, the results beside them (the map page has none). */
+  .catalogue {
+    display: grid;
+    grid-template-columns: 18rem minmax(0, 1fr);
+    gap: var(--space-5);
+    align-items: start;
+  }
+  .catalogue .filters {
+    margin-bottom: 0;
+  }
+  .catalogue .filters-panel__body {
+    grid-template-columns: 1fr;
+    padding-top: 0;
+  }
+  .catalogue .filters-panel__heading {
+    display: block;
+  }
+  .catalogue .card-list {
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 

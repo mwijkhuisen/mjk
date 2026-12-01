@@ -283,7 +283,7 @@ export function apiPathsOf(route: Route): readonly string[] {
 export const FILTER_PARAMS = ['q', 'province', 'municipality', 'category', 'mk', 'min_rating', 'kid_friendly'] as const;
 export type FilterParam = (typeof FILTER_PARAMS)[number];
 
-type ListRoute = Extract<Route, { page: 'museums' | 'map' | 'province' | 'search' }>;
+export type ListRoute = Extract<Route, { page: 'museums' | 'map' | 'province' | 'search' }>;
 
 /** The same page with the query edited by `edit`, rebuilt in the page's canonical `KEPT` order. */
 function withEdit(route: ListRoute, edit: (query: URLSearchParams) => void): string {
