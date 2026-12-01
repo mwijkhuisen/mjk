@@ -732,7 +732,7 @@
   "review_form_rating": "Algemene beoordeling (verplicht)",
   "review_form_stars": "{n} van 5",
   "review_form_none": "geen",
-  "review_form_aspects_h": "Onderdelen (optioneel)",
+  "review_form_aspects_h": "Meer onderdelen (optioneel)",
   "review_form_aspects_hint": "Kies geen als een onderdeel niet van toepassing is.",
   "review_form_aspect_collection": "Collectie",
   "review_form_aspect_presentation": "Presentatie",

@@ -1,4 +1,4 @@
-import type { Visit } from '@mjk/contracts';
+import { ReviewCreate, type Visit } from '@mjk/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import nl from '../messages/nl.json' with { type: 'json' };
@@ -31,12 +31,37 @@ describe('ReviewForm (server render)', () => {
   it('has seven radio fieldsets and the photo consents with legends, native radios and a label on every input', () => {
     expect(html.match(/<fieldset/g)).toHaveLength(8);
     expect(html.match(/<legend>/g)).toHaveLength(8);
-    // rating: 5 radios; six aspects: 6 each
+    // rating: 5 radios; six aspects: 5 stars and a "none" each
     expect(html.match(/type="radio"/g)).toHaveLength(5 + 6 * 6);
-    expect(html.match(/<label class="choice"><input type="radio"/g)).toHaveLength(5 + 6 * 6);
+    expect(html.match(/<label class="choice"><input type="radio"/g)).toHaveLength(6);
     expect(html).toContain('<label for=');
-    expect(html).toContain('1 van 5');
     expect(html).toContain('>geen<');
+  });
+
+  it('draws each star option as an aria-hidden svg with its "n van 5" as the radio name', () => {
+    const rating = html.slice(html.indexOf('Algemene beoordeling'), html.indexOf('</fieldset>'));
+    expect(rating.match(/<label class="star-choice"/g)).toHaveLength(5);
+    expect(rating.match(/<svg [^>]*aria-hidden="true"[^>]*focusable="false"/g)).toHaveLength(5);
+    for (const n of [1, 2, 3, 4, 5]) {
+      expect(rating).toContain(`<span class="visually-hidden">${n} van 5</span>`);
+    }
+  });
+
+  it('keeps the six aspects in a closed details, and opens it for a review with one', () => {
+    expect(html).toContain('<details class="review-aspects-more"><summary>Meer onderdelen (optioneel)</summary>');
+    expect(html).toContain('Beoordeling opslaan');
+    const own = { id: ID, visit_id: visits[0]?.id, rating: 4, collection: 3, body: null, photos: [] } as never;
+    const edit = renderToStaticMarkup(
+      <ReviewForm museum={museum} locale="nl" visits={visits} review={own} onSaved={() => {}} onDeleted={() => {}} />,
+    );
+    expect(edit).toContain('<details class="review-aspects-more" open="">');
+  });
+
+  it('accepts a rating alone', () => {
+    const parsed = ReviewCreate.safeParse({ museum_id: ID, visit_id: visits[0]?.id, rating: 4, body: '' });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.body).toBeNull();
+    expect(ReviewCreate.safeParse({ museum_id: ID, visit_id: visits[0]?.id, body: '' }).success).toBe(false);
   });
 
   it('has the counter, the public-date notice and the visit picker, escaped', () => {

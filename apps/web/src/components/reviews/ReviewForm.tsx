@@ -36,7 +36,11 @@ const ASPECT_LABEL: Record<Aspect, () => string> = {
 };
 
 const STARS = [1, 2, 3, 4, 5] as const;
+// The same path as Stars.tsx, drawn at 48 px in the form.
+const STAR = 'M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9 6.6 19.8l1.1-6.1L3.2 9.4l6.1-.8z';
 
+// Native radios (arrow keys, one name) drawn as stars: the input covers its label so a click lands on it, and the
+// visually hidden text "4 van 5" stays its accessible name. Stars up to the chosen value are filled.
 function RadioGroup({
   legend,
   name,
@@ -53,17 +57,30 @@ function RadioGroup({
   error?: string | undefined;
 }) {
   const errorId = `${name}-error`;
-  const options = none === undefined ? STARS : ([0, ...STARS] as const);
   return (
     <fieldset className="choice-group" aria-describedby={error ? errorId : undefined}>
       <legend>{legend}</legend>
       <div className="choice-row">
-        {options.map((n) => (
-          <label key={n} className="choice">
+        {none === undefined ? null : (
+          <label className="choice">
+            <input type="radio" name={name} value={0} checked={value === 0} onChange={() => onChange(0)} />
+            <span>{none}</span>
+          </label>
+        )}
+        {STARS.map((n) => (
+          <label key={n} className={n <= value ? 'star-choice star-choice--on' : 'star-choice'}>
             <input type="radio" name={name} value={n} checked={value === n} onChange={() => onChange(n)} />
-            <span>{n === 0 ? none : m.review_form_stars({ n: String(n) })}</span>
+            <svg viewBox="0 0 24 24" width="48" height="48" aria-hidden="true" focusable="false">
+              <path d={STAR} />
+            </svg>
+            <span className="visually-hidden">{m.review_form_stars({ n: String(n) })}</span>
           </label>
         ))}
+        {value === 0 ? null : (
+          <span className="choice-value" aria-hidden="true">
+            {m.review_form_stars({ n: String(value) })}
+          </span>
+        )}
       </div>
       {error ? (
         <p id={errorId} className="field__error">
@@ -108,6 +125,8 @@ export function ReviewForm({
   // A new review's photos are uploaded first and attached by id; the form waits for files still on their way.
   const [media, setMedia] = useState<{ ids: string[]; sending: boolean }>({ ids: [], sending: false });
   const onMedia = useCallback((ids: string[], sending: boolean) => setMedia({ ids, sending }), []);
+  // The aspects fold open for a review that has one, and again when a save fails on one; the member's toggle wins.
+  const [aspectsOpen, setAspectsOpen] = useState(() => ASPECTS.some((a) => (review?.[a] ?? 0) !== 0));
   const n = codePoints(body);
   const field = (name: string) => failure?.fields[name];
 
@@ -117,7 +136,9 @@ export function ReviewForm({
     try {
       await fn();
     } catch (error) {
-      setFailure(describeReviewError(error, ctx));
+      const failed = describeReviewError(error, ctx);
+      setFailure(failed);
+      if (ASPECTS.some((a) => failed.fields[a])) setAspectsOpen(true);
       setNeedTerms(error instanceof ApiError && error.code === 'terms_required');
     } finally {
       setBusy(false);
@@ -145,7 +166,9 @@ export function ReviewForm({
           });
     if (!parsed.success) {
       const names = parsed.error.issues.map((i) => String(i.path[0]));
-      setFailure({ text: m.review_err_invalid(), fields: reviewFields(names) });
+      const fields = reviewFields(names);
+      setFailure({ text: m.review_err_invalid(), fields });
+      if (ASPECTS.some((a) => fields[a])) setAspectsOpen(true);
       return;
     }
     void run(
@@ -172,7 +195,7 @@ export function ReviewForm({
   const bodyError = field('body') ?? (n > REVIEW_BODY_MAX ? m.review_err_field_body() : undefined);
   return (
     <form method="post" className="stack review-form" onSubmit={submit} noValidate>
-      <h3>{m.review_form_h({ name: museumName(museum, locale) })}</h3>
+      <h3 tabIndex={-1}>{m.review_form_h({ name: museumName(museum, locale) })}</h3>
       <div className="field">
         <label htmlFor={`${uid}-visit`}>{m.review_form_visit()}</label>
         <select
@@ -201,19 +224,27 @@ export function ReviewForm({
         onChange={setRating}
         error={field('rating')}
       />
-      <h4>{m.review_form_aspects_h()}</h4>
-      <p className="field__hint">{m.review_form_aspects_hint()}</p>
-      {ASPECTS.map((a) => (
-        <RadioGroup
-          key={a}
-          legend={ASPECT_LABEL[a]()}
-          name={`${uid}-${a}`}
-          value={aspects[a]}
-          onChange={(v) => setAspects((old) => ({ ...old, [a]: v }))}
-          none={m.review_form_none()}
-          error={field(a)}
-        />
-      ))}
+      <details
+        className="review-aspects-more"
+        open={aspectsOpen}
+        onToggle={(e) => setAspectsOpen(e.currentTarget.open)}
+      >
+        <summary>{m.review_form_aspects_h()}</summary>
+        <div className="stack">
+          <p className="field__hint">{m.review_form_aspects_hint()}</p>
+          {ASPECTS.map((a) => (
+            <RadioGroup
+              key={a}
+              legend={ASPECT_LABEL[a]()}
+              name={`${uid}-${a}`}
+              value={aspects[a]}
+              onChange={(v) => setAspects((old) => ({ ...old, [a]: v }))}
+              none={m.review_form_none()}
+              error={field(a)}
+            />
+          ))}
+        </div>
+      </details>
       <div className="field">
         <label htmlFor={`${uid}-body`}>{m.review_form_body()}</label>
         <textarea
@@ -250,7 +281,7 @@ export function ReviewForm({
       )}
       <div className="cluster">
         <button type="submit" className="button" disabled={busy || media.sending}>
-          {m.action_save()}
+          {m.review_form_submit()}
         </button>
         {onCancel === undefined ? null : (
           <button type="button" className="button button--quiet" disabled={busy} onClick={onCancel}>

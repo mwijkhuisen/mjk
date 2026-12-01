@@ -392,7 +392,7 @@ describe('the museum page scores and the review pages (P3a)', () => {
     expect(closed).toContain('<h1><a href="/musea/voorbeeld-museum">Voorbeeldmuseum</a></h1>');
     expect(closed).toContain('Gesloten per 31 december 2025');
     expect(closed).toContain('Mooie collectie.');
-    expect(closed).toContain('Bezocht op 12 september 2026');
+    expect(closed).toContain('Bezocht in september 2026');
     const single = render(`/en/reviews/${REVIEW_ID}`);
     expect(single).toContain('<h1>Review of Example Museum</h1>');
     expect(single).toContain('href="/en/museums/voorbeeld-museum/reviews"');

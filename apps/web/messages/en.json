@@ -732,7 +732,7 @@
   "review_form_rating": "Overall rating (required)",
   "review_form_stars": "{n} of 5",
   "review_form_none": "none",
-  "review_form_aspects_h": "Aspects (optional)",
+  "review_form_aspects_h": "More aspects (optional)",
   "review_form_aspects_hint": "Choose none when an aspect does not apply.",
   "review_form_aspect_collection": "Collection",
   "review_form_aspect_presentation": "Presentation",

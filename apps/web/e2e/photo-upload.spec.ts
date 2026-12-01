@@ -163,7 +163,7 @@ test('@photos a trusted member`s photo is published and loads from the media ori
     .getByLabel(stars(4))
     .check();
   const created = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/v1/reviews'));
-  await form.getByRole('button', { name: t('action_save'), exact: true }).click();
+  await form.getByRole('button', { name: t('review_form_submit'), exact: true }).click();
   expect((await created).status()).toBe(201);
   await expect(form).toHaveCount(0);
 
@@ -218,7 +218,7 @@ test('@photos an untrusted member`s photo waits for review: the author sees a pr
     .getByLabel(stars(3))
     .check();
   const created = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/v1/reviews'));
-  await form.getByRole('button', { name: t('action_save'), exact: true }).click();
+  await form.getByRole('button', { name: t('review_form_submit'), exact: true }).click();
   expect((await created).status()).toBe(201);
   await expect(form).toHaveCount(0);
 

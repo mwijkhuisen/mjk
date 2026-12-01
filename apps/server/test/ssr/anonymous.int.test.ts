@@ -147,7 +147,7 @@ it('renders the review fixture on every review page, one review page per review,
   expect(one.status).toBe(200);
   const oneHtml = await one.text();
   expect(oneHtml).toContain('<meta name="robots" content="noindex, follow"/>');
-  expect(oneHtml).toContain('Visited on 12 September 2026');
+  expect(oneHtml).toContain('Visited in September 2026');
   const undated = await (await get(`/musea/${slug}/reviews`)).text();
   expect(undated).toMatch(/Bezocht(<!-- -->)? · /); // the second review has no visit date (N2)
 

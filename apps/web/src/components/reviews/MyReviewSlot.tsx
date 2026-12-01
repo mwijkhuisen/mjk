@@ -5,7 +5,7 @@ import {
   MemberMuseum as MemberMuseumSchema,
   type MuseumDetail,
 } from '@mjk/contracts';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getJson, sendJson } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
 import { useMarks } from '../../lib/member.ts';
@@ -14,6 +14,7 @@ import type { Locale } from '../../lib/routes.ts';
 import { m } from '../../paraglide/messages.js';
 import { OwnPhotoView, photoAlt } from '../photos/Picture.tsx';
 import { ReviewForm } from './ReviewForm.tsx';
+import { Stars } from './Stars.tsx';
 import { isClosed, resetSignal, setHasReview, useReviewSignal } from './signal.ts';
 
 // The member's own review of this museum on its page (P3a): "Beoordeel <museum>" or their review with edit and
@@ -35,6 +36,7 @@ export function MyReviewSlot({ museum, locale }: { museum: MuseumDetail; locale:
   const [mine, setMine] = useState<MemberMuseum | undefined>(undefined);
   const [mode, setMode] = useState<'view' | 'create' | 'edit'>('view');
   const [failed, setFailed] = useState(false);
+  const section = useRef<HTMLElement>(null);
   const signedIn = marks !== undefined;
   const closed = isClosed(museum.closed_on);
 
@@ -58,6 +60,16 @@ export function MyReviewSlot({ museum, locale }: { museum: MuseumDetail; locale:
     if (signal.open > 0 && !closed) setMode('create');
   }, [signal.open, closed]);
 
+  // The visit panel's "Geef een beoordeling" opens the form: its heading takes the focus once it is rendered, which
+  // may be only after the fetch that lists the just-logged visit (the "loading" branch below shows until then).
+  const formShown =
+    mode !== 'view' &&
+    mine !== undefined &&
+    (signal.visitId === null || mine.visits.some((v) => v.id === signal.visitId));
+  useEffect(() => {
+    if (formShown && signal.open > 0) section.current?.querySelector<HTMLElement>('.review-form h3')?.focus();
+  }, [formShown, signal.open]);
+
   if (!signedIn) return null;
   const name = museumName(museum, locale);
   if (failed) return <p className="form-error">{m.review_mine_failed()}</p>;
@@ -69,7 +81,7 @@ export function MyReviewSlot({ museum, locale }: { museum: MuseumDetail; locale:
   };
 
   return (
-    <section className="stack my-review" aria-labelledby="my-review-h">
+    <section ref={section} className="stack my-review" aria-labelledby="my-review-h">
       <h2 id="my-review-h">{m.review_mine_h()}</h2>
       {mode !== 'view' && signal.visitId !== null && !visits.some((v) => v.id === signal.visitId) ? (
         <p aria-live="polite">{m.loading()}</p> // the fetch that lists the just-logged visit is still on its way
@@ -87,7 +99,9 @@ export function MyReviewSlot({ museum, locale }: { museum: MuseumDetail; locale:
       ) : review !== null ? (
         <div className="card stack">
           <p>
-            <strong>{m.review_form_stars({ n: String(review.rating) })}</strong>
+            <strong>
+              <Stars rating={review.rating} />
+            </strong>
             {review.visited_on === null
               ? null
               : ` · ${m.review_mine_visited_on({ date: formatDate(review.visited_on, locale) })}`}
