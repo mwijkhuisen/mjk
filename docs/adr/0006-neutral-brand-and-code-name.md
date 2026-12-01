@@ -38,3 +38,8 @@
 - **Keep "Museumjaarkaart":** trademark risk, and it suggests affiliation with the card.
 - **Wait for the brand before writing code:** a rename later touches every path, package, image, unit and test.
 - **Use the brand as the code name:** the same rename problem every time the brand changes.
+
+## Amended in P3e (owner, 2026-12-01)
+
+- The trademark check (A1) is still open, so the header and footer show the logo's stamp symbol (inline SVG in `currentColor`) with the brand name beside it **as text** from `MJK_BRAND_NAME`, in the site's typeface. The wordmark outlines (`docs/design/assets/logo/muzelog-wordmark*.svg`) replace that text in a one-file PR to `apps/web/src/components/brand/Logo.tsx` once A1 is done.
+- The logo files and the share image (`apps/web/src/assets/brand/og-image.png`, drawn from `docs/design/assets/share/og-image.svg`) are the one place the name is drawn rather than configured: a rename redraws them. The files under `apps/` carry no `aria-label` or `<title>` with the name (`test/brand-names.test.ts`); the logo's accessible name comes from `MJK_BRAND_NAME`.

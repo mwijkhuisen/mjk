@@ -11,7 +11,7 @@ No dates (D16). Milestones run in this order, phase by phase. A phase starts whe
 | M0 Foundation | **P0** | CI, security checks and branch protection exist before any feature, so every later PR only adds features |
 | M1 Catalogue | **P1a–P1e** | Everything hangs on the museum list: passport counts, reviews, the map. Browsing needs no account (D1). P1e deploys early in prelaunch mode (`noindex`, no sign-up), so every later phase ships to the box and is checked there |
 | M2 Accounts & Passport | **P2a–P2c** | Passport first (D18). Prior art: card holders track visits before anything else, and only private, mostly iOS trackers do it; a public web passport is the open gap (A§1) |
-| M3 Reviews & Photos | **P3a–P3d** | Reviews come after the passport because a review needs a logged visit (D17). Moderation, DSA flows, privacy and terms land before any invited stranger posts (D9, D10) |
+| M3 Reviews & Photos | **P3a–P3d**, **P3e–P3j** | Reviews come after the passport because a review needs a logged visit (D17). Moderation, DSA flows, privacy and terms land before any invited stranger posts (D9, D10). The redesign (P3e–P3j, `docs/design/HANDOFF.md` §5) lands before the invite beta, so the first members meet the new design |
 | M4 Invite beta | **P4** | Real users by invitation (D1). Answers the gate questions the later milestones need, and the video go/no-go (A12) |
 | M5 Public launch | **P5a–P5b** | Sign-up opens only once the beta shows the moderation load is manageable; indexing and the announcement come last |
 | M6 Social | **P6a–P6c** | After the public launch, when there is content to vote on and people to follow (D18): votes and comments → follows → feed last |
@@ -25,6 +25,8 @@ P0 ► P1a ► P1b ► P1c ► P1e ┬► P1d
                                   └► P2c ► P3a ┬► P3b ┐
                                                └──────┴► P3c ► P3d ► P4 ► P5a ► P5b ► P6a ► P6b ► P6c
 P2a + P1d ► P2c · P3a + P1d ► P3b
+P3a ► P3e ► P3f ► P3g ┬► P3h ┐
+                      └► P3i ┴► P3j (+ P3d) ► P4
 P4 (A12 = go) + P3b ► P7
 ```
 
@@ -42,10 +44,10 @@ P4 (A12 = go) + P3b ► P7
 - **Labels** (D4): `tag:CI`, `tag:box` and `tag:owner` say which tags a phase's criteria use; `review:code` and `review:security` say which reviews it requires. §3 lists them per phase.
 - **Per phase:** one issue (template from P0) with the goal, scope, deliverables, acceptance criteria and models copied from this file. Branch `claude/p<N><x>-<slug>`, conventional commits, and a PR with an evidence checklist (each criterion → test name, CI job or command output). Agents never merge. The owner merges with a merge commit once `ci` and `security` are green (branch protection on `main` requires both, A7).
 - **Reviews:**
-  - a fresh-session `/code-review` before merging every `review:code` phase: P1a, P1b, P1c, P2a, P2c, P3a, P3b, P3c, P6a, P6b, P6c, P7;
-  - a security review for every `review:security` phase: P0, P1e, P2a, P2b, P3b, P3c, P3d, P5a, P7 (secrets, the firewall, Access, auth and sessions, uploads, personal data, the compose hardening, CI permissions).
+  - a fresh-session `/code-review` before merging every `review:code` phase: P1a, P1b, P1c, P2a, P2c, P3a, P3b, P3c, P3e, P3f, P3g, P3h, P3i, P3j, P6a, P6b, P6c, P7;
+  - a security review for every `review:security` phase: P0, P1e, P2a, P2b, P3b, P3c, P3d, P3e, P3h, P3j, P5a, P7 (secrets, the firewall, Access, auth and sessions, uploads, personal data, the compose hardening, CI permissions; for P3e the build guard, the CSP surface and the prefs script).
 - **Models and effort** (owner, 2026-11-01, as in F1; each phase below has its line, each phase issue its own table):
-  - Build (the lead's model; its work packages follow the sub-agent rule below): Opus 5.5 at `xhigh` for the phases that hold a security boundary (P1e, P2a, P2b, P3b, P3c, P3d, and P7 as P3b's risk class); `high` for UI and well-specified phases (P0, P1a–P1c, P2c, P3a, P4 fixes, P5a). Sonnet 5.5 at `high` for small phases (P1d, P5b, P6a–P6c).
+  - Build (the lead's model; its work packages follow the sub-agent rule below): Opus 5.5 at `xhigh` for the phases that hold a security boundary (P1e, P2a, P2b, P3b, P3c, P3d, and P7 as P3b's risk class); `high` for UI and well-specified phases (P0, P1a–P1c, P2c, P3a, P3e–P3j, P4 fixes, P5a). Sonnet 5.5 at `high` for small phases (P1d, P5b, P6a–P6c).
   - Code review: a fresh session with a different model from the build. Sonnet 5.5 at `xhigh` for required reviews and `high`/`medium` otherwise; Opus 5.5 when Sonnet built.
   - Security review: a fresh Opus 5.5 session at `xhigh` when required; Sonnet 5.5 otherwise.
   - Fable 5.1 is never the default (cost and usage limits). It is only an escalation: one more review when a fix round still leaves a High or Critical finding, or a [CI]/[box] bar is still missed after one fix round.
@@ -418,9 +420,21 @@ Each phase lists **Depends on**, its **owner actions** (§4) and its **labels** 
   - [owner] after the A9 assessment (every item in `docs/legal/assessment.md` settled with its source or recorded as an accepted risk), the owner approves `/privacy`, `/voorwaarden`, `/contact` and "Hoe wij reviews controleren" in NL and EN, and the Art. 30 register, `processors.md` and the breach runbook.
 - **Models and effort:** build Opus 5.5 `xhigh` · code review Sonnet 5.5 `high` (recommended) · security review Opus 5.5 `xhigh` (required).
 
+### P3e–P3j: The redesign (before the invite beta)
+
+Six phases put the design of `docs/design/` (#64: `HANDOFF.md`, `TOKENS.md`, `COPY.md`, `assets/`) on the site, in the order of `HANDOFF.md` §5, so the first invited members meet the new design. Each phase issue holds its full scope, criteria, owner questions, work packages and prompts; the lines below are the summary. Every phase is M3, `tag:CI` and `tag:owner`, builds with Opus 5.5 `high` and needs a code review by Sonnet 5.5 `xhigh`.
+
+- **P3e** (#65): the foundation. The tokens (one brand colour; green only for the Museumkaart), the self-hosted typeface (ADR-0019), the one-row header with its `<details>` menu, the footer, the icon set, the logo (the symbol with the name as text until A1, ADR-0006) and the favicons and share image through Vite. **Depends on:** P3a, #64 · **Labels:** also `tag:box`, `review:security` (Opus 5.5 `xhigh`: the build guard, the CSP surface, the prefs script).
+- **P3f** (#66): the catalogue. Museum card, the quiet Museumkaart status, filters behind a disclosure on a phone, a pager that says where you are, a default order before there are ratings (A§14), the province outlines from PDOK (A§7). **Depends on:** P3e · **Owner actions:** confirm the PDOK licence.
+- **P3g** (#67): the museum page. The new order, a one-step visit with the visit stamp, SVG stars beside their number, the score summary and the review form that saves a rating alone. **Depends on:** P3f.
+- **P3h** (#68): the passport. Progress first, stamps, derived badges (never stored), the yearly saving, the wishlist as cards, the profile; an opt-in public saving (A§10, `docs/legal/`). **Depends on:** P3g · **Owner actions:** approve the public-saving wording · **Labels:** also `review:security` (Opus 5.5 `xhigh`: a new public field of personal data).
+- **P3i** (#69): the map. The card over the map's bottom edge, the legend always shown, a first view that fits the Netherlands, a 22 px tap tolerance, near-me on the map, a route parameter that centres on one museum (A§15.2, A§15.3). **Depends on:** P3f, P3g.
+- **P3j** (#70): home, sign-in, empty and error states, the legal pages and the "Over" page (`/over`, `/en/about`), with a public read of recent reviews (A§14). **Depends on:** P3h, P3i, P3d · **Owner actions:** the "Over" text and the home copy · **Labels:** also `review:security` (Opus 5.5 `xhigh`: a new public read of user content and the sign-in flow).
+- **Scope out of all six:** the PWA manifest, the app icons and the theme toggle (P5a); votes and comments (P6a).
+
 ### P4: Invite-only beta
 
-- **Depends on:** M3 (P3a–P3d) · **Owner actions:** A6 (done since P2c), A9 (done since P3d's sign-off), A11, A12 (at the end) · **Labels:** `tag:box` `tag:owner`
+- **Depends on:** M3 (P3a–P3d and the redesign P3e–P3j) · **Owner actions:** A6 (done since P2c), A9 (done since P3d's sign-off), A11, A12 (at the end) · **Labels:** `tag:box` `tag:owner`
 - **Goal:** real card holders use the site by invitation, and the beta decides whether to open up, what to build next and whether to build video.
 - **Scope in:** invites from the admin host (or `admin invite create`), seeded per A11; feedback through `/contact` and issues the owner files; issues hold no member email, handle or quoted member content, only a contact or notice id that the admin host resolves; fixes as small PRs, each with the labels and reviews of the phase it touches; measurements on the box.
 - **Scope out:** new features (P5a+); open sign-up (P5a); indexing (P5b).
