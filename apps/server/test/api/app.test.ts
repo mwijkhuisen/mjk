@@ -214,7 +214,7 @@ describe('the 64 KB body cap (headers only; socket.int.test.ts runs it over a re
     }
   });
 
-  it('refuses a body of unknown length (Transfer-Encoding) and a malformed Content-Length with 400', async () => {
+  it('refuses a Transfer-Encoding body with a byte and a malformed Content-Length with 400; an empty one passes', async () => {
     const { app } = setup();
     for (const headers of [
       { 'Transfer-Encoding': 'chunked' },
@@ -225,6 +225,13 @@ describe('the 64 KB body cap (headers only; socket.int.test.ts runs it over a re
       expect(r.status, JSON.stringify(headers)).toBe(400);
       expect(r.headers.get('cache-control')).toBe('private, no-store');
       expect(await json(r)).toEqual({ error: 'bad_request', fields: [] });
+    }
+    // An empty one is body-less: the tunnel's body-less POST, PUT and PATCH (A§14). healthz is GET only: a 404.
+    for (const method of ['POST', 'PUT', 'PATCH']) {
+      const init = { method, headers: { ...SAME, 'Transfer-Encoding': 'chunked' }, body: '' };
+      const r = await get(app, '/api/v1/healthz', init);
+      expect(r.status, method).toBe(404);
+      expect(await json(r)).toEqual({ error: 'not_found' });
     }
   });
 
@@ -250,7 +257,7 @@ describe('the 64 KB body cap (headers only; socket.int.test.ts runs it over a re
       expect(await at(method, path, BODY_LIMIT_BYTES + 1), `${method} ${path}`).toBe(413);
   });
 
-  it('never reads the body, and an admin path is a 404 before the cap', async () => {
+  it('passes a body-less DELETE, and an admin path is a 404 before the cap', async () => {
     const { app } = setup();
     const admin = await post(app, '/api/admin/x', { 'Transfer-Encoding': 'chunked', 'Content-Length': '999999' }, 'x');
     expect(admin.status).toBe(404);

@@ -3,22 +3,46 @@ import { respondError } from '../errors.ts';
 import type { ApiEnv } from './request.ts';
 
 // The body cap (A§14): 64 KiB, and 2 MiB for an import's file and its confirm (P2c design 4; the
-// limit per request comes from app.ts, which names those two routes). It reads only the request headers and never touches `c.req.raw`:
-// with `overrideGlobalObjects: false` (server.ts), `c.req.raw` is @hono/node-server's own request
-// object, and Hono's `bodyLimit` does `new Request(c.req.raw, …)` for a body without a usable
-// Content-Length, which throws there (a 500 for every bodyless DELETE or OPTIONS and every chunked
-// request; socket.int.test.ts proves the fix over a real socket).
+// limit per request comes from app.ts, which names those two routes). It reads the request headers, and a
+// Transfer-Encoding body only up to its first byte. Never Hono's `bodyLimit`: with `overrideGlobalObjects: false`
+// (server.ts), `c.req.raw` is @hono/node-server's own request object, and `bodyLimit` does
+// `new Request(c.req.raw, …)` for a body without a usable Content-Length, which throws there (a 500 for every
+// bodyless DELETE or OPTIONS and every chunked request; socket.int.test.ts proves the fix over a real socket).
 //
 //   - Content-Length over the cap → 413 `too_large`; one that is not a plain decimal → 400.
-//   - Transfer-Encoding (a body of unknown length) → 400 `bad_request` with `fields: []`.
+//   - Transfer-Encoding with a byte of body, with a Content-Length too, or with no body stream (GET, HEAD)
+//     → 400 `bad_request` with `fields: []`.
+//   - Transfer-Encoding with an empty body passes as body-less: the tunnel (cloudflared, --protocol http2) turns
+//     every body-less POST, PUT and PATCH into one, Content-Length: 0 or not (proven 2026-12-01, A§14).
 //
 // A route that reads a body counts the bytes it reads as well (readJson).
 
-/** The header-only body cap, at `limit(c)` bytes for this request. Never reads the body. */
+/** True when the stream ends before its first byte. Reads at most one chunk of a non-empty body. */
+async function endsEmpty(body: ReadableStream<Uint8Array> | null): Promise<boolean> {
+  if (body === null) return false;
+  const reader = body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return true;
+      if (value.byteLength > 0) return false;
+    }
+  } catch {
+    return false;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+/** The body cap, at `limit(c)` bytes for this request. */
 export function bodyCap(limit: (c: Context<ApiEnv>) => number): MiddlewareHandler<ApiEnv> {
   return async (c, next) => {
     const maxBytes = limit(c);
-    if (c.req.header('transfer-encoding') !== undefined) return respondError(c, 'bad_request', []);
+    if (c.req.header('transfer-encoding') !== undefined) {
+      if (c.req.header('content-length') !== undefined || !(await endsEmpty(c.req.raw.body)))
+        return respondError(c, 'bad_request', []);
+      return next();
+    }
     const raw = c.req.header('content-length');
     if (raw !== undefined) {
       const length = raw.trim();
