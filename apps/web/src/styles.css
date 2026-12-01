@@ -11,6 +11,8 @@
  *   map      .map-region .map-region__canvas .map-card .near-me__list
  *   marks    .marks-slot .marks-filter-slot .marks-legend .visit-slot .badge--visited .marks-filter (a member's own marks on public pages, P2c)
  *   curation .report-change .status--attention .status--ok (P3c)
+ *   imagery  .thumb .ink--art|history|natural_history|science_technology|ethnology|other .place (.place__other .place__own
+ *            .place__ring .place__dot) .province-defs (P3f)
  *   utility  .muted .visually-hidden .icon .scroll
  * Dark theme: the colour block inside the prefers-color-scheme media query. When the toggle arrives
  * (P3a), repeat that block under `:root[data-theme="dark"]` and give the media block
@@ -1158,4 +1160,58 @@ html[data-hide-ratings] .fold:not([data-open]) > .fold-show {
   height: 2rem;
   color: var(--color-accent);
   flex: none;
+}
+
+/* museum imagery (P3f WP2): the 84 px thumbnail of a card without a photo, a category tile (.ink--* sets the
+   colour its drawing takes through currentColor) or the province place graphic. The outlines are <use>d from
+   .province-defs, which stays in the layout (zero size, never display: none) so WebKit resolves the <use>. */
+.thumb {
+  width: 84px;
+  height: 84px;
+  flex: none;
+  display: block;
+  border-radius: var(--radius);
+  background: var(--color-surface-sunken);
+}
+.ink--art {
+  color: var(--color-ink-red);
+}
+.ink--history {
+  color: var(--color-ink-ochre);
+}
+.ink--natural_history {
+  color: var(--color-ink-plum);
+}
+.ink--science_technology {
+  color: var(--color-ink-teal);
+}
+.ink--ethnology {
+  color: var(--color-ink-violet);
+}
+.ink--other {
+  color: var(--color-ink-blue);
+}
+.place__other {
+  fill: none;
+  stroke: var(--color-border-strong);
+  stroke-opacity: 0.6;
+  stroke-width: 1px;
+}
+.place__own {
+  fill: var(--color-accent);
+  fill-opacity: 0.18;
+  stroke: var(--color-accent);
+  stroke-width: 2px;
+}
+.place__ring {
+  fill: var(--color-bg);
+}
+.place__dot {
+  fill: var(--color-accent);
+}
+.province-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
 }
