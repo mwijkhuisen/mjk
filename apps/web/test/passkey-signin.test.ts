@@ -75,8 +75,8 @@ describe('signIn', () => {
     await settle();
     expect(lib.startAuthentication).toHaveBeenCalledExactlyOnceWith({ optionsJSON: OPTIONS, useBrowserAutofill: true });
     expect(urls()).toEqual(['/api/v1/auth/passkey/options', '/api/v1/auth/passkey/verify']);
-    at(1).release(200, { user: null });
-    await expect(done).resolves.toEqual({ user: null });
+    at(1).release(200, { user: null, posting: 'open' });
+    await expect(done).resolves.toEqual({ user: null, posting: 'open' });
   });
 
   it('an autofill whose options arrive after a modal began aborts without starting its ceremony', async () => {
@@ -98,16 +98,16 @@ describe('signIn', () => {
       optionsJSON: OPTIONS,
       useBrowserAutofill: false,
     });
-    at(2).release(200, { user: null });
-    await expect(modal).resolves.toEqual({ user: null });
+    at(2).release(200, { user: null, posting: 'open' });
+    await expect(modal).resolves.toEqual({ user: null, posting: 'open' });
     // The modal has settled: an autofill starts again.
     const again = signIn('autofill');
     await settle();
     at(3).release(200, OPTIONS);
     await settle();
     expect(lib.startAuthentication).toHaveBeenCalledTimes(2);
-    at(4).release(200, { user: null });
-    await expect(again).resolves.toEqual({ user: null });
+    at(4).release(200, { user: null, posting: 'open' });
+    await expect(again).resolves.toEqual({ user: null, posting: 'open' });
   });
 
   it.each(['autofill', 'modal'] as const)(
@@ -199,8 +199,8 @@ describe('reauthenticate', () => {
         },
       },
     });
-    at(1).release(200, { user: null });
-    await expect(done).resolves.toEqual({ user: null });
+    at(1).release(200, { user: null, posting: 'open' });
+    await expect(done).resolves.toEqual({ user: null, posting: 'open' });
   });
 
   it('passes a userHandle the library returns on to the verify call', async () => {
@@ -209,7 +209,7 @@ describe('reauthenticate', () => {
     at(0).release(200, REAUTH_OPTIONS);
     await settle();
     expect(bodyOf(1)).toMatchObject({ credential: { response: { userHandle: ASSERTION.response.userHandle } } });
-    at(1).release(200, { user: null });
+    at(1).release(200, { user: null, posting: 'open' });
     await done;
   });
 
@@ -225,8 +225,8 @@ describe('reauthenticate', () => {
     expect(isAbort(await autofill)).toBe(true);
     at(0).release(200, REAUTH_OPTIONS);
     await settle();
-    at(2).release(200, { user: null });
-    await expect(modal).resolves.toEqual({ user: null });
+    at(2).release(200, { user: null, posting: 'open' });
+    await expect(modal).resolves.toEqual({ user: null, posting: 'open' });
   });
 
   it('cancel() during the options request aborts before the ceremony', async () => {

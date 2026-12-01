@@ -45,6 +45,9 @@ export function describeReviewError(error: unknown, ctx: ReviewCtx): Failure {
         return { text: m.review_err_rate_limited(), fields };
       case 'not_found':
         return { text: m.review_err_gone(), fields };
+      case 'unavailable':
+        // The posting pause (P3c, Q11): creating and editing are stopped; deleting never is.
+        return { text: ctx === 'create' || ctx === 'edit' ? m.posting_paused() : m.auth_err_generic(), fields };
     }
   }
   return describeError(error, 'plain');

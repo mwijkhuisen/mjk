@@ -13,6 +13,7 @@ import {
 import { BUCKETS, enforce, hit, hitIp, hostEmailKey, passkeyUserKey } from '../../auth/limiter.ts';
 import { loadUser, toMeUser } from '../../auth/me.ts';
 import { endUserSessions, readSessionCookie, requireReauth, startSession } from '../../auth/session.ts';
+import { postingState } from '../../posting.ts';
 import type { ApiApp, ApiDeps } from '../app.ts';
 import { readJson } from '../body.ts';
 import { CACHE_PRIVATE } from '../cache.ts';
@@ -111,7 +112,7 @@ export function mountPassword(v1: ApiApp, deps: PasswordDeps): void {
     });
     if (user === undefined) throw new Error('user_vanished');
     c.header('Set-Cookie', cookie);
-    return sendJson(c, Me, { user: toMeUser(user) }, CACHE_PRIVATE);
+    return sendJson(c, Me, { user: toMeUser(user), posting: await postingState(deps.db) }, CACHE_PRIVATE);
   });
 
   v1.put('/me/password', async (c) => {

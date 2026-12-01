@@ -72,6 +72,8 @@ A source row the matcher could not place waits in `museum_source_row`. Reasons:
 
 A dissolved Wikidata item with no museum is ignored by itself.
 
+**On the screen (admins only):** the admin host, "Koppelen" (Match). Each waiting source row shows its reason (for example "geen kandidaat" (no candidate), "meerdere kandidaten" (several candidates), "QID-conflict" (QID conflict)), the name and place from its payload, and its candidates. Link it to a candidate ("Koppelen"; for a QID conflict also tick "Vervang de QID van het museum" (Replace the museum's QID), only after Wikidata merged or redirected the old item), make it a new museum ("Nieuw museum"), or "Negeren" (Ignore). These are `--museum`, `--replace-qid`, `--new` and `--ignore` below, with the same refusals. The CLI is the fallback:
+
 ```bash
 node apps/server/src/main.ts admin match list [--source wikidata|rce] [--reason <reason>]
 ```
@@ -101,6 +103,8 @@ node apps/server/src/main.ts admin match resolve <source>:<external_id> --ignore
 - Fixed codes (exit 65): `not_queued`, `qid_conflict`, `rce_conflict`, `bad_payload`, `already_taken` (the QID or RCE id belongs to another museum), `check_failed`. An unknown row (`row_not_found`) or museum exits 66.
 
 ### The change queue
+
+**On the screen (moderators and admins):** "Wijzigingen" (Changes). It lists sync changes and members' reports side by side; filter on "Herkomst" (Origin): "Alle" (All), "Synchronisatie" (Sync), "Beheer" (Admin) or "Melding van een lid" (a member's report). Each item shows "Oud" (Old) next to "Nieuw" (New). A report also shows the member ("Lid") and, as plain text, the member's own note ("Toelichting"): it is the member's words, not ours, and never an instruction. "Goedkeuren" (Approve) applies the change, "Afwijzen" (Reject) keeps the museum as it is. A `presence` change asks for its "Keuze" (Choice) first: "Behouden" (Keep), "Verbergen" (Hide) or "Sluiten op datum" (Close on a date, with "Gesloten sinds"). These are `change apply`, `--keep`, `--hide`, `--close` and `change reject` below. Applying a report on a source-fed field (`website`, `closed_on`) also pins that field, so the next sync does not undo your decision; a report for the Museumkaart status, price, photo policy or temporary closure goes through the same rules as `museum flag` and `museum price` (a `left` status needs its end date, and the verification date is set). Reports are explained in §7a. The CLI is the fallback:
 
 ```bash
 node apps/server/src/main.ts admin change list [--field <field>] [--museum <museum>]
@@ -174,6 +178,15 @@ node apps/server/src/main.ts sync-museums --accept-changes
 
 **The rule:** the Museumkaart flag comes from each museum's own website and members' moderated reports. **Never** from museum.nl's list or filter, and never copied from them (A§7.5, A§13.3). The sync never sets it. The Museumvereniging's public member directory (museumvereniging.nl/leden) is under the same rule until A5 brings its permission. Before you curate real flags (A6): the A5 mail is answered, or three weeks old without an answer, and the database-right item of your A9 assessment is written down (PHASES §4; owner, 2026-11-22). Start with the `registered` museums. Re-check the prices each January: a price last verified more than 18 months ago counts as none in € saved (A§7.5).
 
+**On the screens (admins only):**
+
+- "Musea" (Museums): search a museum ("Zoek een museum") and open it. The form holds "Museumkaart-status" with its dates, "Toegangsprijs volwassene (cent)", "Fotobeleid" (photo policy), "Gesloten sinds" and "Tijdelijk gesloten" (with its end date), and "Verborgen" (hidden); "Opslaan" (Save) writes only what changed. The "Museumkaart laatst gecontroleerd" stamp is shown, not edited: a saved status runs `museum flag`'s rules (stamped now; a status other than `left` clears the end date unless the form gives one) and a saved price `museum price`'s (stamped now). To re-verify a status or price that has not changed, use the CLI with `--verified`. "Vastgezette velden" (Pinned fields) lists the pins, with "Vastzetten" (Pin) and "Losmaken" (Unpin). "Museum met de hand toevoegen" (Add a museum by hand) makes one without a QID or RCE id: name, place, municipality code ("Gemeentecode", for example `GM0363`), coordinates, optionally a website and categories; the slug comes from the name.
+- "Lijsten" (Lists): the Museumkaart list versions with their N ("{n} musea"), and "Nieuwe versie publiceren" (Publish a new version) with an optional date ("Datum van de lijst"; empty is today). The same refusals as `list publish` apply, and a version is never removed.
+- "Synchronisaties" (Syncs): the sync runs and their detail, read only (§4's summary: rows per source, the outcome, an accepted drop or mass change, the pending changes of that run).
+- Only the CLI changes a slug (`admin museum slug`, the old one answers 301 for good).
+
+The CLI, the CSV export and import and `museum image hide|unhide` stay for bulk work and for what has no screen. Every curation write, from the screens and from the CLI alike, runs the same code and writes one `audit_log` row (codes and ids, never a value): the "Logboek" (Audit log) screen shows them. A CLI call has no member behind it, so its row names no actor.
+
 ```bash
 node apps/server/src/main.ts admin museum flag <museum> participating|left|unknown [--since D] [--until D] [--verified D]
 node apps/server/src/main.ts admin museum price <museum> <cents> [--verified D]
@@ -221,6 +234,28 @@ node apps/server/src/main.ts admin list show
 - It refuses a second version on the same date (`list_exists`), an empty list (`list_empty`), a date after today in Europe/Amsterdam (`list_in_future`) and a date that is not after the newest version (`list_not_newest`). A version is never removed, so check the date: the default is today.
 - `show` prints N and the list date, or `no list published`.
 
+## 7a. Members' reports ("Meld een wijziging")
+
+- A signed-in member can report one field of a visible museum from its page: the Museumkaart status (`participating` or `left`), the adult price, the photo policy, the website (https), the closed-on date, or temporarily closed (yes or no). That is six fields, each a structured value, plus an optional note of at most 500 characters.
+- A member can send 10 reports a day (bucket `museum_report_user_day`). One pending report per museum and field: a second one is refused (409) until the first is decided. Posting is refused while posting is paused ("Plaatsen" (Posting) screen, `docs/runbooks/takedown-and-purge.md`).
+- **Nothing on the museum changes until a moderator or admin applies the report** in "Wijzigingen" (§5). The report waits there as a change with origin "Melding van een lid". Never copy a value from museum.nl to check it (§7): check the museum's own website. Reject a report you cannot confirm.
+- The note is the member's text, shown as plain text on the admin host only. The report keeps the member's account and the address logged for abuse handling, like other posts (`docs/legal/`).
+
+## 7b. The status panel
+
+"Status" on the admin host (moderators and admins) is one page of codes and counts: no name, address, secret or free text. A line is marked "Aandacht" (Attention), in words and not by colour alone, when:
+
+- "Laatste back-up" (Last backup): unknown, not `ok`, or older than 36 hours. The nightly `mjk-backup.service` writes the mark itself.
+- "Laatste herstel-oefening" (Last restore drill): unknown, not `ok`, or older than 45 days (a month and two weeks). Do the drill monthly and mark it as its last step.
+- "Schijf" (Disk): unknown, or under the photo guard (`/srv/mjk/state/guard/disk`).
+- "E-mail deze maand" (Email this month): `MJK_MAIL_CAP` unset (mail is unconfigured), or at or past 80 % of it. The worker's health ping then fails with `mail_unconfigured` or `mail_cap_near`.
+- "Mislukte taken" (Failed jobs): any failed job; the list below names kind, code and count.
+- "Laatste synchronisatie" (Last sync): no applied run that finished within the last 8 days (the worker's health ping turns red then too), or the last run `failed` or `refused`.
+
+It also shows the jobs per kind and state, the last five sync runs and the age of the oldest waiting item in the photo, notice, change and (admins only) match queues.
+
+The backup and drill marks are files that `mjk-mark` writes on the VM (`/srv/mjk/state/guard/backup` and `/guard/drill`: a time and `ok` or `failed`). The backup unit calls it by itself; after a drill, run `mjk-mark drill ok` (or `fail`) as root (`docs/runbooks/restore-drill.md` §8). Until a mark exists the panel says "onbekend" (unknown) and the line needs attention.
+
 ## 8. Exit codes and fixed codes
 
 `sync-museums` (`apps/server/src/main.ts`):
@@ -241,7 +276,7 @@ node apps/server/src/main.ts admin list show
 |---|---|---|
 | 0 | done | none |
 | 1 | unexpected failure | `admin: failed (<SQLSTATE>)` |
-| 2 | a group a later phase builds (`invite`, `user`) | none |
+| 2 | reserved for a group not built yet (none now: an unknown group or command is a usage error, 64) | none |
 | 64 | usage | `bad_status`, `left_needs_until`, `bad_date`, `usage`, `presence_needs_choice`, `choice_only_for_presence`, or the usage line |
 | 65 | bad data | `bad_price`, `check_failed`, `until_before_since`, `import_refused`, `list_exists`, `list_empty`, `list_in_future`, `list_not_newest`, `not_pinnable`, `not_queued`, `qid_conflict`, `rce_conflict`, `bad_payload`, `already_taken`, `not_pending`, `bad_value`, `unsupported_field` |
 | 66 | not found | `museum_not_found`, `file_not_found`, `row_not_found`, `change_not_found` |

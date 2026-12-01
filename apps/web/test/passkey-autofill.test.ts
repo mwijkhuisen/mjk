@@ -6,8 +6,8 @@ import { createPasskeyAutofill, QUICK_REARMS } from '../src/components/auth/pass
 // the re-arm timer and the abort rules, driven by fake `signIn` promises and fake timers.
 
 const REARM = 270_000;
-const ME: Me = { user: null };
-const OTHER: Me = { user: null };
+const ME: Me = { user: null, posting: 'open' };
+const OTHER: Me = { user: null, posting: 'open' };
 
 type Pending = {
   mode: 'modal' | 'autofill';

@@ -1,11 +1,18 @@
 import { readFile, writeFile } from 'node:fs/promises';
+import type { Transaction } from 'kysely';
 import { type AppKeys, readAppKeys } from '../auth/keys.ts';
 import { createDb, type Db } from '../db/kysely.ts';
 import { EXIT_CONFIG } from '../db/migrate.ts';
 import { ADMIN_POOL_MAX, createPool } from '../db/pool.ts';
+import type { DB } from '../db/types.ts';
 import { writeCsv } from '../museums/csv.ts';
 import {
   AdminError,
+  CLI_ACTOR,
+  checkFlag,
+  checkPins,
+  checkPrice,
+  checkPublishDate,
   EDITABLE,
   EXIT_DATA,
   EXIT_NOT_FOUND,
@@ -20,9 +27,10 @@ import {
   type Summary,
   showList,
 } from '../museums/curation.ts';
-import { changeSlug } from '../museums/rename.ts';
+import { changeSlug, checkSlug } from '../museums/rename.ts';
 import {
   applyChange,
+  checkChoice,
   listChanges,
   listMatchQueue,
   type PresenceChoice,
@@ -115,6 +123,9 @@ const given = <K extends string>(o: Record<K, string | undefined>): { [P in K]?:
 
 // --- commands ------------------------------------------------------------------------------------
 
+/** One command, one transaction: the curation functions run on it with the CLI's actor (id null, kind admin). */
+const tx = <T>(ctx: Ctx, work: (trx: Transaction<DB>) => Promise<T>): Promise<T> => ctx.db.transaction().execute(work);
+
 function printSummary(io: AdminIo, s: Summary) {
   io.out(`${s.slug} (${clean(s.name)}): ${s.changed.length === 0 ? 'no change' : `changed ${s.changed.join(', ')}`}`);
 }
@@ -124,12 +135,9 @@ const museum: Group = {
     spec: { min: 2, max: 2, values: ['since', 'until', 'verified'] },
     async run(ctx) {
       const [ref, status] = ctx.pos as [string, string];
-      const s = await flagMuseum(
-        ctx.db,
-        ref,
-        status,
-        given({ since: flag(ctx, 'since'), until: flag(ctx, 'until'), verified: flag(ctx, 'verified') }),
-      );
+      const opts = given({ since: flag(ctx, 'since'), until: flag(ctx, 'until'), verified: flag(ctx, 'verified') });
+      checkFlag(status, opts);
+      const s = await tx(ctx, (trx) => flagMuseum(trx, CLI_ACTOR, ref, status, opts));
       printSummary(ctx.io, s);
       return 0;
     },
@@ -141,7 +149,10 @@ const museum: Group = {
       if (ctx.pos.length !== (clear ? 1 : 2)) throw new AdminError(EXIT_USAGE, 'usage');
       const [ref, cents] = ctx.pos as [string, string | undefined];
       if (!clear && !/^(0|[1-9][0-9]{0,8})$/.test(cents as string)) throw new AdminError(EXIT_DATA, 'bad_price');
-      const s = await priceMuseum(ctx.db, ref, clear ? null : Number(cents), flag(ctx, 'verified'));
+      checkPrice(clear ? null : Number(cents), flag(ctx, 'verified'));
+      const s = await tx(ctx, (trx) =>
+        priceMuseum(trx, CLI_ACTOR, ref, clear ? null : Number(cents), flag(ctx, 'verified')),
+      );
       printSummary(ctx.io, s);
       return 0;
     },
@@ -150,7 +161,8 @@ const museum: Group = {
     spec: { min: 2, max: 40, bools: ['unpin'] },
     async run(ctx) {
       const [ref, ...fields] = ctx.pos as [string, ...string[]];
-      const r = await pinFields(ctx.db, ref, fields, ctx.flags.has('unpin'));
+      checkPins(fields);
+      const r = await tx(ctx, (trx) => pinFields(trx, CLI_ACTOR, ref, fields, ctx.flags.has('unpin')));
       const pinned = r.pinned.length === 0 ? 'none' : r.pinned.join(', ');
       ctx.io.out(`${r.slug} (${clean(r.name)}): ${r.changed ? 'changed' : 'no change'}, pinned: ${pinned}`);
       return 0;
@@ -163,7 +175,9 @@ const museum: Group = {
       // Exactly one of <new-slug> and --from-name.
       if (ctx.pos.length !== (fromName ? 1 : 2)) throw new AdminError(EXIT_USAGE, 'usage');
       const [ref, newSlug] = ctx.pos as [string, string | undefined];
-      const r = await changeSlug(ctx.db, ref, fromName ? { fromName: true } : (newSlug as string));
+      const target = fromName ? { fromName: true as const } : (newSlug as string);
+      checkSlug(target);
+      const r = await tx(ctx, (trx) => changeSlug(trx, CLI_ACTOR, ref, target));
       ctx.io.out(r.changed ? `${r.old} -> ${r.new}` : 'no change');
       return 0;
     },
@@ -192,7 +206,9 @@ const museum: Group = {
         throw new AdminError(EXIT_NOT_FOUND, 'file_not_found');
       }
       const dry = ctx.flags.has('dry-run');
-      const r = await importCsv(ctx.db, text, dry);
+      // A dry run runs in a READ ONLY transaction: nothing can be written, whatever the code does.
+      const tr = ctx.db.transaction();
+      const r = await (dry ? tr.setAccessMode('read only') : tr).execute((trx) => importCsv(trx, CLI_ACTOR, text, dry));
       ctx.io.out(`${dry ? 'dry run: nothing written, ' : ''}${r.rows} rows read, ${r.changedRows} rows changed`);
       for (const f of EDITABLE) if (r.counts[f] !== undefined) ctx.io.out(`  ${f}: ${r.counts[f]}`);
       return 0;
@@ -204,7 +220,9 @@ const list: Group = {
   publish: {
     spec: { min: 0, max: 0, values: ['date'] },
     async run(ctx) {
-      const r = await publishList(ctx.db, flag(ctx, 'date'));
+      const date = flag(ctx, 'date');
+      checkPublishDate(date);
+      const r = await tx(ctx, (trx) => publishList(trx, CLI_ACTOR, date));
       ctx.io.out(`published list of ${r.publishedOn}: N = ${r.n}`);
       return 0;
     },
@@ -254,7 +272,7 @@ const match: Group = {
           : ctx.flags.has('new')
             ? { kind: 'new' }
             : { kind: 'ignore' };
-      const r = await resolveMatch(ctx.db, ref, action);
+      const r = await tx(ctx, (trx) => resolveMatch(trx, CLI_ACTOR, ref, action));
       ctx.io.out(`${ref.source}:${ref.externalId} ${r.outcome}${r.slug === null ? '' : ` ${r.slug}`}`);
       return 0;
     },
@@ -279,7 +297,8 @@ const change: Group = {
       if (ctx.flags.has('hide')) choice.hide = true;
       const close = flag(ctx, 'close');
       if (close !== undefined) choice.close = close;
-      const r = await applyChange(ctx.db, ctx.pos[0] as string, choice);
+      checkChoice(choice);
+      const r = await tx(ctx, (trx) => applyChange(trx, CLI_ACTOR, ctx.pos[0] as string, choice));
       ctx.io.out(`${r.slug} ${r.field} ${r.outcome}`);
       return 0;
     },
@@ -287,7 +306,7 @@ const change: Group = {
   reject: {
     spec: { min: 1, max: 1 },
     async run(ctx) {
-      const r = await rejectChange(ctx.db, ctx.pos[0] as string);
+      const r = await tx(ctx, (trx) => rejectChange(trx, CLI_ACTOR, ctx.pos[0] as string));
       ctx.io.out(`${r.slug} ${r.field} ${r.outcome}`);
       return 0;
     },

@@ -116,8 +116,10 @@ describe('POST /me/email/verify', () => {
     expect((await call('/me', { token })).status).toBe(200);
     expect(Me.parse(await (await call('/me', { token })).json()).user?.email).toBe(to);
     expect((await call('/me', { token: other })).status).toBe(200);
-    expect(await (await call('/me', { token: other })).text()).toBe('{"user":null}');
-    expect(await (await call('/me', { token: otherAdmin, host: 'admin.mjk.test' })).text()).toBe('{"user":null}');
+    expect(await (await call('/me', { token: other })).text()).toBe('{"user":null,"posting":"open"}');
+    expect(await (await call('/me', { token: otherAdmin, host: 'admin.mjk.test' })).text()).toBe(
+      '{"user":null,"posting":"open"}',
+    );
 
     const notice = await a.admin.query<{ payload: { sealed_to: string; locale: string } }>(
       "SELECT payload FROM job WHERE kind = 'mail_notice' AND payload->>'user_id' = $1",

@@ -66,8 +66,11 @@ describe('sendJson', () => {
   });
 
   it('parses a 2xx answer with its schema', async () => {
-    stub(json(200, { user: null }));
-    await expect(sendJson('PATCH', '/api/v1/me', { display_name: 'x' }, Me)).resolves.toEqual({ user: null });
+    stub(json(200, { user: null, posting: 'open' }));
+    await expect(sendJson('PATCH', '/api/v1/me', { display_name: 'x' }, Me)).resolves.toEqual({
+      user: null,
+      posting: 'open',
+    });
     stub(json(200, { nope: 1 }));
     await expect(sendJson('PATCH', '/api/v1/me', { display_name: 'x' }, Me)).rejects.toThrow(z.ZodError);
   });

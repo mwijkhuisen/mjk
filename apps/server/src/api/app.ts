@@ -150,6 +150,8 @@ export function buildApp(deps: ApiDeps, mount: Mount, adminMounts: readonly Admi
       '/api/v1/uploads',
       '/api/v1/uploads/*',
       '/api/v1/media/*',
+      // P3c: "Meld een wijziging"; a GET of /museums/:slug never reads the cookie.
+      '/api/v1/museums/:slug/changes',
     ])
       app.use(path, withSession);
     // The review writes need a member; a public GET of a review never reads the cookie (P3a).
@@ -163,6 +165,7 @@ export function buildApp(deps: ApiDeps, mount: Mount, adminMounts: readonly Admi
       '/api/v1/uploads',
       '/api/v1/uploads/*',
       '/api/v1/media/*',
+      '/api/v1/museums/:slug/changes',
       '/api/v1/reports',
       '/api/v1/appeals',
     ])

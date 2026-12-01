@@ -5,6 +5,7 @@ import { readPreview } from '../../media/preview.ts';
 import { ownPhoto } from '../../media/public.ts';
 import { markRemoved } from '../../media/remove.ts';
 import { ownUpload } from '../../media/uploads.ts';
+import { assertPostingOpen } from '../../posting.ts';
 import type { ApiApp, ApiDeps } from '../app.ts';
 import { readJson } from '../body.ts';
 import { CACHE_PRIVATE } from '../cache.ts';
@@ -64,6 +65,7 @@ export function mountMedia(v1: ApiApp, deps: ApiDeps): void {
     const id = mediaId(c.req.param('id'));
     parseQuery(c, EmptyQuery);
     const patch = await readAlt(c);
+    await assertPostingOpen(db);
     const done = await db
       .updateTable('media')
       .set({ alt_text: patch.alt_text })

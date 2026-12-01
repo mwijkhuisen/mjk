@@ -187,7 +187,8 @@ describe('the request log', () => {
     for (const l of log)
       expect(Object.keys(l).sort()).toEqual(expect.arrayContaining(['req', 'method', 'route', 'status', 'ms']));
     expect(new Set(log.map((l) => l.req)).size).toBe(asked.length);
-    const text = JSON.stringify(log);
+    // Without the timestamp: a line stamped `…:34.561Z` holds '4.56' and failed the check (seen in CI, PR #75).
+    const text = JSON.stringify(log.map((l) => ({ ...l, time: undefined })));
     for (const leak of [
       slug,
       'zzslugmark',

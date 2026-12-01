@@ -16,6 +16,7 @@ import { parseCsv } from '../../passport/import/csv.ts';
 import { type ImportMuseum, loadMuseums, matchRows } from '../../passport/import/match.ts';
 import { parseMjk } from '../../passport/import/mjk.ts';
 import type { ParseResult } from '../../passport/import/types.ts';
+import { assertPostingOpen } from '../../posting.ts';
 import { createReview } from '../../reviews/service.ts';
 import { enqueueStats } from '../../reviews/stats-queue.ts';
 import type { ApiApp, ApiDeps } from '../app.ts';
@@ -276,7 +277,10 @@ export function mountMeImports(v1: ApiApp, deps: ApiDeps): void {
       // A file with ratings publishes reviews: it needs the current terms (403, as POST /reviews) and logs the
       // client address once per review (without one, 429). Either refusal rolls the claim back: still pending.
       const ratedFile = rows.some((r) => r.status !== 'invalid' && (r.rating ?? null) !== null);
-      if (ratedFile) requirePoster(c);
+      if (ratedFile) {
+        requirePoster(c);
+        await assertPostingOpen(trx); // P3c: only a file that creates reviews; the throw releases the claim
+      }
       const client = ratedFile ? clientOr429(c, logger, BUCKETS.importUserHour) : undefined;
       const byRow = new Map(rows.map((r) => [r.row, r]));
 

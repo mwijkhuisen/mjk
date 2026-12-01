@@ -68,7 +68,7 @@ describe('the /me authorization table', () => {
     const anon = await call(r.path(ref), o);
     if (r.name === 'GET /me') {
       expect(anon.status).toBe(200);
-      expect(await anon.text()).toBe('{"user":null}');
+      expect(await anon.text()).toBe('{"user":null,"posting":"open"}');
     } else {
       expect(anon.status).toBe(401);
       expect(await anon.json()).toEqual({ error: 'unauthorized' });
@@ -119,7 +119,7 @@ describe('the /me authorization table', () => {
     expect(await stale.json()).toEqual({ error: 'reauth_required' });
     await a.admin.query('UPDATE session SET reauth_at = now() WHERE user_id = $1', [u.id]);
     expect((await call(`/me/sessions/${otherRef}`, { method: 'DELETE', token })).status).toBe(204);
-    expect(await (await call('/me', { token: other })).text()).toBe('{"user":null}');
+    expect(await (await call('/me', { token: other })).text()).toBe('{"user":null,"posting":"open"}');
     expect((await call('/me', { token })).status).toBe(200);
   });
 
@@ -155,7 +155,7 @@ describe('the /me authorization table', () => {
     await a.admin.query("UPDATE app_user SET status = 'banned' WHERE id = $1", [u.id]);
     expect((await call('/me/sessions', { token })).status).toBe(401);
     expect((await call('/me', { method: 'PATCH', token, body: { settings: { locale: 'en' } } })).status).toBe(401);
-    expect(await (await call('/me', { token })).text()).toBe('{"user":null}');
+    expect(await (await call('/me', { token })).text()).toBe('{"user":null,"posting":"open"}');
     // And through banUser: the same, with the rows gone.
     const v = await a.newUser();
     const vToken = await signIn(v.id);
@@ -170,10 +170,10 @@ describe('the /me authorization table', () => {
     const pub = await signIn(u.id);
     const adm = await signIn(u.id, 'admin');
     const onAdmin = { host: SITE.adminHost };
-    expect(await (await call('/me', { token: pub, ...onAdmin })).text()).toBe('{"user":null}');
+    expect(await (await call('/me', { token: pub, ...onAdmin })).text()).toBe('{"user":null,"posting":"open"}');
     expect((await call('/me/sessions', { token: pub, ...onAdmin })).status).toBe(401);
     // An admin-host session on the public host is no session either.
-    expect(await (await call('/me', { token: adm })).text()).toBe('{"user":null}');
+    expect(await (await call('/me', { token: adm })).text()).toBe('{"user":null,"posting":"open"}');
   });
 });
 

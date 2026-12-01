@@ -8,6 +8,7 @@
  *   account  .session-list .badge--current .reauth .notice (and altcha-widget's tokens)
  *   map      .map-region .map-region__canvas .map-card .near-me__list
  *   marks    .marks-slot .marks-filter-slot .marks-legend .visit-slot .badge--visited .marks-filter (a member's own marks on public pages, P2c)
+ *   curation .report-change .status--attention .status--ok (P3c)
  *   utility  .muted .visually-hidden .icon .scroll
  * Dark theme: the colour block inside the prefers-color-scheme media query. When the toggle arrives
  * (P3a), repeat that block under `:root[data-theme="dark"]` and give the media block
@@ -814,4 +815,18 @@ html[data-hide-ratings] .fold:not([data-open]) > .fold-show {
 }
 .photo-list progress {
   width: 100%;
+}
+
+/* Curation (P3c): a member's change report on the museum page, the status panel's rows (the word carries the
+   meaning; the border only repeats it) */
+.report-change {
+  margin-block: var(--space-4);
+}
+.status--attention,
+.status--ok {
+  padding-inline-start: var(--space-2);
+  border-inline-start: 4px solid var(--color-mk-participating);
+}
+.status--attention {
+  border-inline-start-color: var(--color-danger);
 }

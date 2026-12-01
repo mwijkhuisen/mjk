@@ -28,6 +28,7 @@ import { TILES_REFRESH_JOB, TILES_ROLLBACK_JOB, tilesRefreshJob, tilesRollbackJo
 import { mailJobs } from './worker/mail.ts';
 import { AUDIT_PURGE_JOB, auditPurgeJob } from './worker/purge.ts';
 import { runWorkerRole } from './worker/role.ts';
+import { TRUST_PROMOTE_JOB, trustPromoteJob } from './worker/trust.ts';
 
 /** Roles of the single server image (A§5); the first argument picks one. */
 export const ROLES = [
@@ -160,9 +161,10 @@ async function runWorker(env: Env, heartbeatPath: string, deps: RunDeps): Promis
       [TILES_REFRESH_JOB]: tilesRefreshJob({ logger, env }),
       [TILES_ROLLBACK_JOB]: tilesRollbackJob({ logger, env }),
       [MEDIA_PROCESS_JOB]: mediaProcessJob({ db, quarantineDir: QUARANTINE_DIR, decode: createDecode() }),
-      [MEDIA_PUBLISH_JOB]: mediaPublishJob({ db, env }),
+      [MEDIA_PUBLISH_JOB]: mediaPublishJob({ db, env, logger }),
       [MEDIA_DELETE_JOB]: mediaDeleteJob({ db, env }),
       [AUDIT_PURGE_JOB]: auditPurgeJob(db, logger),
+      [TRUST_PROMOTE_JOB]: trustPromoteJob(db, logger),
       [COMMONS_SYNC_JOB]: commonsSyncJob({ db, env, logger }),
       [COMMONS_IMAGE_JOB]: commonsImageJob({ db, env, logger }),
     }),
