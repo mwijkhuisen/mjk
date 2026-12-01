@@ -267,6 +267,44 @@ describe('the rendered HTML of every page kind', () => {
   });
 });
 
+describe('the brand images in the head (P3e)', () => {
+  const ICON_LINKS = [
+    { re: /rel="icon"[^>]*href="([^"]+\.svg)"/, ext: 'svg' },
+    { re: /sizes="32x32"[^>]*href="([^"]+)"|href="([^"]+)"[^>]*sizes="32x32"/, ext: 'png' },
+    { re: /sizes="48x48"[^>]*href="([^"]+)"|href="([^"]+)"[^>]*sizes="48x48"/, ext: 'png' },
+    { re: /rel="apple-touch-icon"[^>]*href="([^"]+)"/, ext: 'png' },
+  ];
+  const headOfHtml = (html: string) => /<head>(.*?)<\/head>/s.exec(html)?.[1] ?? '';
+
+  it('links hashed icons and one absolute share image, all present in the client build', () => {
+    const files = new Set(assets.map((a) => a.file));
+    const seen = new Set<string>();
+    const check = (url: string | undefined, ext: string, name: string) => {
+      expect(url, name).toBeDefined();
+      const m = new RegExp(`^(?:${SELF})?/assets/([^/]+-[A-Za-z0-9_-]+\\.${ext})$`).exec(url ?? '');
+      expect(m, `${name}: ${url}`).not.toBeNull();
+      expect(files.has(m?.[1] ?? ''), `${name}: ${url} is in the client assets`).toBe(true);
+      seen.add(url as string);
+    };
+    for (const { name, html } of htmls) {
+      const head = headOfHtml(html);
+      for (const { re, ext } of ICON_LINKS) {
+        const m = re.exec(head);
+        check(m?.[1] ?? m?.[2], ext, `${name} icon`);
+      }
+      const og = [...head.matchAll(/<meta property="og:image" content="([^"]*)"/g)].map((m) => m[1]);
+      if (/^(404|400|5xx) /.test(name)) {
+        expect(og, name).toEqual([]);
+        continue;
+      }
+      expect(og, name).toHaveLength(1);
+      expect(og[0], name).toMatch(new RegExp(`^${SELF}/assets/`));
+      check(og[0], 'png', `${name} og:image`);
+    }
+    console.log(`build scan: brand images in every head: ${[...seen].join(', ')}`);
+  });
+});
+
 describe('the prefs script (P3a: the rating fold, src/prefs.ts)', () => {
   const PREFS = 'src/prefs.ts';
   const SRC = /^<script src="\/assets\/prefs-[A-Za-z0-9_-]+\.js"><\/script>$/;

@@ -1,4 +1,9 @@
 import { MuseumDetail, Provinces, PublicReview, type SsrConfig, UserProfile } from '@mjk/contracts';
+import appleTouch from '../../assets/brand/apple-touch-icon-180.png';
+import faviconSvg from '../../assets/brand/favicon.svg';
+import favicon32 from '../../assets/brand/favicon-32.png';
+import favicon48 from '../../assets/brand/favicon-48.png';
+import ogImage from '../../assets/brand/og-image.png';
 import { m } from '../../paraglide/messages.js';
 import { formatMonth } from '../format.ts';
 import { mediaOrigin } from '../media.ts';
@@ -22,6 +27,8 @@ export type HeadData = {
   alternates: { nl: string; en: string } | null;
   /** `noindex` for the app shell and the report and appeal forms, `noindex, follow` for search (A§15.2). */
   robots: string | null;
+  /** The absolute share image (`og:image`), on the same origin as `canonical`; null on error pages. */
+  image: string | null;
   brand: string;
   controller: string;
   contactEmail: string;
@@ -162,6 +169,7 @@ export function headOf(route: Route, data: PageData, config: SsrConfig): HeadDat
     canonical: absolute(route, config),
     alternates: { nl: absolute(inLocale(route, 'nl'), config), en: absolute(inLocale(route, 'en'), config) },
     robots: robotsOf(route, data),
+    image: `https://${config.domain}${ogImage}`,
     brand: config.brand,
     controller: config.controller,
     contactEmail: config.contactEmail,
@@ -184,6 +192,7 @@ export function errorHeadOf(kind: ErrorKind, locale: Locale, config: SsrConfig):
     canonical: null,
     alternates: null,
     robots: 'noindex',
+    image: null,
     brand: config.brand,
     controller: config.controller,
     contactEmail: config.contactEmail,
@@ -206,6 +215,10 @@ export function Head({ head }: { head: HeadData }) {
   return (
     <>
       <title>{head.title}</title>
+      <link rel="icon" href={faviconSvg} type="image/svg+xml" />
+      <link rel="icon" href={favicon32} sizes="32x32" type="image/png" />
+      <link rel="icon" href={favicon48} sizes="48x48" type="image/png" />
+      <link rel="apple-touch-icon" href={appleTouch} />
       <meta name="application-name" content={head.brand} />
       <meta name="mjk-controller" content={head.controller} />
       <meta name="mjk-contact" content={head.contactEmail} />
@@ -227,6 +240,13 @@ export function Head({ head }: { head: HeadData }) {
           <meta property="og:title" content={head.title} />
           {head.description === null ? null : <meta property="og:description" content={head.description} />}
           <meta property="og:url" content={head.canonical} />
+          {head.image === null ? null : (
+            <>
+              <meta property="og:image" content={head.image} />
+              <meta property="og:image:width" content="1200" />
+              <meta property="og:image:height" content="630" />
+            </>
+          )}
           <meta property="og:locale" content={OG_LOCALE[head.locale]} />
           <meta property="og:locale:alternate" content={OG_LOCALE[other]} />
         </>
