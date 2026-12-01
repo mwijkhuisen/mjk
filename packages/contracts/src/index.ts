@@ -14,6 +14,7 @@ export * from './auth.ts';
 export * from './common.ts';
 export * from './commons.ts';
 export * from './errors.ts';
+export * from './geo.ts';
 export * from './media.ts';
 export * from './moderation.ts';
 export * from './museum-reports.ts';
