@@ -23,6 +23,7 @@ test('sign up by invite, sign in by code, set a password, sign in by password', 
 
   // 1. Sign-up: the invite arrives in the fragment; the 16+ box and the terms are ticked by hand.
   await page.goto(`/inloggen#uitnodiging=${invite}`);
+  expect(await page.context().cookies()).toEqual([]); // P3d criterion 8: nothing before the sign-in
   await expect(page.getByLabel(t('field_invite'))).toHaveValue(invite);
   await page.getByLabel(t('field_email'), { exact: true }).fill(email);
   await page.getByLabel(t('field_handle'), { exact: true }).fill(handle);
@@ -44,6 +45,8 @@ test('sign up by invite, sign in by code, set a password, sign in by password', 
   // navigation once the museums have loaded: a full load would abort a fetch, which WebKit logs as "Load failed".
   await expect(page).toHaveURL(/\/welkom$/);
   await expect(page.locator('input[name="museum"]').first()).toBeVisible();
+  // P3d criterion 8: signing in sets exactly one cookie, the session (A§9, A§13.2).
+  expect((await page.context().cookies()).map((c) => c.name)).toEqual(['__Host-mjk_sid']);
   await page
     .getByRole('banner')
     .getByRole('link', { name: t('nav_account') })
