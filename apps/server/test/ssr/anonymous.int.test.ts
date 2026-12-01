@@ -130,7 +130,8 @@ it('renders the review fixture on every review page, one review page per review,
   const slug = cat.named.rijksmuseum.slug;
 
   const museum = await (await get(`/musea/${slug}`)).text();
-  expect(museum).toContain('4,5 van 5'); // the shown mean of 5 and 4
+  // The shown mean of 5 and 4, large, then "van 5" beside its star row (P3g).
+  expect(museum).toMatch(/<strong class="score-mean">4,5<\/strong>.*?van 5/s);
   expect(museum).toContain('2 beoordelingen');
   expect(museum).toContain(`href="/musea/${slug}/reviews"`);
   expect(/"aggregateRating":\{[^}]*"ratingValue":4\.5[^}]*"ratingCount":2/.test(museum)).toBe(true);
@@ -147,7 +148,7 @@ it('renders the review fixture on every review page, one review page per review,
   expect(one.status).toBe(200);
   const oneHtml = await one.text();
   expect(oneHtml).toContain('<meta name="robots" content="noindex, follow"/>');
-  expect(oneHtml).toContain('Visited on 12 September 2026');
+  expect(oneHtml).toContain('Visited in September 2026');
   const undated = await (await get(`/musea/${slug}/reviews`)).text();
   expect(undated).toMatch(/Bezocht(<!-- -->)? · /); // the second review has no visit date (N2)
 

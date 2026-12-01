@@ -29,7 +29,7 @@ for (const locale of LOCALES) {
     const ld = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent()) as string);
     expect(ld.name).toBe(name);
     expect(ld.address).toMatchObject({ streetAddress: hostile.street, addressLocality: hostile.place });
-    const facts = page.getByRole('main').locator('dl.facts');
+    const facts = page.getByRole('main').locator('dl.facts').first(); // "Praktisch": the address
     await expect(facts).toContainText(hostile.street as string);
     await expect(facts).toContainText(hostile.place as string);
 
@@ -42,7 +42,8 @@ for (const locale of LOCALES) {
 // P3a criterion 3 (invariant 5): a review body is user text. The seed's R1 holds one whose body is
 // `</script><b>x</b> [x](y)`, a newline, `Tweede regel` and an emoji. It must stay ONE text node in
 // <p class="review-body">: the same text the API stores, no element created from it, the line break kept (CSS's
-// pre-line, never a <br>), in the server's page and in a page the SPA renders after an in-place navigation.
+// pre-line, never a <br>), in the server's pages (the reviews page and the museum page) and in a page the SPA renders
+// after an in-place navigation.
 const R1 = 'museum-catharijneconvent';
 
 for (const locale of LOCALES) {
@@ -79,6 +80,9 @@ for (const locale of LOCALES) {
     );
     await page.goto(`${museumPath(locale, R1)}/reviews`);
     await noElement();
+    // P3g: the museum page shows its two newest reviews, so the body is on the museum page too.
+    await page.goto(museumPath(locale, R1));
+    await noElement();
     await page.unroute('**/assets/entry-client-*.js');
 
     // 2. The SPA: from the museum page, "Lees de reviews" navigates in place (no reload) and the page renders from a
@@ -88,7 +92,7 @@ for (const locale of LOCALES) {
     await page.evaluate(() => {
       (window as unknown as { __spa: number }).__spa = 1;
     });
-    await page.getByRole('link', { name: msg.review_read?.replace(' ({count})', '') as string }).click();
+    await page.getByRole('link', { name: msg.review_read_one as string }).click();
     await expect(page).toHaveURL(new RegExp(`${museumPath(locale, R1)}/reviews$`));
     await noElement();
     expect(

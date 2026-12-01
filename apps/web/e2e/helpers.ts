@@ -303,13 +303,14 @@ export async function signUpMember(page: Page, request: APIRequestContext, handl
   return name;
 }
 
-/** On a museum page: logs a visit (as review-prompt.spec does) and opens the review form from its prompt. */
+/**
+ * On a museum page: logs a visit in one tap ("Ik ben hier geweest": a member who has just signed up has none) and opens
+ * the review form from the panel that answers, as review-prompt.spec does.
+ */
 export async function openReviewForm(page: Page, slug: string) {
   await page.goto(museumPath('nl', slug));
-  const name = (await page.getByRole('heading', { level: 1 }).textContent()) ?? '';
-  await page.getByLabel(t('marks_visit_date')).fill('2026-10-01');
-  await page.getByRole('button', { name: t('marks_visit_submit') }).click();
-  await page.getByRole('button', { name: t('review_mine_prompt').replace('{name}', name) }).click();
+  await page.getByRole('button', { name: t('marks_visit_one') }).click();
+  await page.getByRole('button', { name: t('marks_visit_review') }).click();
   const form = page.locator('form.review-form');
   await expect(form).toBeVisible();
   return form;
@@ -346,10 +347,11 @@ export function testPhoto(seed: number): Buffer {
 const POLICY_MUSEUMS = ['scheepvaartmuseum-bergen-op-zoom', 'beeldhouwkunstmuseum-woerden'];
 
 /**
- * Three museums only this PR's specs touch (reports and curation), found through the public API: the first by name that
- * are not the hostile or a photo museum, have no rating (so no review spec reads them) and whose name no neighbour
- * shares (the admin search then has one link of that name). The name order never moves, whatever other specs review.
- * Index 0 and 1 are the two engines' report museums, 2 is the curation spec's.
+ * Four museums only these specs touch, found through the public API: the first by name that are not the hostile or a
+ * photo museum, have no rating (so no review spec reads them) and whose name no neighbour shares (the admin search then
+ * has one link of that name). The name order never moves, whatever other specs review. Index 0 and 1 are the two
+ * engines' report museums, 2 is the curation spec's, 3 is where review-prompt.spec logs its one-step visit (a member's
+ * own visit, so both engines may use it; a review there ranks it after the first three at most, never among them).
  */
 export async function spareMuseums(request: APIRequestContext): Promise<{ slug: string; name: string }[]> {
   const list = (await (await request.get(`${PUBLIC_URL}/api/v1/museums?sort=name&limit=50`)).json()) as {
@@ -363,8 +365,8 @@ export async function spareMuseums(request: APIRequestContext): Promise<{ slug: 
       all[i - 1]?.name !== m.name &&
       all[i + 1]?.name !== m.name,
   );
-  if (spare.length < 3) throw new Error('fewer than three spare museums in the first 50 by name');
-  return spare.slice(0, 3);
+  if (spare.length < 4) throw new Error('fewer than four spare museums in the first 50 by name');
+  return spare.slice(0, 4);
 }
 
 /** A museum's public detail (the API a fresh page load reads), for the fields the museum page does not print. */
@@ -373,3 +375,48 @@ export const publicDetail = async (request: APIRequestContext, slug: string) =>
     admission_adult_cents: number | null;
     photo_policy: 'allowed' | 'no_flash' | 'forbidden' | 'unknown';
   };
+
+export const TAP = 44;
+export const PHONE = { width: 390, height: 844 };
+export const LAPTOP = { width: 1280, height: 720 };
+
+type Box = { text: string; width: number; height: number };
+
+/**
+ * The visible tap targets inside `scope`: buttons, text-like form controls, `summary` and stand-alone links (a link
+ * that is all of its block's text; one inside running text is exempt). Checkboxes and radios are their labels' business.
+ */
+export async function targetsIn(page: Page, scope: string): Promise<Box[]> {
+  return page.evaluate((sel) => {
+    const out: Box[] = [];
+    const targets = document.querySelectorAll(
+      `${sel} :is(button, a, summary, select, textarea, input:not([type="hidden"], [type="checkbox"], [type="radio"]))`,
+    );
+    for (const el of targets) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0 || !el.checkVisibility()) continue;
+      const own = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+      const block = (el.parentElement?.textContent ?? '').replace(/\s+/g, ' ').trim();
+      if (el.tagName === 'A' && block !== own) continue; // a link inside running text
+      out.push({ text: own.slice(0, 30) || el.tagName, width: r.width, height: r.height });
+    }
+    return out;
+  }, scope);
+}
+
+/** No sideways scroll and every target of `scope` 44 px or more, at a phone's and a laptop's width. */
+export async function expectFits(page: Page, scope: string, where: string): Promise<void> {
+  const before = page.viewportSize();
+  for (const size of [PHONE, LAPTOP]) {
+    await page.setViewportSize(size);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(wide, `${where} at ${size.width}: scrolls sideways`).toBe(false);
+    const list = await targetsIn(page, scope);
+    expect(list.length, `${where} at ${size.width}: some targets`).toBeGreaterThan(0);
+    for (const b of list) {
+      expect(b.width, `${where} at ${size.width}: "${b.text}" width`).toBeGreaterThanOrEqual(TAP - 0.01);
+      expect(b.height, `${where} at ${size.width}: "${b.text}" height`).toBeGreaterThanOrEqual(TAP - 0.01);
+    }
+  }
+  if (before) await page.setViewportSize(before);
+}

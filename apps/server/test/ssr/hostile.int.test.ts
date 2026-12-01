@@ -158,12 +158,16 @@ it('the sitemap lists the hostile slug', async () => {
 });
 
 describe.each([
-  ['museum reviews nl', `/musea/${HOSTILE_SLUG}/reviews`],
-  ['museum reviews en', `/en/museums/${HOSTILE_SLUG}/reviews`],
-  ['single review nl', () => `/reviews/${reviewId}`],
-  ['single review en', () => `/en/reviews/${reviewId}`],
-  ['profile', '/u/hostile_rev'],
-] as const)('the hostile review on the %s page (P3a)', (_name, path) => {
+  // P3g: the museum page shows the museum's two newest reviews, so its body is on this page too.
+  // The third column: the page also carries a JSON-LD block (the museum page's).
+  ['museum nl', `/musea/${HOSTILE_SLUG}`, true],
+  ['museum en', `/en/museums/${HOSTILE_SLUG}`, true],
+  ['museum reviews nl', `/musea/${HOSTILE_SLUG}/reviews`, false],
+  ['museum reviews en', `/en/museums/${HOSTILE_SLUG}/reviews`, false],
+  ['single review nl', () => `/reviews/${reviewId}`, false],
+  ['single review en', () => `/en/reviews/${reviewId}`, false],
+  ['profile', '/u/hostile_rev', false],
+] as const)('the hostile review on the %s page (P3a)', (_name, path, ld) => {
   let html: string;
   beforeAll(async () => {
     const r = await app.request(`http://mjk.test${typeof path === 'function' ? path() : path}`);
@@ -188,7 +192,10 @@ describe.each([
 
   it('has exactly the two data blocks as inline scripts', () => {
     const scripts = [...html.matchAll(/<script\b([^>]*)>/g)].map((m) => (m[1] as string).trim());
-    expect(scripts.filter((a) => !/\bsrc=/.test(a)).sort()).toEqual(['type="application/json" id="mjk-state"']);
+    expect(scripts.filter((a) => !/\bsrc=/.test(a)).sort()).toEqual([
+      'type="application/json" id="mjk-state"',
+      ...(ld ? ['type="application/ld+json"'] : []),
+    ]);
   });
 
   it('holds the body in mjk-state as JSON escapes only, and JSON.parse gives the exact text back', () => {
@@ -215,6 +222,6 @@ it('the hostile museum page holds only the score in JSON-LD, never a review text
   });
   expect(Object.keys(ld).filter((k) => /review/i.test(k))).toEqual([]);
   expect(text).not.toContain('Tweede regel');
-  // The page itself shows the score, not the review.
-  expect(html).not.toContain('review-body');
+  // The page itself shows the score and, since P3g, the review card: the body is in the markup, never in the JSON-LD.
+  expect(html).toContain('review-body');
 });

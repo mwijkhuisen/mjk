@@ -16,7 +16,7 @@
 ## Decision
 
 - **One review per member per museum** (D13), editable at any time. Earlier versions go to `review_revision` (for moderation, never public), and the review shows "bewerkt op <date>".
-- **Tied to a visit** (D17): a review cites one of the member's visits to that museum, shown as "Bezocht op <date>" ("Bezocht" if undated). Visits are self-declared. Deleting the cited visit asks the member to pick another one or delete the review.
+- **Tied to a visit** (D17): a review cites one of the member's visits to that museum, shown as "Bezocht op <date>" ("Bezocht" if undated). From P3g the review card shows the month, "Bezocht in <month>" (the design; owner, P3g Q2), while the API still serves the full date (P3a N2), so the review form keeps saying the date is public. Visits are self-declared. Deleting the cited visit asks the member to pick another one or delete the review.
 - **Scores** (A§11): overall 1–5 stars, required, which drives every average. Optional aspects 1–5: collection, presentation, kid-friendly, accessibility, facilities, value for money (D13; the final list, owner, P3a Q1). An aspect mean shows from 3 ratings (owner, P3a Q2).
 - **Text:** optional, plain (line breaks only), any language, ≤ 5,000 characters. Up to 10 photos (ADR-0008).
 - **Ranking:** the museum page shows the plain mean and the count. Lists order by the Bayesian average `(C·m + Σ ratings) / (C + n)`, with C = 5 and m = the global mean of visible ratings [U tune after the beta] [U beta: with C = 5 a single 5-star review still outranks a 4.6 average when m > 4.5; P3a kept C = 5 (owner, Q3) and the beta tunes it]. The worker recomputes `museum_stats` in a debounced job.

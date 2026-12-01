@@ -105,7 +105,7 @@ test('@photos a new member`s pending photos: one approved and public, one reject
     const created = member.waitForResponse(
       (r) => r.request().method() === 'POST' && r.url().endsWith('/api/v1/reviews'),
     );
-    await form.getByRole('button', { name: t('action_save'), exact: true }).click();
+    await form.getByRole('button', { name: t('review_form_submit'), exact: true }).click();
     expect((await created).status()).toBe(201);
     await expect(form).toHaveCount(0);
 
@@ -326,7 +326,7 @@ test.describe('@posting', () => {
         .getByRole('group', { name: t('review_form_rating') })
         .getByLabel(stars(2))
         .check();
-      const save = form.getByRole('button', { name: t('action_save'), exact: true });
+      const save = form.getByRole('button', { name: t('review_form_submit'), exact: true });
       const answer = () =>
         member.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/v1/reviews'));
 

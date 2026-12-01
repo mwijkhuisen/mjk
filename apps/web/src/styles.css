@@ -7,16 +7,19 @@
  *   content  .card .card-list .facts (dl of div > dt + dd) .badge
  *   card     .museum-card (.museum-card__body .museum-card__name .museum-card__place) .mk-pill .mk-line (.mk-line--left|unknown)
  *            .card-score__star .marks-slot--compact .marks-toggle (P3f)
+ *   reviews  .star-choice (--on) .choice-value .review-aspects-more .review-head .review-avatar .review-footer (P3g WP3)
+ *            .stars .star-row (.star-row__off .star-row__on) .score-head .score-mean .score-aspects (a <meter> each) .card-score (P3g)
  *   controls .button .button--quiet .link-button .field .field__hint .field__error .form-error .check .code-input
  *            .hp (the honeypot, off-screen) .filters (.filters__search .filters-panel .filters-panel__button .filters-panel__body
  *            .filters-panel__heading .filters-panel__checks .filters-panel__actions .filters-panel__clear) .catalogue (.catalogue__results)
  *            .chips .results-line (.results-line__total) .sort (.sort__label) .pager (.pager__position .pager__next) .outlines-credit (P3f)
  *   account  .session-list .badge--current .reauth .notice (and altcha-widget's tokens)
  *   map      .map-region .map-region__canvas .map-card .near-me__list
- *   marks    .marks-slot .marks-filter-slot .marks-legend .visit-slot .badge--visited .marks-filter (a member's own marks on public pages, P2c)
+ *   marks    .marks-slot .marks-filter-slot .marks-legend .badge--visited .marks-filter (a member's own marks on public pages, P2c)
+ *            .museum-page .museum-hero .fact-line .visit-actions .visit-panel (.visit-panel__status .visit-panel__stamp) .visit-form (the museum page, P3g)
  *   curation .report-change .status--attention .status--ok (P3c)
  *   imagery  .thumb .ink--art|history|natural_history|science_technology|ethnology|other .place (.place__other .place__own
- *            .place__ring .place__dot) .province-defs (P3f)
+ *            .place__ring .place__dot) .province-defs (P3f) .visit-stamp (.visit-stamp__date--undated) (P3g)
  *   utility  .muted .visually-hidden .icon .scroll
  * Dark theme: the colour block inside the prefers-color-scheme media query. When the toggle arrives
  * (P3a), repeat that block under `:root[data-theme="dark"]` and give the media block
@@ -905,11 +908,6 @@ html:not([data-member]) .marks-legend {
   min-height: 0;
   margin-bottom: 0;
 }
-/* No reserved height: the visit form is the last thing in the museum article, so only the footer moves when
-   it appears, and every anonymous visitor would otherwise see 22rem of nothing. */
-.visit-slot {
-  min-height: 0;
-}
 .marks-filter {
   display: flex;
   flex-wrap: wrap;
@@ -1203,23 +1201,113 @@ html[data-hide-ratings] .fold:not([data-open]) > .fold-show {
   gap: var(--space-2);
   min-height: var(--tap);
 }
-/* P3a WP6: scores and reviews. The stars are decorative (the rating is text beside them); the filled ones use
-   the star token, the empty ones the star-off token. The review body is ONE text node: its line breaks come
-   from CSS, never from markup. */
+/* P3g WP3: the star radios. The radio covers its 48 px label (a click lands on the input, which stays focusable and
+   keyboard-native); the SVG star is drawn under it, filled up to the chosen value. */
+.star-choice {
+  position: relative;
+  display: inline-block;
+  width: 48px;
+  height: 48px;
+}
+.star-choice > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.star-choice > svg {
+  display: block;
+  fill: none;
+  stroke: var(--color-star-off);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.star-choice--on > svg {
+  fill: var(--color-star);
+  stroke: var(--color-star);
+}
+.star-choice > input:focus-visible + svg {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
+.choice-value {
+  margin-inline-start: var(--space-2);
+}
+/* The summary stays a list item, so it keeps the disclosure marker that says it opens; the padding makes it 44 px. */
+.review-aspects-more > summary {
+  min-height: var(--tap);
+  padding-block: calc((var(--tap) - 1lh) / 2);
+  cursor: pointer;
+}
+/* P3a WP6, P3g WP2: scores and reviews. The stars are an SVG row beside the rating as visible text; the filled
+   ones use the star token, the empty outlines the star-off token. The aspects are <meter>s filled in the star
+   token. The review body is ONE text node: its line breaks come from CSS, never from markup. */
 .stars {
-  color: var(--color-star);
-  letter-spacing: 0.1em;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   white-space: nowrap;
 }
-.stars-off {
-  color: var(--color-star-off);
+.star-row {
+  flex: none;
+  vertical-align: middle;
 }
-.score-mean strong {
+.star-row__off {
+  fill: none;
+  stroke: var(--color-star-off);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.star-row__on {
+  fill: var(--color-star);
+  stroke: var(--color-star);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.score-mean {
   font-size: var(--font-size-xl);
   font-variant-numeric: tabular-nums;
 }
+.score-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
 .score-aspects {
   max-width: 28rem;
+}
+.score-aspects meter {
+  appearance: none;
+  width: 10rem;
+  max-width: 100%;
+  height: 10px;
+  vertical-align: middle;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: var(--color-surface-sunken);
+}
+/* The track is the meter's inner height (10px less its border, under border-box): taller, it overflows the
+   border in WebKit; left to 100%, Chromium draws a half-height fill (both checked in Playwright 1.65.1). */
+.score-aspects meter::-webkit-meter-bar {
+  height: 8px;
+  border: none;
+  border-radius: 999px;
+  background: var(--color-surface-sunken);
+}
+.score-aspects meter::-webkit-meter-optimum-value,
+.score-aspects meter::-webkit-meter-suboptimum-value,
+.score-aspects meter::-webkit-meter-even-less-good-value {
+  border-radius: 999px;
+  background: var(--color-star);
+}
+.score-aspects meter::-moz-meter-bar {
+  border-radius: 999px;
+  background: var(--color-star);
 }
 .card-score {
   align-items: center;
@@ -1256,6 +1344,31 @@ html[data-hide-ratings] .fold:not([data-open]) > .fold-show {
 }
 .review-meta {
   margin: 0;
+}
+.review-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.review-avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--color-border);
+  font-weight: 700;
+}
+.review-avatar .icon {
+  width: 24px;
+  height: 24px;
+}
+.review-footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
 }
 
 /* Photos (P3b) */
@@ -1356,6 +1469,29 @@ html[data-hide-ratings] .fold:not([data-open]) > .fold-show {
 }
 .ink--other {
   color: var(--color-ink-blue);
+}
+/* the visit stamp (P3g WP1): an inked postmark drawn in currentcolor, so .ink--* colours it */
+.visit-stamp {
+  display: block;
+  flex: none;
+  height: 92px;
+  width: 92px;
+}
+.visit-stamp circle,
+.visit-stamp path {
+  fill: none;
+  stroke: currentcolor;
+}
+.visit-stamp .visit-stamp__dot {
+  fill: currentcolor;
+  stroke: none;
+}
+.visit-stamp text {
+  fill: currentcolor;
+  font-family: inherit;
+}
+.visit-stamp .visit-stamp__date--undated {
+  fill: var(--color-text-muted);
 }
 .place__other {
   fill: none;
@@ -1487,4 +1623,76 @@ html[data-member] .museum-card {
 }
 .marks-toggle[aria-pressed="true"] .icon {
   fill: currentcolor;
+}
+
+/* The museum page (P3g WP4). The hero is the Commons image or the card's fallback at hero size. The member's two
+   slots keep the room of their usual first state for a member (the server and the first client render show the
+   same empty box, A§15.1) and none for a visitor without the signed-in hint, like the filters' slot (display: none,
+   so not even the stack's gap stays): the actions one row of buttons, two on a phone where the two wrap; the own
+   review its heading and one button. A taller state (a form, a written review) follows the member's own action. */
+.museum-hero {
+  max-width: 40rem;
+}
+.museum-hero .thumb {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+}
+.visit-actions {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-height: var(--tap);
+}
+@media (max-width: 40rem) {
+  .visit-actions {
+    min-height: calc(2 * var(--tap) + var(--space-2));
+  }
+}
+.my-review-slot {
+  min-height: calc(var(--font-size-lg) * var(--line-height-lg) + var(--space-4) + var(--tap));
+}
+html:not([data-member]) .visit-actions,
+html:not([data-member]) .my-review-slot {
+  display: none;
+}
+.fact-line {
+  display: block; /* an address line of its own, with no <br> for user text to sit beside */
+}
+/* A link that stands alone on its line is a 44 px target (a link inside running text is not touched): on the museum
+   page, and the score summary's and the heading's links on the reviews page too. */
+.visit-actions a,
+.score-summary p > a,
+.page h1 > a,
+.museum-page > section > p > a,
+.museum-page .facts dd > a,
+.museum-page .fold-body > p > a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--tap);
+}
+.visit-actions .button[aria-pressed="true"] .icon {
+  fill: currentcolor;
+}
+.visit-panel {
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+.visit-panel__status {
+  margin: 0;
+  font-weight: 600;
+}
+.visit-panel__stamp {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.visit-panel__stamp p {
+  margin: 0;
+}
+.visit-form {
+  max-width: 32rem;
 }

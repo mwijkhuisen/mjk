@@ -40,6 +40,11 @@ P3f (the catalogue in the new design; issue #66) built:
 - the filters in a `<details>` behind "Filters · n" (a side column from 64rem under `@supports selector(::details-content)`), the chips, the sort links, the pager and the CBS credit line;
 - the search and province pages with the list's filters (`KEPT`, `chipsOf`, `sortHrefs`, `clearHref`, `pageHref` in `lib/routes.ts`) and the search field's `<datalist>` from `GET /museums/suggest`.
 
+P3g (the museum page in the new design; issue #67) built:
+- the museum page in the design's order (`routes/Museum.tsx`): the Commons image with its credit or `MuseumThumb` at hero size, name, place, status (`MuseumkaartStatus long`), the member's two actions, the closure note, the description unless it only repeats the place (`components/museum/description.ts`, owner Q3), "Praktisch" (address, the adult price with its check date, categories, website, map link), the score, the member's review, the two newest reviews (a second `mjk-state` key, `apiPath.museumReviewsLatest`: `/reviews?limit=2`), "Meer gegevens" and "Meld een wijziging";
+- the one-step visit (`VisitActions` in `components/museum/MuseumMarks.tsx`): one `POST /me/visits` with `visited_on: null`, then a panel with the stamp, "Geef een beoordeling", "Datum of notitie aanpassen" (`PATCH`) and "Niet nu"; a visited museum gets "Bezocht", the passport link and "Nog een bezoek" (a date-and-note form, because only one undated visit per museum exists; owner Q1); member-only, the slot collapses without `html[data-member]` (owner Q4); `MarkSlot` is the cards' compact toggle only;
+- `components/passport/VisitStamp.tsx` (`turnOf` from the visit id, `textPath` arc, ink per category), the SVG `StarRow` with a clipped fraction, the aspect `<meter>`s, the review form's star-drawn native radios with the aspects in a `<details>`, and the review card (initials, "Bezocht in <month>", owner Q2; footer with permalink, how-we-check and report).
+
 Later commands below arrive with their phases. An added passkey sends a fixed notice to the account's address (`mail_notice` with `notice: passkey_added`, owner 2026-11-27). The "confirm it's you" panel offers re-authentication with one of the member's own passkeys (`POST /auth/passkey/reauth/options|verify`: the member's credentials only, a session-bound challenge, a new session for the same member).
 
 ## Commands
@@ -301,3 +306,12 @@ Proven in P3f (the catalogue):
 - **`<use href="#…">` into a hidden defs `<svg>`** resolves in Chromium and WebKit when the defs svg is zero-size and absolutely positioned (never `display: none`); the defs paths carry no `fill` or `stroke`, so the `<use>` classes style them, and `vector-effect="non-scaling-stroke"` keeps the strokes in screen pixels.
 - **Biome 2.6 refuses a duplicate CSS property** (`noDuplicateProperties`), so there is no cascade fallback: write the modern value alone (`1lh` for the card name's 44 px hit area, Safari 16.4+).
 - **A migration timestamp is checked against `main` again when the PR is updated,** not only when it is named: P3f's `20261204000001` came before P3d's `20261205000001…3`, merged meanwhile, so it became `20261206000001` (unapplied anywhere, the content and its pin unchanged).
+
+Proven in P3g (the museum page):
+
+- **A styled `<meter>`** (Playwright 1.65.1, Chromium and WebKit): `appearance: none` on the meter, the track in `::-webkit-meter-bar`, the fill in the three `::-webkit-meter-*-value` states and `::-moz-meter-bar`. The track's height must be the meter's inner height (8 px for a 10 px meter with a 1 px border under the global `border-box`): at 10 px WebKit pushes it over the bottom border, at `height: 100%` Chromium draws a half-height fill. Firefox is [U the owner's desktop check].
+- **React 19.3's `useId` gives `_R_…_` ids,** valid in `url(#…)` and `href="#…"`, so SVG clip paths and `textPath`s take their ids from it (stable across SSR and hydration, unique per stamp or star row). `build.test.ts`'s "fetches nothing" scan lets a same-document `url(#id)` through and nothing else.
+- **Node's ICU and WebKit disagree on short Dutch month names,** so the stamp's date never goes through `Intl`: `stamp_months` holds the twelve abbreviations in one message, split by the component.
+- **A radio drawn as a star stays a real radio:** the input stretched over its 48 px label at `opacity: 0` keeps the native arrow keys and Playwright's `check()` (a 1 px visually-hidden clip would not take the click); the visually hidden "4 van 5" stays its name.
+- **Only one undated visit per museum** (`UNIQUE NULLS NOT DISTINCT`): a second one-step visit answers 409, so "Nog een bezoek" asks for a date, and a stale first tap falls into that form (owner Q1).
+- **Biome's `noDescendingSpecificity` is a warning, not a failure:** `pnpm check` stays green with it, so read Biome's output. A block that overrides earlier components' rules goes after them (the museum page's block is last in `styles.css`).

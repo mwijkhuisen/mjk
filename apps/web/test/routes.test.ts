@@ -279,7 +279,13 @@ describe('apiPathsOf', () => {
     ['/', ['/api/v1/provinces', '/api/v1/mk-list']],
     ['/musea', ['/api/v1/museums', '/api/v1/provinces']],
     ['/musea?province=NL-NH&q=x', ['/api/v1/museums?q=x&province=NL-NH', '/api/v1/provinces']],
-    ['/en/museums/kroller-muller-museum-otterlo', ['/api/v1/museums/kroller-muller-museum-otterlo']],
+    [
+      '/en/museums/kroller-muller-museum-otterlo',
+      [
+        '/api/v1/museums/kroller-muller-museum-otterlo',
+        '/api/v1/museums/kroller-muller-museum-otterlo/reviews?limit=2',
+      ],
+    ],
     ['/provincie/noord-holland?cursor=abc', ['/api/v1/provinces', '/api/v1/museums?province=NL-NH&cursor=abc']],
     ['/zoeken', []],
     ['/zoeken?q=rijks', ['/api/v1/museums?q=rijks', '/api/v1/provinces']],

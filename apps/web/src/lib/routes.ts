@@ -242,6 +242,8 @@ export const apiPath = {
   user: (handle: string) => `/api/v1/users/${handle}`,
   /** A museum's reviews, newest first (P3a); `?cursor=` pages it. */
   museumReviews: (slug: string) => `/api/v1/museums/${slug}/reviews`,
+  /** The museum page's two newest reviews (P3g): its own key, so the full list's key stays the reviews page's. */
+  museumReviewsLatest: (slug: string) => `/api/v1/museums/${slug}/reviews?limit=2`,
   review: (id: string) => `/api/v1/reviews/${id}`,
   /** A member's public reviews, newest first (P3a). */
   userReviews: (handle: string) => `/api/v1/users/${handle}/reviews`,
@@ -263,7 +265,7 @@ export function apiPathsOf(route: Route): readonly string[] {
     case 'map':
       return [apiPath.museums(route.query), apiPath.provinces];
     case 'museum':
-      return [apiPath.museum(route.slug)];
+      return [apiPath.museum(route.slug), apiPath.museumReviewsLatest(route.slug)];
     case 'museum-reviews':
       return [apiPath.museum(route.slug), apiPath.museumReviews(route.slug)];
     case 'review':

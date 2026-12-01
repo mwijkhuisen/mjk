@@ -81,23 +81,44 @@ describe('a review card', () => {
     expect(card).not.toContain('Prijs-kwaliteit');
   });
 
-  it('gives the rating as text and hides the glyphs from assistive technology', () => {
+  it('gives the rating as visible text and hides the stars from assistive technology', () => {
     const card = html(<ReviewCard review={review({ rating: 4 })} locale="nl" />);
-    expect(card).toContain('<span class="visually-hidden">4 van 5</span>');
-    expect(card).toContain('<span aria-hidden="true">★★★★<span class="stars-off">★</span></span>');
+    expect(card).toContain('<span>4 van 5</span>');
+    expect(card).toContain('class="star-row"');
     expect(html(<ReviewCard review={review({ rating: 4 })} locale="en" />, 'en')).toContain('4 out of 5');
   });
 
-  it('says "Bezocht op <full date>", or only "Bezocht" without a date (N2, A§11), and when it was edited', () => {
+  it('says "Bezocht in <month>", or only "Bezocht" without a date (N2, A§11), and when it was edited', () => {
     const dated = html(<ReviewCard review={review({ edited_at: '2026-10-05T08:00:00.000Z' })} locale="nl" />);
-    expect(dated).toContain('Bezocht op 12 september 2026');
+    expect(dated).toContain('Bezocht in september 2026');
+    expect(dated).not.toContain('12 september');
     expect(dated).toContain('Geschreven op 1 oktober 2026');
     expect(dated).toContain('bewerkt op 5 oktober 2026');
     const undated = html(<ReviewCard review={review({ visited_on: null })} locale="nl" />);
     expect(undated).toContain('Bezocht ·');
-    expect(undated).not.toContain('Bezocht op');
+    expect(undated).not.toContain('Bezocht in');
     expect(undated).not.toContain('bewerkt');
-    expect(html(<ReviewCard review={review()} locale="en" />, 'en')).toContain('Visited on 12 September 2026');
+    expect(html(<ReviewCard review={review()} locale="en" />, 'en')).toContain('Visited in September 2026');
+  });
+
+  it('shows initials (aria-hidden), the user icon without a name, and a footer with no vote or comment buttons', () => {
+    const author = { handle: 'jan_v', display_name: 'Jan de Vries', active: true, former_member: false };
+    expect(html(<ReviewCard review={review({ author })} locale="nl" />)).toContain(
+      '<span class="review-avatar" aria-hidden="true">JV</span>',
+    );
+    const former = { handle: null, display_name: null, active: false, former_member: true };
+    const none = { handle: null, display_name: null, active: true, former_member: false };
+    for (const a of [former, none]) {
+      expect(html(<ReviewCard review={review({ author: a })} locale="nl" />)).toMatch(
+        /<span class="review-avatar" aria-hidden="true"><svg class="icon"/,
+      );
+    }
+    const card = html(<ReviewCard review={review()} locale="nl" />);
+    const footer = card.slice(card.indexOf('review-footer'));
+    expect(footer).toContain('href="/reviews/0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b"');
+    expect(footer).toContain('class="howcheck"');
+    expect(footer).toContain('href="/melden?item=review');
+    expect(footer).not.toContain('<button');
   });
 
   it('sits in a fold of its own museum, links to its page, and names the museum only where asked', () => {

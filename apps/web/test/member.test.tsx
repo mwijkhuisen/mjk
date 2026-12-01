@@ -1,6 +1,7 @@
+import type { MuseumDetail } from '@mjk/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MarkSlot, VisitForm } from '../src/components/museum/MuseumMarks.tsx';
+import { MarkSlot, VisitActions } from '../src/components/museum/MuseumMarks.tsx';
 import { clearHint, hasHint, loadMarks, setHint, setWishlisted, useMarks } from '../src/lib/member.ts';
 
 // The member hint and the marks store (A§15.1). `localStorage` is a stub (Vitest turns Web Storage
@@ -170,7 +171,12 @@ describe('the wishlist button', () => {
 describe('the markup is the same for everyone', () => {
   it('renders empty slots and no form until the marks are there', () => {
     stubStorage({ 'mjk-member': '1' });
-    expect(renderToStaticMarkup(<MarkSlot museumId={A} name="Een museum" />)).toBe('<div class="marks-slot"></div>');
-    expect(renderToStaticMarkup(<VisitForm museumId={A} />)).toBe('<div class="visit-slot"></div>');
+    expect(renderToStaticMarkup(<MarkSlot museumId={A} name="Een museum" />)).toBe(
+      '<div class="marks-slot marks-slot--compact"></div>',
+    );
+    // The museum page's two actions: only the id is read before the marks are there.
+    expect(renderToStaticMarkup(<VisitActions museum={{ id: A } as MuseumDetail} locale="nl" />)).toBe(
+      '<div class="visit-actions"></div>',
+    );
   });
 });

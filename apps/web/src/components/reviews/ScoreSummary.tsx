@@ -1,11 +1,13 @@
 import type { Aspect, MuseumDetail } from '@mjk/contracts';
 import { ASPECTS } from '@mjk/contracts';
+import { useId } from 'react';
 import { formatMean } from '../../lib/format.ts';
 import { Link } from '../../lib/router.tsx';
 import { type Locale, pathOf } from '../../lib/routes.ts';
 import { m } from '../../paraglide/messages.js';
 import { HowWeCheck } from './HowWeCheck.tsx';
 import { RatingFold } from './RatingFold.tsx';
+import { StarRow } from './Stars.tsx';
 
 const ASPECT_LABEL: Record<Aspect, () => string> = {
   collection: m.score_aspect_collection,
@@ -35,6 +37,7 @@ export function ScoreSummary({
   readSlug?: string;
 }) {
   const { rating_count: count, rating_mean: mean } = museum;
+  const id = useId();
   return (
     <div className="score-summary stack">
       {count === 0 || mean === null ? (
@@ -42,22 +45,25 @@ export function ScoreSummary({
       ) : (
         <RatingFold museumId={museum.id}>
           <div className="stack">
-            <p className="score-mean">
-              <strong>{m.score_mean({ mean: formatMean(mean, locale) })}</strong>{' '}
-              <span className="muted">{countText(count)}</span>
+            <p className="score-head">
+              <strong className="score-mean">{formatMean(mean, locale)}</strong> <StarRow value={mean} />{' '}
+              <span className="muted">
+                {m.score_out_of()} · {countText(count)}
+              </span>
             </p>
             <dl className="facts score-aspects">
               {ASPECTS.map((a) => {
                 const { mean: aspectMean, count: aspectCount } = museum.aspects[a];
                 return (
                   <div key={a}>
-                    <dt>{ASPECT_LABEL[a]()}</dt>
+                    <dt id={`${id}-${a}`}>{ASPECT_LABEL[a]()}</dt>
                     <dd>
                       {aspectMean === null ? (
                         <span className="muted">{m.score_few()}</span>
                       ) : (
                         <>
-                          {m.score_mean({ mean: formatMean(aspectMean, locale) })}{' '}
+                          <meter min={0} max={5} value={aspectMean} aria-labelledby={`${id}-${a}`} />{' '}
+                          <strong>{formatMean(aspectMean, locale)}</strong>{' '}
                           <span className="muted">({aspectCount})</span>
                         </>
                       )}
@@ -69,7 +75,7 @@ export function ScoreSummary({
             {readSlug === undefined ? null : (
               <p>
                 <Link href={pathOf({ page: 'museum-reviews', locale, slug: readSlug })}>
-                  {m.review_read({ count: String(count) })}
+                  {count === 1 ? m.review_read_one() : m.review_read({ count: String(count) })}
                 </Link>
               </p>
             )}
