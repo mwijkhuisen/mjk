@@ -78,7 +78,7 @@ Shared-stack pins are F1's as of today (its `package.json` files, which are newe
 | Auth | `node:crypto` (`argon2()`, HMAC, random bytes), @simplewebauthn/server 14.0.3 + @simplewebauthn/browser 14.0.0 (P2b), altcha-lib 2.8.0 + altcha 3.5.0 (`/dist/external`) | Own code (ADR-0007) |
 | Email | Lettermint HTTPS API through `fetch` | `Mailer` interface with a fake for tests |
 | Backups | restic 0.19.1 (built from source, Waterheight's pattern), `pg_dump` 18 | ADR-0011, A§17.6 |
-| Edge | Caddy 2.11.9, cloudflared 2026.11.0, Cloudflare Access (Free), R2 (EU jurisdiction), Cloudflare DNS | Own tunnel (ADR-0004) |
+| Edge | Caddy 2.11.9, cloudflared 2026.11.1, Cloudflare Access (Free), R2 (EU jurisdiction), Cloudflare DNS | Own tunnel (ADR-0004) |
 | Images | Build `node:26.13.1-trixie-slim`; runtime `gcr.io/distroless/cc-debian13:nonroot` plus the build stage's own `node` binary (and `libatomic.so.1`, copied by an `ldd` diff against the runtime rootfs), so Node is exactly the tested version (not `distroless/nodejs26-debian13`); backup image: the server image plus `pg_dump` 18.6 (12 libraries, copied from `postgres:18.6-trixie`) and restic 0.19.1 (built on `golang:1.25.14-trixie` from a sha256-pinned tarball); web `caddy:2.11.9-alpine`; `postgres:18.6-trixie`; `cloudflare/cloudflared:2026.11.0`; CI only: `mcr.microsoft.com/playwright:v1.64.1-noble`, Chainguard MinIO. All pinned by digest | sharp's prebuilt binaries need glibc, which distroless Debian 13 has [U P3b] |
 
 ### Reused / dropped / added vs F1 and Waterheight
@@ -939,7 +939,7 @@ Copied into CLAUDE.md and quoted in every build and review prompt (Waterheight's
 | `worker` | mjk-server `worker` | 512m / 1.0 (P3b: sharp moved to `media`; the tiles child's GOMEMLIMIT is 300MiB) [U box] | `mjk-egress`, `mjk-db` |
 | `media` (P3b) | mjk-server `media` | 768m / 1.0, `pids_limit` 256, `fsize` 64 MB (sharp, one photo at a time, each in a fresh child; the CI e2e stack's peak was 225 MB with the bomb and two 1200 × 800 photos; locally, P3b review, one child's peak RSS was 0.33 GB for a 7,000 × 7,000 PNG and 0.38 GB for an 8,000 × 6,000 JPEG with EXIF orientation 6, about 3.5 s each, and neither wrote a temporary file: both decoded under a 64 MB `RLIMIT_FSIZE`, so `fsize` needs no `VIPS_DISC_THRESHOLD`; Node ignores SIGXFSZ, so a write past the limit would be `EFBIG` and `media_decode_failed`, not a kill) [U box: a 24 MP photo's peak on the VM] | none (`network_mode: none`); no secret, no login, no environment; the `media-work` volume only |
 | `caddy` | mjk-web | 128m / 0.5 | `mjk-edge`, `mjk-tunnel-edge`, `mjk-publish` |
-| `cloudflared` | `cloudflare/cloudflared:2026.11.0` | 256m / 0.5 | `mjk-tunnel`, `mjk-tunnel-edge` |
+| `cloudflared` | `cloudflare/cloudflared:2026.11.1` | 256m / 0.5 | `mjk-tunnel`, `mjk-tunnel-edge` |
 | `migrate` | mjk-server `migrate` (profile `jobs`) | 256m / 0.5 | `mjk-db` |
 | `backup` | `mjk-backup` (profiles `jobs` and `backup`, run by `mjk-backup.service` from `mjk-backup.timer`) | 256m / 0.5 | `mjk-db`, `mjk-backup-egress` |
 | `sync-museums`, `admin` | mjk-server (profile `jobs`) | as `worker` / as `api` | as `worker` / `mjk-db`; secret GIDs per A§17.3 |
