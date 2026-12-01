@@ -15,6 +15,7 @@
 ## Decision
 
 - **Two files, self-hosted:** `apps/web/src/assets/fonts/atkinson-hyperlegible-next-latin-wght.woff2` (34 KB) and `…-latin-ext-wght.woff2` (19 KB), each a variable font for weights 200 to 800, with `OFL.txt` beside them. `styles.css` declares one `@font-face` per file with its `unicode-range` (a Dutch or English page loads only the latin file), `font-weight: 200 800` and `font-display: swap`, so text shows at once in the fallback stack and swaps when the file arrives.
+- **Origin and hashes:** Atkinson Hyperlegible Next version 2.001 (the files' `name` table), upstream `github.com/googlefonts/atkinson-hyperlegible-next`; the exact upstream subset files are not confirmed, so the bytes are as received in #64. sha256 `18b2a1a39a2fa298b0ba5390aca68462669826c90925656f1c1f6796e0e1bbaf` (latin) and `7dae0c6c66af1aec82e096186aeb1f0e6fa36ab8061ed65422f2b7daf4dd93f3` (latin-ext), also in `apps/web/src/assets/fonts/SHA256SUMS`, which `apps/web/test/fonts.test.ts` recomputes: a change to the bytes fails until both are updated.
 - **Served like every other asset:** Vite resolves the two `url()`s in `styles.css` and writes the files as hashed names under `/assets/`, which Caddy already serves with the immutable `Cache-Control` (A§17.2). No `deploy/` change, no preload, no new CSP source.
 - **The fallback** is today's system stack, behind the new family in `--font-sans`.
 - **No italic:** `font-synthesis-style: none` on `html`, and `em`, `i`, `cite`, `dfn`, `var`, `address` are upright; emphasis is bold (`TOKENS.md`).

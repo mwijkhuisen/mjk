@@ -189,6 +189,39 @@ for (const { name, size } of VIEWPORTS) {
   });
 }
 
+// WCAG 2.4.11 with the menu open: focus that leaves the panel closes it, so the panel never covers the focused
+// element; a click on a row still navigates.
+test('at 390 px, Tab past the open menu closes it and a row click still navigates', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto('/musea');
+  const menu = page.locator('details.menu');
+  const summary = page.locator('header.masthead summary');
+  await summary.click();
+  await expect(menu).toHaveAttribute('open', '');
+  await page.locator('.menu__panel a:visible').last().focus();
+  await page.keyboard.press('Tab');
+  await expect(menu).not.toHaveAttribute('open', '');
+  const focused = await page.evaluate(() => {
+    const el = document.activeElement;
+    const header = document.querySelector('header.masthead');
+    if (!el || !header || el === document.body || header.contains(el)) return null;
+    return { top: el.getBoundingClientRect().top, headerBottom: header.getBoundingClientRect().bottom };
+  });
+  expect(focused, 'focus left the header').not.toBeNull();
+  expect(focused?.top ?? 0).toBeGreaterThanOrEqual((focused?.headerBottom ?? 0) - 0.5);
+
+  await page.goto('/');
+  await summary.click();
+  await expect(menu).toHaveAttribute('open', '');
+  await page
+    .locator('.menu__panel')
+    .getByRole('link', { name: t('page_museums'), exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/musea$/);
+  await expect(menu).not.toHaveAttribute('open', '');
+  await expect(page.locator('.menu__panel a[aria-current="page"]')).toHaveText(t('page_museums'));
+});
+
 test('the fonts load and the guard sees no CSP report', async ({ page }) => {
   const font = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('.woff2') && r.status() === 200);
   await page.goto('/');

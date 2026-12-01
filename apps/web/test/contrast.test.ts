@@ -28,6 +28,7 @@ const text = [
   '--color-text',
   '--color-text-muted',
   '--color-link',
+  '--color-accent',
   '--color-mk-participating',
   '--color-mk-left',
   '--color-mk-unknown',

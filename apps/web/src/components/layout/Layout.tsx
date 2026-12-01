@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
+import { type FocusEvent, type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
 import { useConfig } from '../../lib/config.ts';
 import { Link } from '../../lib/router.tsx';
 import { inLocale, type LegalDoc, type Locale, pathOf, type Route } from '../../lib/routes.ts';
@@ -37,7 +37,8 @@ type Item = {
   href: string;
   label: string;
   icon: ReactNode;
-  current: boolean;
+  /** 'page' on the item's own page, 'true' elsewhere in its section (a museum, a province). */
+  current: 'page' | 'true' | undefined;
   audience?: string | undefined;
 };
 
@@ -62,12 +63,13 @@ function sectionOf(route: Route): string | undefined {
 function itemsOf(route: Route): { main: Item[]; account: Item[] } {
   const { locale } = route;
   const here = sectionOf(route);
+  const path = pathOf(route).split('?')[0];
   const item = (key: string, href: string, label: string, icon: ReactNode, audience?: string): Item => ({
     key,
     href,
     label,
     icon,
-    current: here === key,
+    current: here !== key ? undefined : href === path ? 'page' : 'true',
     audience,
   });
   return {
@@ -87,7 +89,7 @@ function itemsOf(route: Route): { main: Item[]; account: Item[] } {
 function NavItem({ item, icon }: { item: Item; icon: boolean }) {
   return (
     <li className={item.audience}>
-      <Link href={item.href} aria-current={item.current ? 'page' : undefined}>
+      <Link href={item.href} aria-current={item.current}>
         {icon ? item.icon : null}
         <span>{item.label}</span>
       </Link>
@@ -115,6 +117,13 @@ export function Layout({ route, children }: { route: Route; children: ReactNode 
     if (e.key !== 'Escape' || !e.currentTarget.open) return;
     e.currentTarget.removeAttribute('open');
     e.currentTarget.querySelector('summary')?.focus();
+  };
+  // Focus that leaves the open menu (Tab past its last row) closes it, so the panel never covers the focused
+  // element (WCAG 2.4.11). Only a target outside counts: a click on a row may blur with no relatedTarget
+  // (WebKit focuses no link on click), and closing then would hide the link before its click lands.
+  const onBlur = (e: FocusEvent<HTMLDetailsElement>) => {
+    const to = e.relatedTarget;
+    if (to instanceof Node && !e.currentTarget.contains(to)) e.currentTarget.removeAttribute('open');
   };
 
   const promises = [m.footer_promise_ads(), m.footer_promise_free(), m.footer_promise_hobby()];
@@ -149,7 +158,7 @@ export function Layout({ route, children }: { route: Route; children: ReactNode 
             <IconSearch />
             <span className="visually-hidden">{m.page_search()}</span>
           </Link>
-          <details className="menu" ref={menu} onKeyDown={onKeyDown}>
+          <details className="menu" ref={menu} onKeyDown={onKeyDown} onBlur={onBlur}>
             <summary className="menu__button">
               <IconMenu className="menu__icon-open" />
               <IconCross className="menu__icon-close" />

@@ -148,9 +148,15 @@
 }
 
 html {
+  /* The scroll offsets clear the sticky header (WCAG 2.4.11), tied to its height. The admin bar
+     (.site-header) wraps and is taller, so the admin host keeps its 6rem. */
+  --scroll-offset: calc(var(--header-height) + 1rem);
   -webkit-text-size-adjust: 100%;
-  scroll-padding-top: 4.5rem;
+  scroll-padding-top: var(--scroll-offset);
   font-synthesis-style: none;
+}
+html:has(.site-header) {
+  --scroll-offset: 6rem;
 }
 
 body {
@@ -181,7 +187,7 @@ h2,
 h3 {
   line-height: var(--line-height-tight);
   margin: 0 0 var(--space-3);
-  scroll-margin-top: 4.5rem;
+  scroll-margin-top: var(--scroll-offset);
 }
 h1 {
   font-size: var(--font-size-xl);
@@ -229,7 +235,7 @@ img {
 :focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
-  scroll-margin-top: 4.5rem;
+  scroll-margin-top: var(--scroll-offset);
 }
 main:focus {
   outline: none;
@@ -378,6 +384,9 @@ main:focus {
   max-height: calc(100dvh - var(--header-height));
   overflow-y: auto;
 }
+.masthead .menu__panel {
+  padding-block: var(--space-2); /* over .masthead ul, so the first and last rows' focus rings are not clipped */
+}
 .menu__panel a {
   display: flex;
   align-items: center;
@@ -385,7 +394,10 @@ main:focus {
   min-height: 3rem;
   padding: 0 var(--space-4);
 }
-.menu__panel a[aria-current="page"] {
+.menu__panel a:focus-visible {
+  outline-offset: -3px; /* inside the full-width row, which the panel's overflow would clip at the sides */
+}
+.menu__panel a[aria-current] {
   font-weight: var(--font-weight-bold);
   background: var(--color-accent-soft);
 }
@@ -403,7 +415,7 @@ main:focus {
   white-space: nowrap;
   border-bottom: 3px solid transparent;
 }
-.masthead__bar a[aria-current="page"] {
+.masthead__bar a[aria-current] {
   font-weight: var(--font-weight-bold);
   border-bottom-color: var(--color-accent);
 }
@@ -564,6 +576,7 @@ html:not([data-member]) .nav-member {
 }
 .facts dd {
   margin: 0;
+  font-variant-numeric: tabular-nums; /* counts and euros (Savings) line up */
 }
 
 .badge {
@@ -1121,7 +1134,7 @@ html[data-hide-ratings] .fold:not([data-open]) > .fold-show {
 .status--attention,
 .status--ok {
   padding-inline-start: var(--space-2);
-  border-inline-start: 4px solid var(--color-mk-participating);
+  border-inline-start: 4px solid var(--color-border-strong); /* green means only the Museumkaart (A§15.5) */
 }
 .status--attention {
   border-inline-start-color: var(--color-danger);

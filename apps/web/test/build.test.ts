@@ -334,6 +334,7 @@ describe('the prefs script (P3a: the rating fold, src/prefs.ts)', () => {
     expect(text).toContain('mjk-member');
     expect(text).toContain('data-member');
     expect(text.match(/getItem\(/g)).toHaveLength(2); // the two keys, nothing more
+    expect(text).not.toMatch(/setItem|removeItem|fetch\(|XMLHttpRequest|sendBeacon|cookie/); // reads only
   });
 
   it('comes right after the two metas of a hydrated document, as a classic script with no async, defer or type', () => {
@@ -471,6 +472,23 @@ describe('the client assets', () => {
     });
     expect(assets.filter((a) => /\.(woff2?|ttf|otf)$/i.test(a.file))).toHaveLength(2);
     console.log(`build scan: font files, the only non-MapLibre url()s in any CSS: ${sizes.join(', ')}`);
+  });
+
+  it('serves only plain SVG drawings: shape elements, no link, handler, style, DOCTYPE or stylesheet', () => {
+    // A served SVG opened at its own URL is a document in the site's origin; a redrawn export must stay inert.
+    const SHAPES = new Set(['svg', 'g', 'path', 'circle', 'rect', 'ellipse', 'line', 'polyline', 'polygon']);
+    const svgs = assets.filter((a) => a.file.endsWith('.svg'));
+    expect(svgs.length).toBeGreaterThan(0);
+    for (const { file, text } of svgs) {
+      for (const m of text.matchAll(/<\/?\s*([A-Za-z][\w:.-]*)/g))
+        expect(SHAPES.has(m[1] ?? ''), `${file}: <${m[1]}>`).toBe(true);
+      expect(text, file).not.toMatch(/href/i);
+      expect(text, file).not.toMatch(/\bon[a-z]+\s*=/i);
+      expect(text, file).not.toMatch(/style/i);
+      expect(text, file).not.toMatch(/<!/);
+      expect(text, file).not.toMatch(/<\?xml-stylesheet/i);
+    }
+    console.log(`build scan: ${svgs.length} served SVG files, shapes only: ${svgs.map((a) => a.file).join(', ')}`);
   });
 
   it('fetches only same-origin relative paths', () => {
