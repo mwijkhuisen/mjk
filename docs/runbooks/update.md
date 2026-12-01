@@ -76,6 +76,8 @@ while :; do printf '%s %s\n' "$(date +%T.%N | cut -c1-12)" "$(curl -s -o /dev/nu
 
 Run it across a deploy (`systemctl start mjk-update.service`) and write the first and last non-`200` times into A§17.2. A pause (slow answers) is fine.
 
+**Strict contracts across a deploy (from P3f):** `MuseumList` requires `offset` and `prev_cursor`, and the contracts refuse unknown keys. During an update the edge may serve a cached `GET /museums` answer (`s-maxage=60`) of the other version, and an open page keeps the old client, so a list page can fail to parse and show the error page for up to a minute; a reload fixes it. Accepted for prelaunch.
+
 ## 5. After a failed deploy
 
 1. Read `journalctl -u mjk-update.service -n 120` for the reason code. `migrate_failed`: `mjkc --profile jobs run --rm -T migrate` shows the dbmate message. `not_healthy`: `mjkc logs --tail 50 <service>` (logs hold fixed codes only).

@@ -2,15 +2,16 @@ import { z } from 'zod';
 
 // The opaque keyset cursor of GET /museums and the review lists (A§14): base64url of compact JSON, in
 // one of four modes. Name mode (`sort=name`, no `q`): the last row's sort key and id. Rank mode (`sort=rank`,
-// no `q`, P3a): its Bayesian score (0 when it has none), sort key and id. Search mode (with `q`): its tier
-// (1 full-text, 2 name trigram, 3 alias trigram), score, sort key and id. Id mode (a review list, newest
+// no `q`, P3a): its Bayesian score (0 when it has none), `g` (true when it is not registered: P3f's tie-break),
+// sort key and id. Search mode (with `q`): its tier (1 full-text, 2 name trigram, 3 alias trigram), score,
+// sort key and id. Id mode (a review list, newest
 // first): the last review's id. Each route checks the mode it expects. Decoding is strict: base64url in its
 // canonical form, JSON, then a strict zod schema per mode, so every value that reaches SQL has been
 // checked first (the 22P02 gotcha: PostgreSQL logs a bad cast's value). A failure is a typed result,
 // never a throw, and never quotes the input.
 
 export type NameCursor = { m: 'n'; k: string; i: string };
-export type RankCursor = { m: 'r'; s: number; k: string; i: string };
+export type RankCursor = { m: 'r'; s: number; g: boolean; k: string; i: string };
 export type SearchCursor = { m: 's'; t: 1 | 2 | 3; s: number; k: string; i: string };
 export type IdCursor = { m: 'i'; i: string };
 export type PageCursor = NameCursor | RankCursor | SearchCursor | IdCursor;
@@ -36,7 +37,7 @@ const id = z.string().regex(UUID_RE);
 
 const score = z.number().finite().min(0);
 const NameSchema = z.strictObject({ m: z.literal('n'), k: key, i: id });
-const RankSchema = z.strictObject({ m: z.literal('r'), s: score, k: key, i: id });
+const RankSchema = z.strictObject({ m: z.literal('r'), s: score, g: z.boolean(), k: key, i: id });
 const IdSchema = z.strictObject({ m: z.literal('i'), i: id });
 const SearchSchema = z.strictObject({
   m: z.literal('s'),
@@ -53,7 +54,7 @@ function jsonOf(c: PageCursor): string {
     case 'n':
       return JSON.stringify({ m: 'n', k: c.k, i: c.i });
     case 'r':
-      return JSON.stringify({ m: 'r', s: normaliseScore(c.s), k: c.k, i: c.i });
+      return JSON.stringify({ m: 'r', s: normaliseScore(c.s), g: c.g, k: c.k, i: c.i });
     case 's':
       return JSON.stringify({ m: 's', t: c.t, s: normaliseScore(c.s), k: c.k, i: c.i });
     case 'i':

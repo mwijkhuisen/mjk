@@ -43,6 +43,13 @@ export type MuseumListItem = z.infer<typeof MuseumListItem>;
 export const MuseumList = z.strictObject({
   items: z.array(MuseumListItem).max(50),
   next_cursor: Cursor.nullable(),
+  /**
+   * The previous page's cursor (P3f): null on the first page and when the previous page is the first one
+   * (`offset > 0` tells the two apart).
+   */
+  prev_cursor: Cursor.nullable(),
+  /** The rows before this page under the same filters (P3f): the pager's "21–40 van 1.336". */
+  offset: z.int().min(0),
   total: z.int().min(0),
 });
 export type MuseumList = z.infer<typeof MuseumList>;

@@ -135,14 +135,21 @@ describe('the Bayesian rank (criterion 4)', () => {
 
   it('rank is the default and pages through the whole catalogue: each museum once, in score order', async () => {
     const stats = (
-      await p.owner.query<{ id: string; sort_name: string; score: number }>(
-        `SELECT m.id, m.sort_name, coalesce(s.bayes_score, 0) AS score
+      await p.owner.query<{ id: string; sort_name: string; score: number; registered: boolean }>(
+        `SELECT m.id, m.sort_name, coalesce(s.bayes_score, 0) AS score, m.registered
            FROM pub_museum m LEFT JOIN pub_museum_stats s ON s.museum_id = m.id`,
       )
     ).rows;
     const byKey = (a: (typeof stats)[number], b: (typeof stats)[number]) =>
       byCodePoint(a.sort_name, b.sort_name) || byCodePoint(a.id, b.id);
-    const want = [...stats].sort((a, b) => b.score - a.score || byKey(a, b)).map((r) => r.id);
+    // P3f (owner Q1): within an equal score (the unrated museums all score m) registered museums come first.
+    const registeredFirst = (a: (typeof stats)[number], b: (typeof stats)[number]) =>
+      Number(b.registered) - Number(a.registered);
+    const want = [...stats].sort((a, b) => b.score - a.score || registeredFirst(a, b) || byKey(a, b)).map((r) => r.id);
+    // The largest tie group (the unrated museums, all at m) mixes both kinds, so the tie-break is exercised.
+    const groups = Map.groupBy(stats, (r) => r.score);
+    const tie = [...groups.values()].reduce((a, b) => (b.length > a.length ? b : a));
+    expect(new Set(tie.map((r) => r.registered)).size).toBe(2);
     for (const params of [{ limit: '33' }, { sort: 'rank', limit: '50' }]) {
       const got = await walk(params);
       expect(got.map((i) => i.id)).toEqual(want);
@@ -158,7 +165,7 @@ describe('the Bayesian rank (criterion 4)', () => {
     const { encodeCursor } = await import('../../src/museums/cursor.ts');
     const id = '00000000-0000-4000-8000-000000000000';
     for (const s of [0, 4.2, 5, 5e-324]) {
-      const page = await listOf({ cursor: encodeCursor({ m: 'r', s, k: 'a', i: id }), limit: '5' });
+      const page = await listOf({ cursor: encodeCursor({ m: 'r', s, g: false, k: 'a', i: id }), limit: '5' });
       // rank order is descending, so a cursor at score 0 (or next to it) has only score-0 museums after it
       expect(page.items.length).toBe(s >= 4.2 ? 5 : 0);
     }
@@ -303,4 +310,26 @@ describe('min_rating and kid_friendly', () => {
     expect(near.items.find((i) => i.id === kidOk.id)).toMatchObject({ rating_count: 3, rating_mean: 3 });
     for (const i of near.items) expect(i.rating_mean === null).toBe(i.rating_count === 0);
   });
+
+  it('the pager goes back across a recompute: prev_cursor reads the anchor score again (P3f)', async () => {
+    // An unrated museum outside `pool` that sits far below the first pages; a 1 moves m down and it below m,
+    // so the first pages keep their order and only shift with m.
+    const low = (
+      await p.owner.query<{ id: string }>(
+        `SELECT m.id FROM museum m JOIN museum_stats s ON s.museum_id = m.id
+          WHERE NOT m.hidden AND m.lat IS NULL AND s.rating_count = 0 ORDER BY m.id DESC LIMIT 1`,
+      )
+    ).rows[0]?.id as string;
+    const p1 = await listOf({ limit: '20' });
+    const p2 = await listOf({ limit: '20', cursor: p1.next_cursor as string });
+    const p3 = await listOf({ limit: '20', cursor: p2.next_cursor as string });
+    expect([p1.offset, p2.offset, p3.offset]).toEqual([0, 20, 40]);
+    expect(p3.prev_cursor).not.toBeNull();
+    await rate(low, 1);
+    await recomputeStats(p.worker);
+    const back = await listOf({ limit: '20', cursor: p3.prev_cursor as string });
+    expect(back.items.map((i) => i.id)).toEqual(p2.items.map((i) => i.id));
+    expect(back.offset).toBe(20);
+    expect(back.prev_cursor).toBeNull();
+  }, 120_000);
 });

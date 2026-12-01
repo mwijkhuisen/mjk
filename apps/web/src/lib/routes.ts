@@ -86,8 +86,10 @@ const KEPT = {
   museums: ['q', 'province', 'municipality', 'category', 'mk', 'min_rating', 'kid_friendly', 'sort', 'limit', 'cursor'],
   // The map page shows the list's filters and the same list.
   map: ['q', 'province', 'municipality', 'category', 'mk', 'min_rating', 'kid_friendly', 'sort', 'limit', 'cursor'],
-  province: ['cursor'],
-  search: ['q', 'cursor'],
+  // The page is the province preset, so `province` is not a parameter here.
+  province: ['q', 'municipality', 'category', 'mk', 'min_rating', 'kid_friendly', 'sort', 'limit', 'cursor'],
+  // With `q` the API orders by relevance and ignores `sort`.
+  search: ['q', 'province', 'municipality', 'category', 'mk', 'min_rating', 'kid_friendly', 'limit', 'cursor'],
 } as const;
 
 /** The parameters of `GET /museums/points` (the contract's PointsQuery: any other one is a 400). */
@@ -269,10 +271,75 @@ export function apiPathsOf(route: Route): readonly string[] {
     case 'province':
       return [apiPath.provinces, apiPath.museums(provinceQuery(route))];
     case 'search':
-      return new URLSearchParams(route.query).has('q') ? [apiPath.museums(route.query)] : [];
+      return new URLSearchParams(route.query).has('q') ? [apiPath.museums(route.query), apiPath.provinces] : [];
     case 'profile':
       return [apiPath.user(route.handle), apiPath.userReviews(route.handle)];
     default:
       return [];
   }
+}
+
+/** The filter parameters, in the order the chips and the filter form list them. */
+export const FILTER_PARAMS = ['q', 'province', 'municipality', 'category', 'mk', 'min_rating', 'kid_friendly'] as const;
+export type FilterParam = (typeof FILTER_PARAMS)[number];
+
+export type ListRoute = Extract<Route, { page: 'museums' | 'map' | 'province' | 'search' }>;
+
+/** The same page with the query edited by `edit`, rebuilt in the page's canonical `KEPT` order. */
+function withEdit(route: ListRoute, edit: (query: URLSearchParams) => void): string {
+  const query = new URLSearchParams(route.query);
+  edit(query);
+  return pathOf({ ...route, query: keep(`?${query}`, KEPT[route.page]) });
+}
+
+/** One removable chip per active filter of a list page; its `href` drops that filter and `cursor`. `q` of a search page is the page, not a chip. */
+export function chipsOf(route: ListRoute): { param: FilterParam; value: string; href: string }[] {
+  const query = new URLSearchParams(route.query);
+  const kept: readonly string[] = KEPT[route.page];
+  return FILTER_PARAMS.flatMap((param) => {
+    const value = query.get(param);
+    if (value === null || !kept.includes(param) || (route.page === 'search' && param === 'q')) return [];
+    return [
+      {
+        param,
+        value,
+        href: withEdit(route, (q) => {
+          q.delete(param);
+          q.delete('cursor');
+        }),
+      },
+    ];
+  });
+}
+
+/** The rank (default, no `sort`) and name links of a list page, and which one is current; null with `q` and on search. */
+export function sortHrefs(route: ListRoute): { rank: string; name: string; current: 'rank' | 'name' } | null {
+  const query = new URLSearchParams(route.query);
+  if (route.page === 'search' || query.has('q')) return null;
+  return {
+    rank: withEdit(route, (q) => {
+      q.delete('sort');
+      q.delete('cursor');
+    }),
+    name: withEdit(route, (q) => {
+      q.set('sort', 'name');
+      q.delete('cursor');
+    }),
+    current: query.get('sort') === 'name' ? 'name' : 'rank',
+  };
+}
+
+/** The page with only its own preset: the bare path, or `q` alone on a search page. */
+export function clearHref(route: ListRoute): string {
+  return withEdit(route, (q) => {
+    for (const name of [...q.keys()]) if (route.page !== 'search' || name !== 'q') q.delete(name);
+  });
+}
+
+/** The same page with `cursor` set, or removed (null: the first page). */
+export function pageHref(route: ListRoute, cursor: string | null): string {
+  return withEdit(route, (q) => {
+    if (cursor === null) q.delete('cursor');
+    else q.set('cursor', cursor);
+  });
 }

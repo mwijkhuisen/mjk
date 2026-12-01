@@ -37,7 +37,7 @@ export function MapPage({ route }: { route: Extract<Route, { page: 'map' }> }) {
       </noscript>
       {client ? <MuseumMap route={route} onView={setView} /> : null}
       <h2 id="museum-list-heading">{m.map_list_heading()}</h2>
-      <MuseumResults list={list} route={route} />
+      <MuseumResults list={list} route={route} provinces={provinces} heading={3} />
     </>
   );
 }

@@ -8,12 +8,15 @@ import { matches } from './search.ts';
 // The catalogue list (A§14): filters combined with AND, keyset paging, `total` under the same filters.
 // Reads only pub_museum and the search function pub_search, so it runs as mjk_api and as mjk_ssr.
 //
-// Order without `q`: `sort=rank` (the default, P3a): (Bayesian score descending, sort_name, id), a museum
-// without a museum_stats row scoring 0; `sort=name`: (sort_name, id). With `q`: (tier, score descending,
-// sort_name, id), whatever `sort` says. No OFFSET: the next page starts after the cursor's row, compared
-// as one row value, so the comparison and the ORDER BY agree. The scores come from the worker's recompute
-// (stats-job.ts); a rank page starts after its anchor's current score, so a recompute between two pages moves
-// only a museum whose order relative to the anchor changed (A§14).
+// Order without `q`: `sort=rank` (the default, P3a): (Bayesian score descending, registered first, sort_name,
+// id), a museum without a museum_stats row scoring 0. Before there are ratings every score is equal, so the
+// default order is registered museums, then the rest, each by name (P3f, owner Q1); `sort=name`: (sort_name,
+// id). sort_name ignores a leading article (mjk_sort_name). With `q`: (tier, score descending, sort_name, id),
+// whatever `sort` says. No OFFSET: the next page starts after the cursor's row, compared as one row value, so
+// the comparison and the ORDER BY agree. The scores come from the worker's recompute (stats-job.ts); a rank
+// page starts after its anchor's current score, so a recompute between two pages moves only a museum whose
+// order relative to the anchor changed (A§14). The pager (P3f) gets `offset`, the rows at or before the
+// cursor's row counted in the total's query, and `prev_cursor`, from the same predicate in reverse order.
 
 /** The cursor is malformed, or belongs to another mode than this request's (search, rank or name). */
 export class InvalidCursor extends Error {
@@ -104,8 +107,9 @@ function after(cursor: ListCursor | null): RawBuilder<unknown> {
     // (each unrated museum scores exactly m), so a stored score would skip or repeat a whole tie group on the next
     // page. Against the anchor's current score only a museum whose order relative to it changed can move. The
     // cursor's score stands in for an anchor that has no stats row (it scored 0) or is hidden now.
+    // The registered flag (`g`) comes from the cursor: it changes only by a sync or by curation.
     const anchor = sql`coalesce((SELECT a.bayes_score FROM pub_museum_stats a WHERE a.museum_id = ${cursor.i}::uuid), ${cursor.s}::float8)`;
-    return sql`(-coalesce(s.bayes_score, 0), m.sort_name, m.id) > (-${anchor}, ${cursor.k}::text, ${cursor.i}::uuid)`;
+    return sql`(-coalesce(s.bayes_score, 0), NOT m.registered, m.sort_name, m.id) > (-${anchor}, ${cursor.g}::boolean, ${cursor.k}::text, ${cursor.i}::uuid)`;
   }
   return sql`(b.tier, -b.score, m.sort_name, m.id) > (${cursor.t}::int, -${cursor.s}::float8, ${cursor.k}::text, ${cursor.i}::uuid)`;
 }
@@ -149,56 +153,72 @@ export async function listPoints(db: Db, p: Omit<ListParams, 'limit' | 'cursor'>
   return { items: rows };
 }
 
-/** One page and the total. `limit + 1` rows are read to know whether another page follows. */
+type Mode = ListCursor['m'];
+
+/** Each mode's order, forward and reversed (the reverse reads the rows at or before a cursor, nearest first). */
+const ORDER: Record<Mode, { forward: RawBuilder<unknown>; reverse: RawBuilder<unknown> }> = {
+  n: { forward: sql`m.sort_name, m.id`, reverse: sql`m.sort_name DESC, m.id DESC` },
+  r: {
+    forward: sql`coalesce(s.bayes_score, 0) DESC, NOT m.registered, m.sort_name, m.id`,
+    reverse: sql`coalesce(s.bayes_score, 0), NOT m.registered DESC, m.sort_name DESC, m.id DESC`,
+  },
+  s: {
+    forward: sql`b.tier, -b.score, m.sort_name, m.id`,
+    reverse: sql`b.tier DESC, -b.score DESC, m.sort_name DESC, m.id DESC`,
+  },
+};
+
+/** The cursor that starts a page right after this row. */
+function cursorAfter(r: Row, mode: Mode): string {
+  if (mode === 'n') return encodeCursor({ m: 'n', k: r.sort_name, i: r.id });
+  if (mode === 'r') return encodeCursor({ m: 'r', s: r.rank_score, g: !r.registered, k: r.sort_name, i: r.id });
+  // The search query always selects the tier and the score.
+  return encodeCursor({ m: 's', t: r.tier ?? 3, s: r.score ?? 0, k: r.sort_name, i: r.id });
+}
+
+/**
+ * One page, the total and the page's position. `limit + 1` rows are read to know whether another page follows;
+ * with a cursor, `limit + 1` rows at or before it, in reverse, give the previous page's cursor.
+ */
 export async function listMuseums(db: Db, p: ListParams): Promise<MuseumList> {
   const sort = p.sort ?? 'rank';
   const cursor = resolveCursor(p.q, sort, p.cursor);
   const where = filters(p);
   const { q } = p;
+  const mode: Mode = q !== undefined ? 's' : sort === 'name' ? 'n' : 'r';
+  const withBest = q === undefined ? sql`` : sql`WITH best AS (${matches(q)})`;
+  const from = q === undefined ? sql`pub_museum m ${STATS}` : sql`best b JOIN pub_museum m ON m.id = b.id ${STATS}`;
+  const columns = q === undefined ? COLUMNS : sql`${COLUMNS}, b.tier, b.score`;
+  const past = sql`(${after(cursor)})`;
   return db
     .transaction()
     .setAccessMode('read only')
     .setIsolationLevel('repeatable read')
     .execute(async (trx) => {
-      let rows: Row[];
-      let total: number;
-      if (q === undefined) {
-        const order =
-          sort === 'name' ? sql`m.sort_name, m.id` : sql`coalesce(s.bayes_score, 0) DESC, m.sort_name, m.id`;
-        rows = (
-          await sql<Row>`SELECT ${COLUMNS} FROM pub_museum m ${STATS}
-            WHERE ${where} AND ${after(cursor)}
-            ORDER BY ${order} LIMIT ${p.limit + 1}`.execute(trx)
-        ).rows;
-        const count = await sql<{ n: string }>`SELECT count(*) AS n FROM pub_museum m ${STATS}
-          WHERE ${where}`.execute(trx);
-        total = Number(count.rows[0]?.n ?? 0);
-      } else {
-        rows = (
-          await sql<Row>`WITH best AS (${matches(q)})
-            SELECT ${COLUMNS}, b.tier, b.score
-            FROM best b JOIN pub_museum m ON m.id = b.id ${STATS}
-            WHERE ${where} AND ${after(cursor)}
-            ORDER BY b.tier, -b.score, m.sort_name, m.id LIMIT ${p.limit + 1}`.execute(trx)
-        ).rows;
-        const count = await sql<{ n: string }>`WITH best AS (${matches(q)})
-          SELECT count(*) AS n FROM best b JOIN pub_museum m ON m.id = b.id ${STATS}
-          WHERE ${where}`.execute(trx);
-        total = Number(count.rows[0]?.n ?? 0);
+      const { rows } = await sql<Row>`${withBest} SELECT ${columns} FROM ${from}
+        WHERE ${where} AND ${past}
+        ORDER BY ${ORDER[mode].forward} LIMIT ${p.limit + 1}`.execute(trx);
+      // NOT on the cursor's row comparison: none of its values is ever null (coalesced score, NOT NULL name and id).
+      const count = await sql<{ n: string; before: string }>`${withBest}
+        SELECT count(*) AS n, count(*) FILTER (WHERE NOT ${past}) AS before FROM ${from}
+        WHERE ${where}`.execute(trx);
+      let prev: string | null = null;
+      if (cursor !== null) {
+        const back = await sql<Row>`${withBest} SELECT ${columns} FROM ${from}
+          WHERE ${where} AND NOT ${past}
+          ORDER BY ${ORDER[mode].reverse} LIMIT ${p.limit + 1}`.execute(trx);
+        const anchor = back.rows[p.limit];
+        if (anchor !== undefined) prev = cursorAfter(anchor, mode);
       }
       const page = rows.slice(0, p.limit);
       const last = page.at(-1);
-      const more = rows.length > p.limit && last !== undefined;
-      let next: string | null = null;
-      if (more) {
-        if (last.tier !== undefined && last.score !== undefined) {
-          next = encodeCursor({ m: 's', t: last.tier, s: last.score, k: last.sort_name, i: last.id });
-        } else if (sort === 'name') {
-          next = encodeCursor({ m: 'n', k: last.sort_name, i: last.id });
-        } else {
-          next = encodeCursor({ m: 'r', s: last.rank_score, k: last.sort_name, i: last.id });
-        }
-      }
-      return { items: page.map(item), next_cursor: next, total };
+      const next = rows.length > p.limit && last !== undefined ? cursorAfter(last, mode) : null;
+      return {
+        items: page.map(item),
+        next_cursor: next,
+        prev_cursor: prev,
+        offset: Number(count.rows[0]?.before ?? 0),
+        total: Number(count.rows[0]?.n ?? 0),
+      };
     });
 }

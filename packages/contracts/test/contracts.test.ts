@@ -77,7 +77,7 @@ const provinces = PROVINCE_CODES.map((code) => ({ code, name_nl: 'x', name_en: '
 const samples: [string, { safeParse: (v: unknown) => { success: boolean } }, unknown][] = [
   ['Healthz', Healthz, { ok: true }],
   ['MuseumListItem', MuseumListItem, item],
-  ['MuseumList', MuseumList, { items: [item], next_cursor: 'abc_-1', total: 1 }],
+  ['MuseumList', MuseumList, { items: [item], next_cursor: 'abc_-1', prev_cursor: 'abc_-0', offset: 20, total: 41 }],
   ['MuseumDetail', MuseumDetail, detail],
   ['Suggest', Suggest, { items: [{ slug: 'a', name: 'A', place: null, municipality_name: null }] }],
   [
@@ -117,7 +117,15 @@ describe('answers', () => {
   });
 
   it('refuses nested unknown keys, bad enums and out-of-range values', () => {
-    expect(MuseumList.safeParse({ items: [{ ...item, x: 1 }], next_cursor: null, total: 0 }).success).toBe(false);
+    expect(
+      MuseumList.safeParse({ items: [{ ...item, x: 1 }], next_cursor: null, prev_cursor: null, offset: 0, total: 0 })
+        .success,
+    ).toBe(false);
+    // P3f: the pager's position is required and never negative.
+    expect(MuseumList.safeParse({ items: [], next_cursor: null, total: 0 }).success).toBe(false);
+    expect(
+      MuseumList.safeParse({ items: [], next_cursor: null, prev_cursor: null, offset: -1, total: 0 }).success,
+    ).toBe(false);
     expect(MuseumListItem.safeParse({ ...item, province_code: 'NL-XX' }).success).toBe(false);
     expect(MuseumListItem.safeParse({ ...item, lat: 40 }).success).toBe(false);
     expect(MuseumDetail.safeParse({ ...detail, admission_adult_cents: 20001 }).success).toBe(false);

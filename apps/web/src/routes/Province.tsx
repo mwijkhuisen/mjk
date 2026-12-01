@@ -1,5 +1,6 @@
 import { MuseumList, Provinces } from '@mjk/contracts';
 import { Loading } from '../components/layout/Layout.tsx';
+import { MuseumFilters } from '../components/museum/MuseumFilters.tsx';
 import { MuseumResults } from '../components/museum/MuseumResults.tsx';
 import { useApi } from '../lib/api.ts';
 import { provinceName } from '../lib/names.ts';
@@ -14,7 +15,12 @@ export function Province({ route }: { route: Extract<Route, { page: 'province' }
   return (
     <>
       <h1>{m.page_province({ province: province ? provinceName(province, route.locale) : '' })}</h1>
-      <MuseumResults list={list} route={route} />
+      <div className="catalogue">
+        <MuseumFilters route={route} provinces={provinces} />
+        <div className="catalogue__results">
+          <MuseumResults list={list} route={route} provinces={provinces} />
+        </div>
+      </div>
     </>
   );
 }

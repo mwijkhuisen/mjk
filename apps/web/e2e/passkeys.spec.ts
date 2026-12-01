@@ -104,9 +104,10 @@ test.describe('with a virtual authenticator', () => {
 
     step = 2;
     // 2. Out, and to the sign-in page. The page arms the autofill request too: with the virtual authenticator it may
-    // sign the member in by itself before the click. Either way the member ends on the account page.
+    // sign the member in by itself before the click. Either way the member ends on the account page. So the first
+    // check accepts the account page too: the autofill can finish before the sign-in heading is seen (CI, PR #79).
     await signOutToSignIn(page);
-    await expect(page.getByRole('heading', { name: t('auth_passkey_heading') })).toBeVisible();
+    await expect(page.getByRole('heading', { name: t('auth_passkey_heading') }).or(signedIn)).toBeVisible();
     const button = page.getByRole('button', { name: t('action_signin_passkey') });
     await expect(signedIn.or(button)).toBeVisible();
     // Give the autofill request a moment to finish by itself; if it does not, the button does the sign-in. A click that

@@ -11,7 +11,8 @@ import { IconBookmark, IconStamp } from '../ui/icons.tsx';
 // same until the browser has the marks: the slot is empty on the server and in the first client
 // render, and a fixed minimum height keeps the card from shifting when it fills.
 
-export function MarkSlot({ museumId, name }: { museumId: string; name: string }) {
+/** `compact` (list cards): the wishlist is a 44 px icon-only toggle, filled while pressed. */
+export function MarkSlot({ museumId, name, compact = false }: { museumId: string; name: string; compact?: boolean }) {
   const marks = useMarks();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -28,7 +29,7 @@ export function MarkSlot({ museumId, name }: { museumId: string; name: string })
     }
   };
   return (
-    <div className="marks-slot">
+    <div className={compact ? 'marks-slot marks-slot--compact' : 'marks-slot'}>
       {marks === undefined ? null : (
         <>
           {marks.visited.has(museumId) ? (
@@ -38,13 +39,14 @@ export function MarkSlot({ museumId, name }: { museumId: string; name: string })
           ) : null}
           <button
             type="button"
-            className="button button--quiet"
+            className={compact ? 'marks-toggle' : 'button button--quiet'}
             aria-pressed={wanted}
             aria-label={m.marks_wishlist_for({ name })}
             disabled={busy}
             onClick={() => void toggle()}
           >
-            {wanted ? <IconBookmark /> : null} {m.marks_wishlist()}
+            {compact || wanted ? <IconBookmark /> : null}
+            {compact ? null : ` ${m.marks_wishlist()}`}
           </button>
           {failed ? (
             <span role="alert" className="form-error">

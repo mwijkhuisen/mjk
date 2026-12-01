@@ -31,6 +31,15 @@ P3d (privacy, terms and account lifecycle; issue #23) built:
 - `admin deletion replay` and the restore test on restic and the CI MinIO;
 - `docs/legal/{art30-register,processors,terms-changelog,assessment}.md` and `docs/runbooks/breach.md`.
 
+P3f (the catalogue in the new design; issue #66) built:
+- the default order before ratings: the rank key `(score, NOT registered, sort_name, id)` with `g` in the rank cursor, and `sort_name` = `mjk_sort_name(name)` (no leading "de", "het", "'t", "’t"; `db/migrations/20261206000001_sort_name.sql`, shared by `pub_museum` and `museum_sort_idx`; owner Q1);
+- the pager's position in `GET /museums`: `offset` and `prev_cursor`;
+- the province outlines: CBS `provincie_gegeneraliseerd` via PDOK (CC BY 4.0, owner Q2), turned offline by `scripts/build-province-outlines.ts` into `apps/web/src/lib/provinces/{outlines,boxes}.ts` with the one projection `projectNl` (`packages/contracts/src/geo.ts`);
+- `CategoryTile`, `PlaceGraphic` (`<use>` of the hidden `ProvinceOutlines` defs) and `MuseumThumb` (the one fallback rule);
+- the card (thumbnail, `h2`/`h3`, place line, the pill only for "Museumkaart geldig", the score line, the icon-only wishlist toggle);
+- the filters in a `<details>` behind "Filters · n" (a side column from 64rem under `@supports selector(::details-content)`), the chips, the sort links, the pager and the CBS credit line;
+- the search and province pages with the list's filters (`KEPT`, `chipsOf`, `sortHrefs`, `clearHref`, `pageHref` in `lib/routes.ts`) and the search field's `<datalist>` from `GET /museums/suggest`.
+
 Later commands below arrive with their phases. An added passkey sends a fixed notice to the account's address (`mail_notice` with `notice: passkey_added`, owner 2026-11-27). The "confirm it's you" panel offers re-authentication with one of the member's own passkeys (`POST /auth/passkey/reauth/options|verify`: the member's credentials only, a session-bound challenge, a new session for the same member).
 
 ## Commands
@@ -280,3 +289,15 @@ Proven in P3d (privacy, terms and account lifecycle):
 - **`pnpm exec` (and so a wrapper around it) is denied in agent sessions,** and so was running `node_modules/.bin/biome` directly: fix Biome's formatting by hand from `pnpm check`'s diff.
 - **A new unsafe `/api/v1` route must be classified** in `apps/server/test/api/terms-gate.int.test.ts` (poster or not), and **a new uuid column** in `apps/server/test/lifecycle/walk.ts` (user, polymorphic or not); both tests fail until it is.
 - **A new A§13.2 row needs a `RETENTION` entry** (`test/retention.test.ts` compares the first column verbatim) and a purge case (`apps/server/test/worker/purge.int.test.ts`).
+
+Proven in P3f (the catalogue):
+
+- **`CREATE OR REPLACE VIEW` replaces the view's options with the ones it names:** every replacement of a `pub_*` view repeats `WITH (security_barrier)`, or the barrier of A§8 is gone (`views.int.test.ts` catches it).
+- **A `BEGIN ATOMIC` SQL function is never inlined,** so an expression index on `mjk_sort_name(name)` matches the view's `sort_name` call as written: `search-explain.int.test.ts` still sees `museum_sort_idx`. Never redefine `mjk_sort_name` in place; a new rule is a new function, view and index in one migration.
+- **`seedCatalogue()` coordinates are synthetic** (municipality centre ± 0.06° lat, ± 0.08° lon; three rows at 52.1/5.1 whatever their province), so a seeded dot can sit in the sea or the next province, in e2e screenshots too. Geometry tests use the recorded `rce/normal` and `wikidata/normal` rows; RCE's municipality name puts Museum Schokland in Kampen (Overijssel) while it lies in Flevoland (the one named exception in `province-outlines.test.ts`).
+- **`backup.int.test.ts` needs `PG_LOG_CONTAINER` locally too:** without it the file fails at load ("PG_LOG_CONTAINER must name the PostgreSQL container"); pass the throw-away container's name.
+- **`<details>` as an always-open side column** (Playwright 1.64.1/1.65.1, Chromium and WebKit): `.filters-panel::details-content { content-visibility: visible; display: block }` with the summary hidden, both inside `@supports selector(::details-content)`, so an older browser keeps the working `<details>`. Never set `open` on the server. Proven in Playwright's Chromium and WebKit only; Firefox (which supports `::details-content` from 143) is [U the owner's desktop check at 1280 px].
+- **`<input list>` with a `<datalist>` raises no CSP report** in Playwright's WebKit under `style-src 'self'` (unlike `<select>`), and the options filled after hydration reach the page (`catalogue.spec.ts`).
+- **`<use href="#…">` into a hidden defs `<svg>`** resolves in Chromium and WebKit when the defs svg is zero-size and absolutely positioned (never `display: none`); the defs paths carry no `fill` or `stroke`, so the `<use>` classes style them, and `vector-effect="non-scaling-stroke"` keeps the strokes in screen pixels.
+- **Biome 2.6 refuses a duplicate CSS property** (`noDuplicateProperties`), so there is no cascade fallback: write the modern value alone (`1lh` for the card name's 44 px hit area, Safari 16.4+).
+- **A migration timestamp is checked against `main` again when the PR is updated,** not only when it is named: P3f's `20261204000001` came before P3d's `20261205000001…3`, merged meanwhile, so it became `20261206000001` (unapplied anywhere, the content and its pin unchanged).

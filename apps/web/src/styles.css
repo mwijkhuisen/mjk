@@ -4,13 +4,19 @@
  *   layout   .skip-link .masthead (.masthead__home .masthead__nav .masthead__bar .masthead__search .masthead__search-phone) .menu
  *            (.menu__button .menu__panel .menu__rule) .nav-visitor .nav-member .site-footer (.site-footer__inner .site-footer__promises
  *            .site-footer__legal .site-footer__links) .site-header .site-nav (the admin's and the home page's) .page .stack .cluster
- *   content  .card .card-list .facts (dl of div > dt + dd) .badge .badge--participating|left|unknown
+ *   content  .card .card-list .facts (dl of div > dt + dd) .badge
+ *   card     .museum-card (.museum-card__body .museum-card__name .museum-card__place) .mk-pill .mk-line (.mk-line--left|unknown)
+ *            .card-score__star .marks-slot--compact .marks-toggle (P3f)
  *   controls .button .button--quiet .link-button .field .field__hint .field__error .form-error .check .code-input
- *            .hp (the honeypot, off-screen) .filters .pager
+ *            .hp (the honeypot, off-screen) .filters (.filters__search .filters-panel .filters-panel__button .filters-panel__body
+ *            .filters-panel__heading .filters-panel__checks .filters-panel__actions .filters-panel__clear) .catalogue (.catalogue__results)
+ *            .chips .results-line (.results-line__total) .sort (.sort__label) .pager (.pager__position .pager__next) .outlines-credit (P3f)
  *   account  .session-list .badge--current .reauth .notice (and altcha-widget's tokens)
  *   map      .map-region .map-region__canvas .map-card .near-me__list
  *   marks    .marks-slot .marks-filter-slot .marks-legend .visit-slot .badge--visited .marks-filter (a member's own marks on public pages, P2c)
  *   curation .report-change .status--attention .status--ok (P3c)
+ *   imagery  .thumb .ink--art|history|natural_history|science_technology|ethnology|other .place (.place__other .place__own
+ *            .place__ring .place__dot) .province-defs (P3f)
  *   utility  .muted .visually-hidden .icon .scroll
  * Dark theme: the colour block inside the prefers-color-scheme media query. When the toggle arrives
  * (P3a), repeat that block under `:root[data-theme="dark"]` and give the media block
@@ -590,15 +596,6 @@ html:not([data-member]) .nav-member {
   font-weight: 600;
   line-height: var(--line-height-tight);
 }
-.badge--participating {
-  color: var(--color-mk-participating);
-}
-.badge--left {
-  color: var(--color-mk-left);
-}
-.badge--unknown {
-  color: var(--color-mk-unknown);
-}
 
 /* controls */
 .button,
@@ -652,11 +649,142 @@ html:not([data-member]) .nav-member {
   padding: var(--space-2) var(--space-3);
 }
 
+/* The filter form (P3f WP4b): the fields sit in a <details> behind "Filters · n" until 64rem, where the panel is
+   always open (a side column inside .catalogue). A browser without ::details-content keeps the working <details>. */
 .filters {
+  margin-bottom: var(--space-4);
+}
+.filters__search {
+  align-items: flex-end;
+  margin-bottom: var(--space-3);
+}
+.filters__search .field {
+  flex: 1 1 16rem;
+}
+.filters-panel__button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: 0 var(--space-4);
+  border: 2px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  font-weight: var(--font-weight-bold);
+  list-style: none;
+  cursor: pointer;
+}
+.filters-panel__button::-webkit-details-marker {
+  display: none;
+}
+.filters-panel__body {
   display: grid;
   grid-template-columns: 1fr;
   gap: var(--space-3);
-  margin-bottom: var(--space-4);
+  padding-top: var(--space-3);
+}
+.filters-panel__heading {
+  display: none;
+  margin: 0;
+}
+.filters-panel__checks {
+  display: grid;
+  gap: 0;
+}
+.filters-panel__checks label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+}
+.filters-panel__checks input {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  accent-color: var(--color-accent);
+}
+.filters-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.filters-panel__clear {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+
+/* The removable filters: a 44 px pill that is a link dropping that one filter. */
+.chips {
+  list-style: none;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.chips a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  background: var(--color-accent-soft);
+  border: 1.5px solid var(--color-accent);
+  border-radius: var(--radius-pill);
+  color: var(--color-text);
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+/* The results line: the count and the two sort links. */
+.results-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  margin-bottom: var(--space-3);
+}
+.results-line__total {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.sort__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+}
+.sort a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-pill);
+}
+.sort a[aria-current="true"] {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
+  text-decoration: none;
+}
+
+.outlines-credit {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
 }
 
 /* forms of the account screens (P2a): hints and errors are tied to the input by aria-describedby */
@@ -835,6 +963,12 @@ altcha-widget {
   min-width: var(--tap);
   padding: 0 var(--space-3);
 }
+.pager__position {
+  font-variant-numeric: tabular-nums;
+}
+.pager__next {
+  margin-left: auto;
+}
 
 /* map */
 .map-region {
@@ -919,8 +1053,12 @@ altcha-widget {
     font-size: var(--font-size-2xl);
   }
   .card-list,
-  .filters {
+  .filters-panel__body {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .filters-panel__checks,
+  .filters-panel__actions {
+    grid-column: 1 / -1;
   }
   .facts > div {
     display: grid;
@@ -939,11 +1077,41 @@ altcha-widget {
   .card-list {
     grid-template-columns: repeat(3, 1fr);
   }
-  .filters {
+  .filters-panel__body {
     grid-template-columns: repeat(4, 1fr);
   }
   .marks-filter-slot {
     min-height: calc(1.6rem + var(--tap));
+  }
+  /* The panel is always open: the summary goes and the content is forced visible. */
+  @supports selector(::details-content) {
+    .filters-panel__button {
+      display: none;
+    }
+    .filters-panel::details-content {
+      content-visibility: visible;
+      display: block;
+    }
+  }
+  /* The list page's two columns: the filters at about 18rem, the results beside them (the map page has none). */
+  .catalogue {
+    display: grid;
+    grid-template-columns: 18rem minmax(0, 1fr);
+    gap: var(--space-5);
+    align-items: start;
+  }
+  .catalogue .filters {
+    margin-bottom: 0;
+  }
+  .catalogue .filters-panel__body {
+    grid-template-columns: 1fr;
+    padding-top: 0;
+  }
+  .catalogue .filters-panel__heading {
+    display: block;
+  }
+  .catalogue .card-list {
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 
@@ -1158,4 +1326,165 @@ html[data-hide-ratings] .fold:not([data-open]) > .fold-show {
   height: 2rem;
   color: var(--color-accent);
   flex: none;
+}
+
+/* museum imagery (P3f WP2): the 84 px thumbnail of a card without a photo, a category tile (.ink--* sets the
+   colour its drawing takes through currentColor) or the province place graphic. The outlines are <use>d from
+   .province-defs, which stays in the layout (zero size, never display: none) so WebKit resolves the <use>. */
+.thumb {
+  width: 84px;
+  height: 84px;
+  flex: none;
+  display: block;
+  border-radius: var(--radius);
+  background: var(--color-surface-sunken);
+}
+.ink--art {
+  color: var(--color-ink-red);
+}
+.ink--history {
+  color: var(--color-ink-ochre);
+}
+.ink--natural_history {
+  color: var(--color-ink-plum);
+}
+.ink--science_technology {
+  color: var(--color-ink-teal);
+}
+.ink--ethnology {
+  color: var(--color-ink-violet);
+}
+.ink--other {
+  color: var(--color-ink-blue);
+}
+.place__other {
+  fill: none;
+  fill-rule: evenodd;
+  stroke: var(--color-border-strong);
+  stroke-opacity: 0.6;
+  stroke-width: 1px;
+}
+.place__own {
+  fill: var(--color-accent);
+  fill-rule: evenodd;
+  fill-opacity: 0.18;
+  stroke: var(--color-accent);
+  stroke-width: 2px;
+}
+.place__ring {
+  fill: var(--color-bg);
+}
+.place__dot {
+  fill: var(--color-accent);
+}
+.province-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+/* museum card (P3f WP3): thumbnail, text column, and for members a 44 px wishlist toggle at the right edge. The
+   toggle sits in the card's corner and the card reserves its column only for a member (the hint is set before
+   first paint), so nothing shifts when the marks load. Only "valid" is a pill; the other statuses are quiet
+   lines. */
+.museum-card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  height: auto;
+}
+html[data-member] .museum-card {
+  padding-right: calc(var(--space-3) + var(--tap) + var(--space-2));
+}
+.museum-card__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3125rem;
+  overflow-wrap: anywhere;
+}
+.museum-card__body > :where(*) {
+  margin: 0;
+}
+.museum-card__name {
+  font-size: 1.125rem;
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
+}
+/* A 44 px hit area around one line of the name: the padding is what the line height (1lh) leaves of --tap. */
+.museum-card__name a {
+  display: block;
+  padding: calc((var(--tap) - 1lh) / 2) 0;
+  margin: calc((var(--tap) - 1lh) / -2) 0;
+}
+.museum-card__place {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+.mk-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border: 1.5px solid currentcolor;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-mk-participating);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-label);
+  line-height: var(--line-height-tight);
+}
+.mk-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-sm);
+}
+.mk-line--left {
+  color: var(--color-mk-left);
+}
+.mk-line--unknown {
+  color: var(--color-mk-unknown);
+}
+.museum-card .card-score {
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  gap: var(--space-2);
+}
+.card-score__star {
+  color: var(--color-star);
+  fill: currentcolor;
+}
+.marks-slot--compact {
+  min-height: 0;
+}
+.marks-slot--compact:empty {
+  display: none;
+}
+.marks-toggle {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+}
+.marks-toggle[aria-pressed="true"] .icon {
+  fill: currentcolor;
 }
