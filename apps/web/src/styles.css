@@ -1626,9 +1626,10 @@ html[data-member] .museum-card {
 }
 
 /* The museum page (P3g WP4). The hero is the Commons image or the card's fallback at hero size. The member's two
-   actions keep one row of room for a member (the server and the first client render show the same empty box) and
-   none for a visitor without the signed-in hint, like the filters' slot (display: none, so not even the
-   stack's gap stays). */
+   slots keep the room of their usual first state for a member (the server and the first client render show the
+   same empty box, A§15.1) and none for a visitor without the signed-in hint, like the filters' slot (display: none,
+   so not even the stack's gap stays): the actions one row of buttons, two on a phone where the two wrap; the own
+   review its heading and one button. A taller state (a form, a written review) follows the member's own action. */
 .museum-hero {
   max-width: 40rem;
 }
@@ -1639,10 +1640,20 @@ html[data-member] .museum-card {
 }
 .visit-actions {
   display: grid;
+  align-content: start;
   gap: var(--space-3);
   min-height: var(--tap);
 }
-html:not([data-member]) .visit-actions {
+@media (max-width: 40rem) {
+  .visit-actions {
+    min-height: calc(2 * var(--tap) + var(--space-2));
+  }
+}
+.my-review-slot {
+  min-height: calc(var(--font-size-lg) * var(--line-height-lg) + var(--space-4) + var(--tap));
+}
+html:not([data-member]) .visit-actions,
+html:not([data-member]) .my-review-slot {
   display: none;
 }
 .fact-line {
@@ -1654,7 +1665,8 @@ html:not([data-member]) .visit-actions {
 .score-summary p > a,
 .page h1 > a,
 .museum-page > section > p > a,
-.museum-page .facts dd > a {
+.museum-page .facts dd > a,
+.museum-page .fold-body > p > a {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);

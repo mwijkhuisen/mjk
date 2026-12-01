@@ -74,9 +74,9 @@ describe('ReviewForm (server render)', () => {
 });
 
 describe('MyReviewSlot (server render)', () => {
-  it('renders nothing', () => {
+  it('renders only its empty wrapper, which keeps the room of a member (A§15.1)', () => {
     expect(renderToStaticMarkup(<MyReviewSlot museum={{ ...museum, closed_on: null } as never} locale="nl" />)).toBe(
-      '',
+      '<div class="my-review-slot"></div>',
     );
   });
 });

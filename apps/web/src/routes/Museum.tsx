@@ -11,6 +11,7 @@ import { MuseumThumb, ProvinceOutlines } from '../components/museum/PlaceGraphic
 import { PROVINCE_NAME, provinceSlugOf } from '../components/museum/provinces.ts';
 import { ReportChange } from '../components/museum/ReportChange.tsx';
 import { MyReviewSlot } from '../components/reviews/MyReviewSlot.tsx';
+import { RatingFold } from '../components/reviews/RatingFold.tsx';
 import { ReviewCard } from '../components/reviews/ReviewCard.tsx';
 import { ScoreSummary } from '../components/reviews/ScoreSummary.tsx';
 import { IconBuilding, IconExternal, IconMapPin } from '../components/ui/icons.tsx';
@@ -81,8 +82,14 @@ export function Museum({ route }: { route: Extract<Route, { page: 'museum' }> })
   return (
     <article className="stack museum-page">
       <div className="museum-hero">
-        <ProvinceOutlines />
-        {museum.image === null ? <MuseumThumb museum={museum} /> : <MuseumImage image={museum.image} museum={name} />}
+        {museum.image === null ? (
+          <>
+            <ProvinceOutlines />
+            <MuseumThumb museum={museum} />
+          </>
+        ) : (
+          <MuseumImage image={museum.image} museum={name} />
+        )}
       </div>
       <h1>{name}</h1>
       {museum.place === null ? null : (
@@ -168,11 +175,14 @@ export function Museum({ route }: { route: Extract<Route, { page: 'museum' }> })
             ))}
           </ul>
           {latest.next_cursor === null ? null : (
-            <p>
-              <Link href={pathOf({ page: 'museum-reviews', locale, slug: museum.slug })}>
-                {m.review_read_all({ count: String(museum.rating_count) })}
-              </Link>
-            </p>
+            // The count is folded with the scores (A§11).
+            <RatingFold museumId={museum.id}>
+              <p>
+                <Link href={pathOf({ page: 'museum-reviews', locale, slug: museum.slug })}>
+                  {m.review_read_all({ count: String(museum.rating_count) })}
+                </Link>
+              </p>
+            </RatingFold>
           )}
         </section>
       )}

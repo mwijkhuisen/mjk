@@ -167,7 +167,7 @@ export function VisitActions({ museum, locale }: { museum: MuseumDetail; locale:
   const [form, setForm] = useState<'none' | 'change' | 'again'>('none');
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   // Focus follows the user's action: the status line when a panel opens, the button that opened a form when it closes.
   const [opened, setOpened] = useState(0);
   const [back, setBack] = useState<{ n: number; to: 'change' | 'again' } | null>(null);
@@ -191,7 +191,7 @@ export function VisitActions({ museum, locale }: { museum: MuseumDetail; locale:
   };
   const logOne = async () => {
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     try {
       logged(await sendJson('POST', '/api/v1/me/visits', { museum_id: museum.id, visited_on: null }, Visit));
     } catch (error) {
@@ -199,7 +199,7 @@ export function VisitActions({ museum, locale }: { museum: MuseumDetail; locale:
       if (error instanceof ApiError && error.status === 409) {
         setNotice(m.marks_visit_duplicate());
         setForm('again');
-      } else setFailed(true);
+      } else setFailed(describeError(error, 'plain').text); // a 401 or a 429 has its own text
     } finally {
       setBusy(false);
     }
@@ -339,11 +339,11 @@ export function VisitActions({ museum, locale }: { museum: MuseumDetail; locale:
               </button>
             )}
             {wishlist}
-            {failed ? (
+            {failed === null ? null : (
               <span role="alert" className="form-error">
-                {m.marks_failed()}
+                {failed}
               </span>
-            ) : null}
+            )}
           </div>
         </>
       )}

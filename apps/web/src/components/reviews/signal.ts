@@ -22,18 +22,20 @@ export const dismissVisit = () => set({ visitId: null });
 export const openReview = () => set({ open: state.open + 1 });
 export const setHasReview = (hasReview: boolean) => set({ hasReview });
 export const resetSignal = () => set({ visitId: null, hasReview: false });
+/** The store as it is now, outside a render: a slot notes `open` when it mounts. */
+export const currentSignal = (): State => state;
+/**
+ * Whether the form was asked for since the slot mounted. `open` only grows, so a request made on an earlier museum
+ * page (the page remounts per path, App's `Boundary key`) is below the slot's mark and never opens its form.
+ */
+export const openAsked = (open: number, mark: number): boolean => open > mark;
 
 const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => void listeners.delete(l);
 };
 const empty: State = { visitId: null, visits: 0, hasReview: false, open: 0 };
-export const useReviewSignal = (): State =>
-  useSyncExternalStore(
-    subscribe,
-    () => state,
-    () => empty,
-  );
+export const useReviewSignal = (): State => useSyncExternalStore(subscribe, currentSignal, () => empty);
 
 const ZONE = 'Europe/Amsterdam';
 /** `closed_on` on or before today in the Netherlands: no new review, no edit (A§11). */

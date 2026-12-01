@@ -37,9 +37,11 @@ for (const size of VIEWPORTS) {
         ),
       );
       expect(tops).toEqual([...tops].sort((a, b) => a - b));
-      // The two actions are for members: a visitor's slot is not there at all.
-      expect(await page.locator('.visit-actions').evaluate((el) => getComputedStyle(el).display)).toBe('none');
-      expect(await page.locator('.visit-actions').evaluate((el) => el.getBoundingClientRect().height)).toBe(0);
+      // The two actions and the own review are for members: a visitor's slots are not there at all.
+      for (const slot of ['.visit-actions', '.my-review-slot']) {
+        expect(await page.locator(slot).evaluate((el) => getComputedStyle(el).display), slot).toBe('none');
+        expect(await page.locator(slot).evaluate((el) => el.getBoundingClientRect().height), slot).toBe(0);
+      }
       await expectFits(page, 'main', 'the museum page with reviews');
       expect((await (await request.get(museumPath('nl', R2))).text()).includes(' style=')).toBe(false);
     });
@@ -84,4 +86,9 @@ test('the fold hides the stars, the numbers and the review cards of an unvisited
     for (const el of found) await expect(el, hidden).toBeHidden();
   }
   await expect(page.locator('.fold-show').first()).toBeVisible();
+  // R2 has three reviews, so "Lees alle 3 reviews" renders: its count is folded too (A§11).
+  await page.goto(museumPath('nl', R2));
+  const all = page.getByRole('link', { name: t('review_read_all').replace('{count}', '3'), includeHidden: true });
+  await expect(all).toHaveCount(1);
+  await expect(all).toBeHidden();
 });

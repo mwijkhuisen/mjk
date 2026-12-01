@@ -15,11 +15,12 @@ import { m } from '../../paraglide/messages.js';
 import { OwnPhotoView, photoAlt } from '../photos/Picture.tsx';
 import { ReviewForm } from './ReviewForm.tsx';
 import { Stars } from './Stars.tsx';
-import { isClosed, resetSignal, setHasReview, useReviewSignal } from './signal.ts';
+import { currentSignal, isClosed, openAsked, resetSignal, setHasReview, useReviewSignal } from './signal.ts';
 
 // The member's own review of this museum on its page (P3a): "Beoordeel <museum>" or their review with edit and
 // delete, read from GET /me/museums/:slug once the marks say a member is signed in. Empty on the server and in the
-// first client render, like MarkSlot (A§15.1). A closed museum is read-only: no create, no edit; delete stays.
+// first client render, like MarkSlot (A§15.1), inside a wrapper that keeps a member's room for it (styles.css). A
+// closed museum is read-only: no create, no edit; delete stays.
 
 const ASPECT_LABEL: Record<Aspect, () => string> = {
   collection: () => m.review_form_aspect_collection(),
@@ -30,13 +31,26 @@ const ASPECT_LABEL: Record<Aspect, () => string> = {
   value_for_money: () => m.review_form_aspect_value_for_money(),
 };
 
-export function MyReviewSlot({ museum, locale }: { museum: MuseumDetail; locale: Locale }) {
+type Props = { museum: MuseumDetail; locale: Locale };
+
+export function MyReviewSlot(props: Props) {
+  return (
+    <div className="my-review-slot">
+      <MyReview {...props} />
+    </div>
+  );
+}
+
+function MyReview({ museum, locale }: Props) {
   const marks = useMarks();
   const signal = useReviewSignal();
   const [mine, setMine] = useState<MemberMuseum | undefined>(undefined);
   const [mode, setMode] = useState<'view' | 'create' | 'edit'>('view');
   const [failed, setFailed] = useState(false);
   const section = useRef<HTMLElement>(null);
+  // Only a request made while this slot is mounted opens its form; the store outlives the page (M2 of PR 82).
+  const mark = useRef(currentSignal().open);
+  const asked = openAsked(signal.open, mark.current);
   const signedIn = marks !== undefined;
   const closed = isClosed(museum.closed_on);
 
@@ -56,8 +70,9 @@ export function MyReviewSlot({ museum, locale }: { museum: MuseumDetail; locale:
   }, [signedIn, load, signal.visits]);
   useEffect(() => () => resetSignal(), []);
   // The visit panel's "Geef een beoordeling" asks for the form.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: signal.open is the trigger
   useEffect(() => {
-    if (signal.open > 0 && !closed) setMode('create');
+    if (asked && !closed) setMode('create');
   }, [signal.open, closed]);
 
   // The visit panel's "Geef een beoordeling" opens the form: its heading takes the focus once it is rendered, which
@@ -66,8 +81,9 @@ export function MyReviewSlot({ museum, locale }: { museum: MuseumDetail; locale:
     mode !== 'view' &&
     mine !== undefined &&
     (signal.visitId === null || mine.visits.some((v) => v.id === signal.visitId));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: signal.open is the trigger
   useEffect(() => {
-    if (formShown && signal.open > 0) section.current?.querySelector<HTMLElement>('.review-form h3')?.focus();
+    if (formShown && asked) section.current?.querySelector<HTMLElement>('.review-form h3')?.focus();
   }, [formShown, signal.open]);
 
   if (!signedIn) return null;

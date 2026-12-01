@@ -295,6 +295,7 @@ describe('the museum page', () => {
 
     it('requests nothing from a Wikimedia host: no src or srcset names one', () => {
       const html = render('/musea/voorbeeld-museum', detail({ image: image() }));
+      expect(html, 'no outline defs beside an image').not.toContain('class="province-defs"');
       const urls = [...html.matchAll(/(?:src|srcSet)="([^"]*)"/g)].map((x) => x[1] as string);
       expect(urls.length).toBeGreaterThan(0);
       expect(urls.join(' ')).not.toMatch(/wikimedia|wikipedia/);
@@ -394,9 +395,10 @@ describe('the museum page in the P3g order', () => {
       '<h2 id="museum-practical">Praktisch</h2>',
       'Entree volwassene',
       '<h2 id="museum-score">',
+      '<div class="my-review-slot"></div>',
       '<h2 id="museum-reviews">Reviews</h2>',
       'Tweede review.',
-      'Lees alle 12 reviews',
+      '<div class="fold"><div class="fold-body" tabindex="-1"><p><a href="/musea/voorbeeld-museum/reviews">Lees alle 12 reviews',
       '<h2 id="museum-facts">Meer gegevens</h2>',
     ]);
     expect(html).toContain('Foto: Jane Doe');
