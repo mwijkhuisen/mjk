@@ -1,8 +1,9 @@
+import { Readable } from 'node:stream';
 import { EmptyQuery, ExportFile, ExportItem, ExportList } from '@mjk/contracts';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { BUCKETS, enforce, hit, userKey } from '../../auth/limiter.ts';
-import { EXPORT_FILES, readBundleFile } from '../../passport/export/files.ts';
+import { EXPORT_FILES, openBundleFile } from '../../passport/export/files.ts';
 import { DATA_EXPORT_JOB } from '../../passport/export/job.ts';
 import { enqueueIn } from '../../worker/queue.ts';
 import type { ApiApp, ApiDeps } from '../app.ts';
@@ -22,6 +23,7 @@ const CONTENT_TYPE: Readonly<Record<ExportFile, string>> = {
   'export.json': 'application/json; charset=utf-8',
   'visits.csv': 'text/csv; charset=utf-8',
   'wishlist.csv': 'text/csv; charset=utf-8',
+  'photos.zip': 'application/zip',
 };
 
 type Row = { id: string; state: ExportItem['state']; created_at: Date; expires_at: Date | null; live: boolean };
@@ -98,9 +100,10 @@ export function mountMeExports(v1: ApiApp, deps: ApiDeps): void {
     if (own.rows.length === 0) throw new ApiError('not_found');
     if (deps.exportsDir === undefined) throw new ApiError('unavailable');
     // The path is built from the validated uuid and the enum only.
-    const body = await readBundleFile(deps.exportsDir, id, file.data);
-    if (body === undefined) throw new ApiError('not_found');
-    return c.body(new Uint8Array(body), 200, {
+    const found = await openBundleFile(deps.exportsDir, id, file.data);
+    if (found === undefined) throw new ApiError('not_found');
+    return c.body(Readable.toWeb(found.stream) as ReadableStream, 200, {
+      'Content-Length': String(found.size),
       'Content-Type': CONTENT_TYPE[file.data],
       'Content-Disposition': `attachment; filename="${file.data}"`,
       'Cache-Control': CACHE_PRIVATE,

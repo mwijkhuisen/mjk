@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -104,7 +104,7 @@ describe('the export routes', () => {
     expect((await list(u.token)).map((i) => i.files)).toEqual([[]]);
     await setRow(item.id, `state = 'ready', expires_at = now() + interval '1 hour'`);
     expect(await list(u.token)).toMatchObject([
-      { id: item.id, state: 'ready', files: ['export.json', 'visits.csv', 'wishlist.csv'] },
+      { id: item.id, state: 'ready', files: ['export.json', 'visits.csv', 'wishlist.csv', 'photos.zip'] },
     ]);
     await setRow(item.id, `expires_at = now() - interval '1 second'`);
     expect(await list(u.token)).toMatchObject([{ id: item.id, state: 'ready', files: [] }]);
@@ -136,5 +136,48 @@ describe('the export routes', () => {
     expect(text).not.toContain(item.id);
     expect(text).not.toContain('visits.csv');
     expect(text).toContain('/me/exports/:id/:file');
+  });
+});
+
+describe('downloading a bundle file (P3d)', () => {
+  /** A ready export of a new member with the given file written straight into its bundle directory. */
+  async function readyWith(file: string, bytes: Buffer) {
+    const u = await member();
+    const item = (await (await request(u.token)).json()) as Item;
+    await setRow(item.id, `state = 'ready', expires_at = now() + interval '1 hour'`);
+    mkdirSync(join(dir, item.id), { mode: 0o700 });
+    writeFileSync(join(dir, item.id, file), bytes);
+    return { u, id: item.id };
+  }
+
+  it('photos.zip downloads as application/zip with its exact bytes, for its member only', async () => {
+    const zip = Buffer.from('PK\u0005\u0006'.padEnd(22, '\0'), 'latin1');
+    const { u, id } = await readyWith('photos.zip', zip);
+    const r = await app.call(`/me/exports/${id}/photos.zip`, { token: u.token });
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-type')).toBe('application/zip');
+    expect(r.headers.get('content-length')).toBe('22');
+    expect(r.headers.get('content-disposition')).toBe('attachment; filename="photos.zip"');
+    expect(r.headers.get('cache-control')).toBe('private, no-store');
+    expect(Buffer.from(await r.arrayBuffer()).equals(zip)).toBe(true);
+    expect((await app.call(`/me/exports/${id}/photos.zip`, { token: (await member()).token })).status).toBe(404);
+  });
+
+  it('is a 404 once the export expires or when it is not ready', async () => {
+    const { u, id } = await readyWith('photos.zip', Buffer.from('x'));
+    await setRow(id, `expires_at = now() - interval '1 second'`);
+    expect((await app.call(`/me/exports/${id}/photos.zip`, { token: u.token })).status).toBe(404);
+    await setRow(id, `state = 'failed', expires_at = NULL`);
+    expect((await app.call(`/me/exports/${id}/photos.zip`, { token: u.token })).status).toBe(404);
+  });
+
+  it('streams a 40 MiB file with its length and content', async () => {
+    const big = Buffer.alloc(40 * 1024 * 1024);
+    for (let i = 0; i < big.length; i += 4096) big.writeUInt32LE(i / 4096, i);
+    const { u, id } = await readyWith('photos.zip', big);
+    const r = await app.call(`/me/exports/${id}/photos.zip`, { token: u.token });
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-length')).toBe(String(big.length));
+    expect(Buffer.from(await r.arrayBuffer()).equals(big)).toBe(true);
   });
 });

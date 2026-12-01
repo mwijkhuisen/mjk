@@ -64,10 +64,10 @@ export async function removeOriginal(dir: string, id: string): Promise<void> {
 
 const DIR_FLAGS = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
 const FILE_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
-const at = (dir: FileHandle, name: string) => `/proc/self/fd/${dir.fd}/${name}`;
+export const at = (dir: FileHandle, name: string) => `/proc/self/fd/${dir.fd}/${name}`;
 
 /** A regular file of exactly `size` bytes, read once; undefined for anything else (missing, a link, a FIFO, resized). */
-async function readExact(path: string, size: number): Promise<Buffer | undefined> {
+export async function readExact(path: string, size: number): Promise<Buffer | undefined> {
   const fh = await open(path, FILE_FLAGS).catch(() => undefined);
   if (fh === undefined) return undefined;
   try {
@@ -87,7 +87,7 @@ async function readExact(path: string, size: number): Promise<Buffer | undefined
   }
 }
 
-async function withDir<T>(path: string, fn: (dir: FileHandle) => Promise<T>): Promise<T | undefined> {
+export async function withDir<T>(path: string, fn: (dir: FileHandle) => Promise<T>): Promise<T | undefined> {
   const dir = await open(path, DIR_FLAGS).catch(() => undefined);
   if (dir === undefined) return undefined;
   try {

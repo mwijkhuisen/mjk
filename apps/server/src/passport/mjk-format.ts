@@ -43,6 +43,14 @@ export const MjkExportV1 = z.strictObject({
     terms_version: z.string().nullable(),
     terms_accepted_at: IsoDateTime.nullable(),
     settings: Settings,
+    // P3d: the account's standing, all optional like the categories below (never a hash, key or secret).
+    role: z.string().optional(),
+    trusted_at: IsoDateTime.nullable().optional(),
+    trust_hold_at: IsoDateTime.nullable().optional(),
+    profile_restricted_at: IsoDateTime.nullable().optional(),
+    banned_until: IsoDateTime.nullable().optional(),
+    ban_reason: z.string().nullable().optional(),
+    invite_id: z.uuid().nullable().optional(),
   }),
   visits: z.array(
     z.strictObject({
@@ -110,5 +118,106 @@ export const MjkExportV1 = z.strictObject({
   content_ip_log: z.array(
     z.strictObject({ target_kind: z.string(), target_id: z.uuid(), ip: z.string(), created_at: IsoDateTime }),
   ),
+  // P3d (A§10): the rest of what A§9 stores about the member. Optional: the importer ignores them and an older v1 file
+  // has none.
+  statements: z
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        created_at: IsoDateTime,
+        type: z.string(),
+        target_kind: z.string(),
+        ground_kind: z.string().nullable(),
+        ground_ref: z.string().nullable(),
+        facts: z.string().nullable(),
+        automated: z.boolean(),
+        until: IsoDateTime.nullable(),
+      }),
+    )
+    .optional(),
+  notices_filed: z
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        target_kind: z.string(),
+        target_id: z.uuid(),
+        category: z.string(),
+        explanation: z.string(),
+        notifier_name: z.string().nullable(),
+        notifier_email: z.string().nullable(),
+        good_faith: z.boolean().nullable(),
+        locale: z.string(),
+        received_at: IsoDateTime,
+        decision: z.string().nullable(),
+        decided_at: IsoDateTime.nullable(),
+      }),
+    )
+    .optional(),
+  appeals: z
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        target_kind: z.string(),
+        target_id: z.uuid(),
+        explanation: z.string(),
+        received_at: IsoDateTime,
+        decision: z.string().nullable(),
+        decided_at: IsoDateTime.nullable(),
+      }),
+    )
+    .optional(),
+  // Reports about the member's own content: no notifier name, address or explanation (another person's data).
+  notices_about_me: z
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        target_kind: z.string(),
+        target_id: z.uuid(),
+        category: z.string(),
+        received_at: IsoDateTime,
+        decision: z.string().nullable(),
+        decided_at: IsoDateTime.nullable(),
+      }),
+    )
+    .optional(),
+  change_reports: z
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        museum_slug: z.string().nullable(),
+        field: z.string(),
+        new: z.unknown(),
+        note: z.string().nullable(),
+        state: z.string(),
+        created_at: IsoDateTime,
+        decided_at: IsoDateTime.nullable(),
+      }),
+    )
+    .optional(),
+  // What the member did as staff; empty for an ordinary member.
+  staff: z
+    .strictObject({
+      actions_taken: z.array(
+        z.strictObject({ id: z.uuid(), type: z.string(), target_kind: z.string(), created_at: IsoDateTime }),
+      ),
+      changes_decided: z.array(z.strictObject({ id: z.uuid(), decided_at: IsoDateTime.nullable() })),
+      lists_published: z.array(z.strictObject({ id: z.uuid(), published_on: IsoDate })),
+      invites_created: z.array(z.strictObject({ id: z.uuid(), created_at: IsoDateTime })),
+      photos_decided: z.array(z.strictObject({ id: z.uuid(), decided_at: IsoDateTime.nullable() })),
+      posting_changed: z.array(z.strictObject({ changed_at: IsoDateTime })),
+    })
+    .optional(),
+  // Audit rows the member acted in or that name them; never the detail or another member's id.
+  audit: z
+    .array(
+      z.strictObject({
+        id: z.string(),
+        at: IsoDateTime,
+        action: z.string(),
+        actor_kind: z.string(),
+        target_kind: z.string().nullable(),
+      }),
+    )
+    .optional(),
 });
 export type MjkExportV1 = z.infer<typeof MjkExportV1>;
