@@ -1371,64 +1371,6 @@ html[data-hide-ratings] .fold:not([data-open]) > .fold-show {
   min-height: var(--tap);
 }
 
-/* The museum page (P3g WP4). The hero is the Commons image or the card's fallback at hero size. The member's two
-   actions keep one row of room for a member (the server and the first client render show the same empty box) and
-   none for a visitor without the signed-in hint, like the filters' slot above (display: none, so not even the
-   stack's gap stays). */
-.museum-hero {
-  max-width: 40rem;
-}
-.museum-hero .thumb {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 3 / 2;
-}
-.visit-actions {
-  display: grid;
-  gap: var(--space-3);
-  min-height: var(--tap);
-}
-html:not([data-member]) .visit-actions {
-  display: none;
-}
-.fact-line {
-  display: block; /* an address line of its own, with no <br> for user text to sit beside */
-}
-/* A link that stands alone on its line is a 44 px target (a link inside running text is not touched). */
-.visit-actions a,
-.museum-page > section > p > a,
-.museum-page .score-summary p > a,
-.museum-page .facts dd > a {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: var(--tap);
-}
-.visit-actions .button[aria-pressed="true"] .icon {
-  fill: currentcolor;
-}
-.visit-panel {
-  padding: var(--space-4);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-}
-.visit-panel__status {
-  margin: 0;
-  font-weight: 600;
-}
-.visit-panel__stamp {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-}
-.visit-panel__stamp p {
-  margin: 0;
-}
-.visit-form {
-  max-width: 32rem;
-}
-
 /* Photos (P3b) */
 .photo-warning {
   border: 2px solid var(--color-danger);
@@ -1681,4 +1623,62 @@ html[data-member] .museum-card {
 }
 .marks-toggle[aria-pressed="true"] .icon {
   fill: currentcolor;
+}
+
+/* The museum page (P3g WP4). The hero is the Commons image or the card's fallback at hero size. The member's two
+   actions keep one row of room for a member (the server and the first client render show the same empty box) and
+   none for a visitor without the signed-in hint, like the filters' slot (display: none, so not even the
+   stack's gap stays). */
+.museum-hero {
+  max-width: 40rem;
+}
+.museum-hero .thumb {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+}
+.visit-actions {
+  display: grid;
+  gap: var(--space-3);
+  min-height: var(--tap);
+}
+html:not([data-member]) .visit-actions {
+  display: none;
+}
+.fact-line {
+  display: block; /* an address line of its own, with no <br> for user text to sit beside */
+}
+/* A link that stands alone on its line is a 44 px target (a link inside running text is not touched). */
+.visit-actions a,
+.museum-page > section > p > a,
+.museum-page .score-summary p > a,
+.museum-page .facts dd > a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--tap);
+}
+.visit-actions .button[aria-pressed="true"] .icon {
+  fill: currentcolor;
+}
+.visit-panel {
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+.visit-panel__status {
+  margin: 0;
+  font-weight: 600;
+}
+.visit-panel__stamp {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.visit-panel__stamp p {
+  margin: 0;
+}
+.visit-form {
+  max-width: 32rem;
 }

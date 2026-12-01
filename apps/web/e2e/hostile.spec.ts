@@ -68,7 +68,7 @@ for (const locale of LOCALES) {
       await expect(body).toHaveCount(1);
       expect(await body.textContent(), 'the stored text, character for character').toBe(stored);
       expect(await body.locator('*').count(), 'no element inside the body').toBe(0);
-      expect(await page.locator('.review-card').locator('b, br').count(), 'no <b> or <br> in the review').toBe(0);
+      expect(await page.getByRole('main').locator('b, br').count(), 'no <b> or <br> in the page').toBe(0);
       expect(await page.getByRole('main').locator('a[href="y"]').count(), 'no link from the markdown').toBe(0);
       expect(await body.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('pre-line');
       await expect(body).toHaveAttribute('dir', 'auto');
