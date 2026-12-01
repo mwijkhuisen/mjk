@@ -1,9 +1,10 @@
 import { expect, test } from './fixtures.ts';
 import { expectFits, LAPTOP, museumPath, PHONE, spareMuseums, t } from './helpers.ts';
 
-// P3g criteria 1, 2 and 6: the museum page for a visitor (signed out), in the new order, on Chromium and WebKit at a
-// phone's and a laptop's width: no sideways scroll, every target 44 px or more, the member's two actions take no room,
-// the served HTML has no `style` attribute, and the "hide ratings" fold still hides the stars, numbers and review cards.
+// P3g criteria 1, 2 and 6: the museum page (in the new order) and its reviews page for a visitor (signed out), on
+// Chromium and WebKit at a phone's and a laptop's width: no sideways scroll, every target 44 px or more, the member's
+// two actions take no room, the served HTML has no `style` attribute, and the "hide ratings" fold still hides the
+// stars, numbers and review cards.
 // The seeded museums (seed-e2e.ts): R2 has three reviews (two cards on the page and "Lees alle 3 reviews"), R1 one
 // hostile review. The sparse museum is the first unrated spare museum: no review, so no reviews section.
 
@@ -56,6 +57,15 @@ for (const size of VIEWPORTS) {
       expect(await page.locator('.visit-actions').evaluate((el) => el.getBoundingClientRect().height)).toBe(0);
       await expectFits(page, 'main', 'the sparse museum page');
       expect((await (await request.get(museumPath('nl', sparse.slug))).text()).includes(' style=')).toBe(false);
+    });
+
+    test('the reviews page: the redrawn cards and the meters, nothing sideways, every target 44 px', async ({
+      page,
+    }) => {
+      await page.goto(`${museumPath('nl', R2)}/reviews`);
+      await expect(page.locator('.review-card')).toHaveCount(3);
+      await expect(page.locator('.score-aspects meter').first()).toBeVisible();
+      await expectFits(page, 'main', 'the reviews page');
     });
   });
 }
