@@ -18,6 +18,7 @@ export type MailKind =
   | 'account_deleted'
   | 'deletion_owner'
   | 'export_ready'
+  | 'terms_changed'
   | 'notice_receipt'
   | 'notice_decision'
   | 'statement_of_reasons'
@@ -318,6 +319,20 @@ export function render(kind: MailKind, locale: Locale, data: TemplateData): Rend
       subject: `${brand}: account ${del.accountId} verwijderd`,
       text: `${del.accountId} deleted ${del.at} (${del.choice})\n\nBewaar dit bericht 35 dagen: na een restore uit een back-up van vóór dit moment moet deze verwijdering opnieuw worden uitgevoerd (docs/runbooks/restore-drill.md). Daarna mag het weg.\n\n${brand} · ${domain}\n`,
     };
+  }
+
+  // terms_changed (P3d, owner Q8): fixed text and the one link to the terms; no member data at all.
+  if (kind === 'terms_changed') {
+    const link = nl ? `https://${domain}/voorwaarden` : `https://${domain}/en/terms`;
+    return nl
+      ? {
+          subject: `De voorwaarden van ${brand} zijn gewijzigd`,
+          text: `De voorwaarden van ${brand} zijn gewijzigd. Lees ze hier:\n${link}\n\nJe accepteert de nieuwe versie voordat je weer iets plaatst.\n\n${brand} · ${domain}\n`,
+        }
+      : {
+          subject: `The ${brand} terms have changed`,
+          text: `The terms of ${brand} have changed. Read them here:\n${link}\n\nYou accept the new version before you post again.\n\n${brand} · ${domain}\n`,
+        };
   }
 
   if (kind === 'invite') {

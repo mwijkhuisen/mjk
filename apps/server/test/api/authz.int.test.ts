@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PasskeyRegistrationOptions, SessionList } from '@mjk/contracts';
+import { PasskeyRegistrationOptions, SessionList, TERMS_VERSION } from '@mjk/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Mount } from '../../src/api/app.ts';
 import { mountMeExports } from '../../src/api/routes/me-exports.ts';
@@ -47,6 +47,7 @@ const ROUTES: Route[] = [
     body: { email: 'authz.new@example.org', locale: 'nl' },
     member: 202,
   },
+  { name: 'POST /me/terms', method: 'POST', path: () => '/me/terms', body: { version: TERMS_VERSION }, member: 200 },
   // No pending code: the check fails with 401, the same as for an anonymous caller, so it is tested below.
   { name: 'GET /me/sessions', method: 'GET', path: () => '/me/sessions', member: 200 },
   { name: 'DELETE /me/sessions/:ref', method: 'DELETE', path: (ref) => `/me/sessions/${ref}`, member: 204 },

@@ -9,6 +9,7 @@ import {
   SessionsSection,
   SignOutSection,
 } from '../components/account/sections.tsx';
+import { TermsAccept } from '../components/account/TermsAccept.tsx';
 import { ReauthCancelled } from '../components/auth/errors.ts';
 import { Reauth } from '../components/auth/Reauth.tsx';
 import { Loading } from '../components/layout/Layout.tsx';
@@ -95,6 +96,7 @@ export function Account({ route }: { route: Extract<Route, { page: 'shell' }> })
           onCancel={() => settle(false)}
         />
       ) : null}
+      {user.terms_current ? null : <TermsAccept locale={locale} onAccepted={setMe} />}
       <DisplayNameSection user={user} onChanged={setMe} />
       <EmailSection user={user} locale={locale} guard={guard} onChanged={setMe} />
       <PassportSettings user={user} locale={locale} onChanged={setMe} />

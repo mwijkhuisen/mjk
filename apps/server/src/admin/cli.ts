@@ -5,6 +5,7 @@ import { createDb, type Db } from '../db/kysely.ts';
 import { EXIT_CONFIG } from '../db/migrate.ts';
 import { ADMIN_POOL_MAX, createPool } from '../db/pool.ts';
 import type { DB } from '../db/types.ts';
+import { countUnaccepted, TERMS_ANNOUNCE_JOB } from '../lifecycle/terms.ts';
 import { writeCsv } from '../museums/csv.ts';
 import {
   AdminError,
@@ -342,13 +343,26 @@ const user: Group = {
   trust: { spec: { min: 1, max: 1, bools: ['revoke'] }, run: userTrust },
 };
 
+// P3d (owner Q8): one announcement job at a time; it mails the members in batches of 10 an hour.
+const terms: Group = {
+  announce: {
+    spec: { min: 0, max: 0 },
+    async run(ctx) {
+      const inserted = await enqueueUnique(ctx.db, TERMS_ANNOUNCE_JOB, {}, { maxAttempts: 3 });
+      ctx.io.out(inserted ? `${TERMS_ANNOUNCE_JOB} queued` : `${TERMS_ANNOUNCE_JOB} is already queued or running`);
+      ctx.io.out(`${await countUnaccepted(ctx.db)} members have not accepted`);
+      return 0;
+    },
+  },
+};
+
 /** The groups that are built. */
-export const GROUPS: Record<string, Group> = { museum, list, match, change, tiles, invite, user };
+export const GROUPS: Record<string, Group> = { museum, list, match, change, tiles, invite, user, terms };
 /** Groups of later phases: exit 2 (none is left after P2a). */
 export const NOT_BUILT: readonly string[] = [];
 
 const USAGE =
-  'usage: admin <museum flag|price|pin|slug|image|export|import | list publish|show | match list|resolve | change list|apply|reject | tiles refresh|rollback | invite create | user role|trust> …';
+  'usage: admin <museum flag|price|pin|slug|image|export|import | list publish|show | match list|resolve | change list|apply|reject | tiles refresh|rollback | invite create | user role|trust | terms announce> …';
 
 // --- dispatch ------------------------------------------------------------------------------------
 

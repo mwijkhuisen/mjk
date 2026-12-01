@@ -55,7 +55,12 @@ describe('PolicyNote', () => {
 
 describe('PhotoUploader (server render)', () => {
   const out = html(
-    <PhotoUploader museum={{ id: ID, photo_policy: 'forbidden' }} museumLabel="Museum" reviewId={undefined} />,
+    <PhotoUploader
+      museum={{ id: ID, photo_policy: 'forbidden' }}
+      museumLabel="Museum"
+      locale="nl"
+      reviewId={undefined}
+    />,
   );
   it('locks the file input until the three consents are ticked, and accepts the three types only', () => {
     expect(out.match(/type="checkbox"/g)).toHaveLength(3);

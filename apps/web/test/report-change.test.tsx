@@ -11,11 +11,11 @@ import { setLocale } from '../src/paraglide/runtime.js';
 // fields with fixed labels, the right input per field, the request body, and the fixed error texts in NL and EN.
 
 const html = (first?: (typeof REPORT_FIELDS)[number]) =>
-  renderToStaticMarkup(<ReportForm slug="m" {...(first ? { first } : {})} />);
+  renderToStaticMarkup(<ReportForm slug="m" locale="nl" {...(first ? { first } : {})} />);
 
 describe('the slot', () => {
   it('is empty on the server, whoever asks', () => {
-    expect(renderToStaticMarkup(<ReportChange slug="m" />)).toBe('');
+    expect(renderToStaticMarkup(<ReportChange slug="m" locale="nl" />)).toBe('');
   });
 });
 

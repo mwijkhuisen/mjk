@@ -25,6 +25,7 @@ import { mountMeModeration } from './routes/me-moderation.ts';
 import { mountMeMuseums } from './routes/me-museums.ts';
 import { mountMePasskeys } from './routes/me-passkeys.ts';
 import { mountMeProgress } from './routes/me-progress.ts';
+import { mountMeTerms } from './routes/me-terms.ts';
 import { mountMeVisits } from './routes/me-visits.ts';
 import { mountMeWishlist } from './routes/me-wishlist.ts';
 import { mountMedia } from './routes/media.ts';
@@ -49,6 +50,7 @@ export const mountAccounts: Mount = (v1, d) => {
   mountAuthPasskey(v1, d);
   mountMe(v1, d);
   mountMePasskeys(v1, d);
+  mountMeTerms(v1, d);
   mountMeVisits(v1, d);
   mountMeWishlist(v1, d);
   mountMeMuseums(v1, d);

@@ -21,8 +21,8 @@ function harness() {
 describe('runAdmin', () => {
   it('every group is built: none is left for a later phase, and the usage names them all', async () => {
     expect(NOT_BUILT).toEqual([]);
-    expect(Object.keys(GROUPS)).toEqual(['museum', 'list', 'match', 'change', 'tiles', 'invite', 'user']);
-    for (const group of ['invite', 'user']) {
+    expect(Object.keys(GROUPS)).toEqual(['museum', 'list', 'match', 'change', 'tiles', 'invite', 'user', 'terms']);
+    for (const group of ['invite', 'user', 'terms']) {
       const h = harness();
       expect(await runAdmin([group, 'nope'], {}, h.io)).toBe(64);
       expect(h.err[0]).toContain('invite create | user role');
@@ -56,6 +56,10 @@ describe('runAdmin', () => {
     [['museum', 'export']],
     [['museum', 'import']],
     [['museum', 'slug']],
+    [['terms']],
+    [['terms', 'nope']],
+    [['terms', 'announce', 'extra']],
+    [['terms', 'announce', '--all']],
     [['tiles']],
     [['tiles', 'nope']],
     [['tiles', 'refresh', 'extra']],

@@ -86,6 +86,22 @@ export function enqueueMailDeletionOwner(
   );
 }
 
+/**
+ * P3d (owner Q8): "the terms changed", one per member who has not accepted the current version. The id and locale
+ * only: the address is read when it is sent, and a member who accepted or left in the meantime gets none.
+ */
+export const MAIL_TERMS_CHANGED_JOB = 'mail_terms_changed';
+export const MailTermsChangedPayload = z.strictObject({ user_id: Id, locale: LocaleSchema });
+
+export function enqueueMailTermsChanged(trx: Db, a: { userId: string; locale: Locale; runAt?: Date }): Promise<string> {
+  return enqueueIn(
+    trx,
+    MAIL_TERMS_CHANGED_JOB,
+    { user_id: a.userId, locale: a.locale },
+    a.runAt === undefined ? {} : { runAt: a.runAt },
+  );
+}
+
 export const aad = {
   code: (emailCodeId: string) => `mail_code:${emailCodeId}`,
   inviteCode: (inviteId: string) => `mail_invite:code:${inviteId}`,

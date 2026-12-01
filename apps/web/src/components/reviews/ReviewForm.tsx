@@ -10,11 +10,12 @@ import {
   type Visit,
 } from '@mjk/contracts';
 import { type FormEvent, useCallback, useId, useState } from 'react';
-import { sendJson } from '../../lib/api.ts';
+import { ApiError, sendJson } from '../../lib/api.ts';
 import { formatDate } from '../../lib/format.ts';
 import { museumName } from '../../lib/names.ts';
 import type { Locale } from '../../lib/routes.ts';
 import { m } from '../../paraglide/messages.js';
+import { TermsAccept } from '../account/TermsAccept.tsx';
 import type { Failure } from '../auth/errors.ts';
 import { FormError } from '../auth/fields.tsx';
 import { PhotoUploader } from '../photos/PhotoUploader.tsx';
@@ -102,6 +103,8 @@ export function ReviewForm({
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
+  // P3d: a 403 `terms_required` shows the accept panel instead of the error; the member saves again afterwards.
+  const [needTerms, setNeedTerms] = useState(false);
   // A new review's photos are uploaded first and attached by id; the form waits for files still on their way.
   const [media, setMedia] = useState<{ ids: string[]; sending: boolean }>({ ids: [], sending: false });
   const onMedia = useCallback((ids: string[], sending: boolean) => setMedia({ ids, sending }), []);
@@ -115,6 +118,7 @@ export function ReviewForm({
       await fn();
     } catch (error) {
       setFailure(describeReviewError(error, ctx));
+      setNeedTerms(error instanceof ApiError && error.code === 'terms_required');
     } finally {
       setBusy(false);
     }
@@ -228,11 +232,22 @@ export function ReviewForm({
       <PhotoUploader
         museum={museum}
         museumLabel={museumName(museum, locale)}
+        locale={locale}
         reviewId={review?.id}
         photos={review?.photos}
         onChange={onMedia}
       />
-      <FormError failure={failure} />
+      {needTerms ? (
+        <TermsAccept
+          locale={locale}
+          onAccepted={() => {
+            setNeedTerms(false);
+            setFailure(null);
+          }}
+        />
+      ) : (
+        <FormError failure={failure} />
+      )}
       <div className="cluster">
         <button type="submit" className="button" disabled={busy || media.sending}>
           {m.action_save()}

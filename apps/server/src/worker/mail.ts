@@ -1,4 +1,4 @@
-import { SOR_TYPES } from '@mjk/contracts';
+import { SOR_TYPES, TERMS_VERSION } from '@mjk/contracts';
 import { sql } from 'kysely';
 import type { z } from 'zod';
 import { open } from '../auth/crypto.ts';
@@ -13,18 +13,21 @@ import {
   aad,
   enqueueMailDeletionOwner,
   enqueueMailModeration,
+  enqueueMailTermsChanged,
   MAIL_CODE_JOB,
   MAIL_DELETION_OWNER_JOB,
   MAIL_EXPORT_JOB,
   MAIL_INVITE_JOB,
   MAIL_MODERATION_JOB,
   MAIL_NOTICE_JOB,
+  MAIL_TERMS_CHANGED_JOB,
   MailCodePayload,
   MailDeletionOwnerPayload,
   MailExportPayload,
   MailInvitePayload,
   MailModerationPayload,
   MailNoticePayload,
+  MailTermsChangedPayload,
 } from '../mail/payloads.ts';
 import { type Locale, type MailKind, render, type TemplateData } from '../mail/templates.ts';
 import { appealOpen, appealUntil, signReference } from '../moderation/reference.ts';
@@ -181,6 +184,24 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
     if (row === undefined || row.status !== 'active') return 'consumed';
     if (await overCap('standard', { kind: MAIL_EXPORT_JOB })) return 'consumed';
     return deliver(row.email, 'export_ready', p.locale, {});
+  };
+
+  // P3d (owner Q8): the terms changed. The address is read now; only an active member who has still not accepted
+  // the current version gets it. Over the cap it waits for the month's end (the same job again), never dropped.
+  const mailTermsChanged: JobHandler = async (payload) => {
+    const p = parse(MailTermsChangedPayload, payload);
+    const u = await db
+      .selectFrom('app_user')
+      .select(['email', 'status', 'terms_version'])
+      .where('id', '=', p.user_id)
+      .executeTakeFirst();
+    if (u === undefined || u.status !== 'active' || u.terms_version === TERMS_VERSION) return 'consumed';
+    if (await overCap('standard', { kind: MAIL_TERMS_CHANGED_JOB })) {
+      const { rows } = await sql<{ at: Date }>`SELECT ${END} AS at`.execute(db);
+      await enqueueMailTermsChanged(db, { userId: p.user_id, locale: p.locale, runAt: rows[0]?.at as Date });
+      return 'consumed';
+    }
+    return deliver(u.email, 'terms_changed', p.locale, {});
   };
 
   // P3d (A§13.5, owner Q4): the owner's line "<id> deleted <time> (<choice>)" to MJK_CONTACT_EMAIL, the fallback
@@ -453,5 +474,6 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
     [MAIL_EXPORT_JOB]: mailExport,
     [MAIL_MODERATION_JOB]: mailModeration,
     [MAIL_DELETION_OWNER_JOB]: mailDeletionOwner,
+    [MAIL_TERMS_CHANGED_JOB]: mailTermsChanged,
   };
 }

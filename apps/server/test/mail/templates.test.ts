@@ -21,6 +21,7 @@ const cases: [MailKind, Partial<TemplateData>][] = [
   ['passkey_added', { contact: 'help@example.test' }],
   ['account_deleted', { contact: 'help@example.test' }],
   ['export_ready', {}],
+  ['terms_changed', {}],
 ];
 
 describe.each(['nl', 'en'] as const)('%s', (locale: Locale) => {
@@ -290,6 +291,14 @@ describe('the deletion mails (P3d)', () => {
       expect(() => render('deletion_owner', 'nl', { ...base, deletion: bad })).toThrow('template: invalid data');
     expect(() => render('deletion_owner', 'nl', { ...base })).toThrow();
   });
+});
+
+it('terms_changed links only to the terms and holds no address or member text', () => {
+  const nl = render('terms_changed', 'nl', base);
+  const en = render('terms_changed', 'en', base);
+  expect(nl.text.match(/https?:\/\/\S+/g)).toEqual([`https://${DOMAIN}/voorwaarden`]);
+  expect(en.text.match(/https?:\/\/\S+/g)).toEqual([`https://${DOMAIN}/en/terms`]);
+  expect(`${nl.subject}${nl.text}${en.subject}${en.text}`).not.toMatch(/@/);
 });
 
 it('the passkey_added notice holds no address but the contact, and no link', () => {
