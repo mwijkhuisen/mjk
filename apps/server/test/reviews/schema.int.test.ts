@@ -354,7 +354,10 @@ describe('pub_review, pub_reviews_of_museum and pub_reviews_of_user', () => {
     const removed = await memberWithReview(p, m.id);
     const gone = await memberWithReview(p, m.id);
     await p.owner.query("UPDATE review SET state = 'removed' WHERE id = $1", [removed.reviewId]);
-    await p.owner.query("UPDATE app_user SET status = 'deleted' WHERE id = $1", [gone.userId]);
+    await p.owner.query(
+      "UPDATE app_user SET status = 'deleted', deletion_choice = 'all', deleted_at = now() WHERE id = $1",
+      [gone.userId],
+    );
     expect((await ofMuseum(m.id)).map((r) => r.id)).toEqual([live.reviewId]);
     expect(await one(removed.reviewId)).toEqual([]);
     expect(await one(gone.reviewId)).toEqual([]);

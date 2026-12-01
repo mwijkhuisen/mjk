@@ -30,6 +30,8 @@ export interface AppUser {
   ban_reason: string | null;
   banned_until: Timestamp | null;
   created_at: Generated<Timestamp>;
+  deleted_at: Timestamp | null;
+  deletion_choice: string | null;
   display_name: string;
   email: string;
   email_verified_at: Timestamp;
@@ -103,6 +105,12 @@ export interface EmailCode {
   pending: Json | null;
   purpose: string;
   used_at: Timestamp | null;
+}
+
+export interface HandleReservation {
+  created_at: Generated<Timestamp>;
+  handle: string;
+  until: Timestamp;
 }
 
 export interface Invite {
@@ -594,6 +602,7 @@ export interface DB {
   content_ip_log: ContentIpLog;
   data_export: DataExport;
   email_code: EmailCode;
+  handle_reservation: HandleReservation;
   invite: Invite;
   job: Job;
   media: Media;

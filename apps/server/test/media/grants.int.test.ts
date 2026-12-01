@@ -224,7 +224,10 @@ describe('pub_media', () => {
     const m3 = await p.visible(9);
     const rv3 = await memberWithReview(p, m3.id);
     await photo(rv3.userId, m3.id, rv3.reviewId, 'approved');
-    await p.owner.query("UPDATE app_user SET status = 'deleted' WHERE id = $1", [rv3.userId]);
+    await p.owner.query(
+      "UPDATE app_user SET status = 'deleted', deletion_choice = 'all', deleted_at = now() WHERE id = $1",
+      [rv3.userId],
+    );
     expect(await visibleIds(rv3.reviewId)).toEqual([]);
     expect(id1).toBeTruthy();
   });
