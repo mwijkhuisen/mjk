@@ -21,6 +21,7 @@ const PINNED: Record<string, string> = {
   '20261201000001_moderation.sql': 'e0f80b30027809303209948a277484afedbf835e57cb0c2aac27a9c01d2c329a', // gitleaks:allow (a sha256 pin)
   '20261202000001_moderation_queue.sql': '0c2122e1bcc7aacc5639bdae1063e5bfe38d112506616884811bbca166809c6b', // gitleaks:allow (a sha256 pin)
   '20261203000001_curation.sql': 'a0b4c1409d4930a6f7b9b0c900af9ac69c3ea6bf4cf5af900d0e3bc7ed334344', // gitleaks:allow (a sha256 pin)
+  '20261204000001_sort_name.sql': '9d546567f2a88da787cd5d50f04e14ebe8ee766ccec12aeb669bc9c21b5f45a6', // gitleaks:allow (a sha256 pin)
 };
 
 it('every migration matches its pinned sha256, and no file is added or removed', () => {

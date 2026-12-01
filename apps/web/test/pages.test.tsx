@@ -85,6 +85,8 @@ const list = (): MuseumList =>
       item({ id: '7b0d0c3e-5b2e-4f3a-8a53-0c2d5f9d1a12', slug: 'tweede', name: 'Tweede', closed_on: '2026-03-01' }),
     ],
     next_cursor: 'abc123',
+    prev_cursor: null,
+    offset: 0,
     total: 2,
   });
 
@@ -363,7 +365,13 @@ describe('the museum page scores and the review pages (P3a)', () => {
     const queryClient = createQueryClient();
     queryClient.setQueryData(
       [apiPath.museums('')],
-      MuseumListSchema.parse({ items: [item({ rating_count: 3, rating_mean: 4 })], next_cursor: null, total: 1 }),
+      MuseumListSchema.parse({
+        items: [item({ rating_count: 3, rating_mean: 4 })],
+        next_cursor: null,
+        prev_cursor: null,
+        offset: 0,
+        total: 1,
+      }),
     );
     queryClient.setQueryData([apiPath.provinces], provinces);
     setLocale('nl', { reload: false });
@@ -427,7 +435,7 @@ describe('the list page', () => {
     expect(html).toContain('<option value="" selected="">');
     expect(html).not.toMatch(/<option value="[^"]+" selected/);
     expect(html).not.toContain('checked=""');
-    const empty = MuseumListSchema.parse({ items: [], next_cursor: null, total: 0 });
+    const empty = MuseumListSchema.parse({ items: [], next_cursor: null, prev_cursor: null, offset: 0, total: 0 });
     const resolved = routeOf('/musea');
     if (resolved.kind !== 'route') throw new Error('route');
     const queryClient = createQueryClient();

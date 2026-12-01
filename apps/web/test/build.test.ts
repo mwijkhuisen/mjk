@@ -116,7 +116,7 @@ const detail = MuseumDetail.parse({
     value_for_money: { mean: null, count: 0 },
   },
 });
-const list = MuseumList.parse({ items: [item], next_cursor: 'abc123', total: 1 });
+const list = MuseumList.parse({ items: [item], next_cursor: 'abc123', prev_cursor: null, offset: 0, total: 1 });
 const provinces = Provinces.parse({
   items: PROVINCE_CODES.map((code, i) => ({
     code,

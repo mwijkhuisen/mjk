@@ -24,6 +24,7 @@ type Visible = {
   municipality_code: string | null;
   categories: string[];
   museumkaart_status: string;
+  registered: boolean;
 };
 type Filter = { province?: string; municipality?: string; category?: string; mk?: string };
 type Hit = { id: string; tier: number; score: number };
@@ -43,8 +44,8 @@ beforeAll(async () => {
   api = createDb(p);
   app = buildApp({ db: api, logger: silentLogger, ping: async () => true }, (v1, deps) => mountMuseumsList(v1, deps));
   visible = (
-    await sql<Visible>`SELECT id, name, sort_name, province_code, municipality_code, categories, museumkaart_status
-      FROM pub_museum`.execute(api)
+    await sql<Visible>`SELECT id, name, sort_name, province_code, municipality_code, categories, museumkaart_status,
+      registered FROM pub_museum`.execute(api)
   ).rows;
 }, 120_000);
 
@@ -64,11 +65,18 @@ const matchesFilter = (r: Visible, f: Filter) =>
   (f.category === undefined || r.categories.includes(f.category)) &&
   (f.mk === undefined || r.museumkaart_status === 'participating');
 
-/** The ids in answer order: (sort_name, id) without `q`, (tier, score descending, sort_name, id) with it. */
-function expected(f: Filter, hits: Hit[] | null): string[] {
+/**
+ * The ids in answer order. Without `q`: `sort=name` is (sort_name, id); `sort=rank`, the default, is (registered
+ * first, sort_name, id) on this catalogue, which has no scores yet (P3f, owner Q1; the scored rank order is
+ * reviews/ranking.int.test.ts). With `q`: (tier, score descending, sort_name, id).
+ */
+function expected(f: Filter, hits: Hit[] | null, sort: 'rank' | 'name' = 'rank'): string[] {
   const rows = visible.filter((r) => matchesFilter(r, f));
   if (hits === null) {
-    return rows.sort((a, b) => byCodePoint(a.sort_name, b.sort_name) || byCodePoint(a.id, b.id)).map((r) => r.id);
+    const first = (a: Visible, b: Visible) => (sort === 'rank' ? Number(b.registered) - Number(a.registered) : 0);
+    return rows
+      .sort((a, b) => first(a, b) || byCodePoint(a.sort_name, b.sort_name) || byCodePoint(a.id, b.id))
+      .map((r) => r.id);
   }
   const hit = new Map(hits.map((h) => [h.id, h]));
   const found = rows.flatMap((r) => {
@@ -192,16 +200,24 @@ describe('filters', () => {
       }
     }
     expect((await okPage({ municipality: 'GM9999' })).total).toBe(0);
-    expect(await okPage({ municipality: 'GM9999' })).toEqual({ items: [], next_cursor: null, total: 0 });
+    expect(await okPage({ municipality: 'GM9999' })).toEqual({
+      items: [],
+      next_cursor: null,
+      prev_cursor: null,
+      offset: 0,
+      total: 0,
+    });
   }, 120_000);
 
-  it('a catalogue without scores yet ranks like name (the real rank order: reviews/ranking.int.test.ts)', async () => {
+  it('a catalogue without scores yet ranks registered museums first, each group by name (P3f, owner Q1)', async () => {
     const a = await okPage({ sort: 'rank', limit: '50', province: 'NL-NH' });
     const b = await okPage({ sort: 'name', limit: '50', province: 'NL-NH' });
     const c = await okPage({ limit: '50', province: 'NL-NH' });
-    // the rows and the total agree; the next cursors differ by mode (rank `r`, name `n`)
-    expect({ ...a, next_cursor: null }).toEqual({ ...b, next_cursor: null });
     expect(a).toEqual(c);
+    expect(a.items.map((i) => i.id)).toEqual(expected({ province: 'NL-NH' }, null, 'rank').slice(0, 50));
+    expect(b.items.map((i) => i.id)).toEqual(expected({ province: 'NL-NH' }, null, 'name').slice(0, 50));
+    expect(a.items.map((i) => i.id)).not.toEqual(b.items.map((i) => i.id));
+    expect(a.total).toBe(b.total);
     const q1 = await okPage({ sort: 'rank', q: 'museum', limit: '50' });
     const q2 = await okPage({ sort: 'name', q: 'museum', limit: '50' });
     expect(q1).toEqual(q2);
@@ -209,8 +225,9 @@ describe('filters', () => {
 });
 
 describe('paging without q', () => {
+  // In name order, so the equal keys are one contiguous block (rank order puts registered museums first).
   const sameKey = () => {
-    const sorted = expected({}, null);
+    const sorted = expected({}, null, 'name');
     const rows = new Map(visible.map((r) => [r.id, r]));
     const ofName = (needle: string) => sorted.filter((id) => rows.get(id)?.sort_name === needle);
     return { sorted, stedelijk: ofName('stedelijk museum'), oland: ofName('oland museum'), rows };
@@ -236,7 +253,7 @@ describe('paging without q', () => {
       });
       expect(limits.length).toBeGreaterThan(5);
       for (const limit of limits.slice(-6)) {
-        const got = await walk({ limit: String(limit) });
+        const got = await walk({ limit: String(limit), sort: 'name' });
         expect(got.ids, `limit ${limit}`).toEqual(sorted);
         expect([...got.totals]).toEqual([visibleCount]);
       }
@@ -254,7 +271,7 @@ describe('paging without q', () => {
     await fc.assert(
       fc.asyncProperty(f, async ({ sort, limit, ...rest }) => {
         const filter: Filter = Object.fromEntries(Object.entries(rest).filter((e) => e[1] !== undefined));
-        const want = expected(filter, null);
+        const want = expected(filter, null, sort);
         const got = await walk({ ...toParams(filter), sort, limit: String(limit) });
         expect(got.ids).toEqual(want);
         expect([...got.totals]).toEqual([want.length]);
@@ -377,7 +394,7 @@ describe('bad requests', () => {
   it('answers 400 for a cursor of the other mode', async () => {
     const name = encodeCursor({ m: 'n', k: 'a', i: ID });
     const search = encodeCursor({ m: 's', t: 1, s: 0.5, k: 'a', i: ID });
-    const rank = encodeCursor({ m: 'r', s: 4.2, k: 'a', i: ID });
+    const rank = encodeCursor({ m: 'r', s: 4.2, g: false, k: 'a', i: ID });
     await expectBad({ cursor: search }, badCursor);
     await expectBad({ cursor: search, sort: 'name' }, badCursor);
     await expectBad({ cursor: name, q: 'museum' }, badCursor);
@@ -394,7 +411,7 @@ describe('bad requests', () => {
   it('accepts an odd but valid cursor and answers the rows after it', async () => {
     for (const k of ["'; DROP TABLE museum;--", '𝔸'.repeat(250), '', '\\', '%_']) {
       const page = await okPage({ cursor: encodeCursor({ m: 'n', k, i: ID }), sort: 'name', limit: '50' });
-      const after = expected({}, null).filter((id) => {
+      const after = expected({}, null, 'name').filter((id) => {
         const r = visible.find((v) => v.id === id) as Visible;
         return byCodePoint(r.sort_name, k) > 0 || (byCodePoint(r.sort_name, k) === 0 && byCodePoint(r.id, ID) > 0);
       });
@@ -427,6 +444,6 @@ describe('bad requests', () => {
 
   it('answers 200 with an empty page for a filter nothing matches', async () => {
     const page = await okPage({ province: 'NL-ZE', category: 'ethnology', mk: 'participating', q: 'zzzzzz' });
-    expect(page).toEqual({ items: [], next_cursor: null, total: 0 });
+    expect(page).toEqual({ items: [], next_cursor: null, prev_cursor: null, offset: 0, total: 0 });
   });
 });

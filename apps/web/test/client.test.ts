@@ -27,7 +27,7 @@ describe('getJson', () => {
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
   it('parses the answer with its contract', async () => {
-    const list = { items: [], next_cursor: null, total: 0 };
+    const list = { items: [], next_cursor: null, prev_cursor: null, offset: 0, total: 0 };
     await expect(getJson('/api/v1/museums', MuseumList, answer(200, list))).resolves.toEqual(list);
   });
 
