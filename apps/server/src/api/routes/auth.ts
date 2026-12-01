@@ -98,7 +98,6 @@ export async function reserveCodeCheck(
   };
 }
 
-/** Starts the session of a signed-in user and answers 200 with Me and the cookie. */
 /** A deleted account's handle, reserved until `until` (A§13.5; written by delete_account(), P3d). */
 async function handleReserved(db: Db, handle: string): Promise<boolean> {
   const row = await db
@@ -110,6 +109,7 @@ async function handleReserved(db: Db, handle: string): Promise<boolean> {
   return row !== undefined;
 }
 
+/** Starts the session of a signed-in user and answers 200 with Me and the cookie. */
 async function signedIn(c: Context<ApiEnv>, trx: Db, userId: string, host: Host) {
   const s = await startSession(trx, {
     userId,
