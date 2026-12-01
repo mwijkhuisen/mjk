@@ -33,29 +33,31 @@ export async function markRemoved(trx: Db, ids: readonly string[]): Promise<stri
  * PUTs and its UPDATE leaves keys without `decided_at`). Idempotent; any other state is a no-op.
  */
 export function mediaDeleteJob(d: MediaJobDeps): JobHandler {
-  return async (payload, { signal }) => {
-    const id = mediaIdOf(payload);
-    const { db } = d;
-    const m = await db.selectFrom('media').select(['state', 'decided_at']).where('id', '=', id).executeTakeFirst();
-    if (m !== undefined && m.state !== 'removed') return;
-    if (m !== undefined) {
-      const keys = await db.selectFrom('media_variant').select('object_key').where('media_id', '=', id).execute();
-      const published =
-        m.decided_at !== null ||
-        (await db
-          .selectFrom('job')
-          .select('id')
-          .where('kind', '=', MEDIA_PUBLISH_JOB)
-          .where(sql`payload ->> 'media_id'`, '=', id)
-          .limit(1)
-          .executeTakeFirst()) !== undefined;
-      if (published && keys.length > 0) {
-        const r2 = r2Of(d);
-        for (const k of keys) await r2.delete(k.object_key, { signal });
-      }
+  return async (payload, { signal }) => deleteRemovedMedia(d, mediaIdOf(payload), signal);
+}
+
+/** The job's work for one photo; account deletion (P3d) runs it inline for each of the member's photos. */
+export async function deleteRemovedMedia(d: MediaJobDeps, id: string, signal: AbortSignal): Promise<void> {
+  const { db } = d;
+  const m = await db.selectFrom('media').select(['state', 'decided_at']).where('id', '=', id).executeTakeFirst();
+  if (m !== undefined && m.state !== 'removed') return;
+  if (m !== undefined) {
+    const keys = await db.selectFrom('media_variant').select('object_key').where('media_id', '=', id).execute();
+    const published =
+      m.decided_at !== null ||
+      (await db
+        .selectFrom('job')
+        .select('id')
+        .where('kind', '=', MEDIA_PUBLISH_JOB)
+        .where(sql`payload ->> 'media_id'`, '=', id)
+        .limit(1)
+        .executeTakeFirst()) !== undefined;
+    if (published && keys.length > 0) {
+      const r2 = r2Of(d);
+      for (const k of keys) await r2.delete(k.object_key, { signal });
     }
-    await removeUpload(d.quarantineDir ?? QUARANTINE_DIR, id);
-    await removeOriginal(d.originalsDir ?? ORIGINALS_DIR, id);
-    if (m !== undefined) await db.deleteFrom('media').where('id', '=', id).where('state', '=', 'removed').execute();
-  };
+  }
+  await removeUpload(d.quarantineDir ?? QUARANTINE_DIR, id);
+  await removeOriginal(d.originalsDir ?? ORIGINALS_DIR, id);
+  if (m !== undefined) await db.deleteFrom('media').where('id', '=', id).where('state', '=', 'removed').execute();
 }

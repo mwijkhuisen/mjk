@@ -15,9 +15,11 @@ const cases: [MailKind, Partial<TemplateData>][] = [
   ['code_signin', { code: CODE }],
   ['code_signup', { code: CODE }],
   ['code_email_change', { code: CODE }],
+  ['code_delete', { code: CODE }],
   ['invite', { code: INVITE, validUntil: '2026-12-31' }],
   ['email_changed', { contact: 'help@example.test' }],
   ['passkey_added', { contact: 'help@example.test' }],
+  ['account_deleted', { contact: 'help@example.test' }],
   ['export_ready', {}],
 ];
 
@@ -247,6 +249,46 @@ describe('the moderation mails (P3c)', () => {
       expect(`${subject}${text}`).not.toContain(ID);
       expect(text.match(/https?:\/\/\S+/g)).toEqual([`https://admin.${DOMAIN}/`]);
     }
+  });
+});
+
+describe('the deletion mails (P3d)', () => {
+  it('a delete code warns that someone else is signed in instead of "ignore this email"', () => {
+    for (const locale of ['nl', 'en'] as const) {
+      const { subject, text } = render('code_delete', locale, { ...base, code: CODE });
+      expect(subject).toMatch(locale === 'nl' ? /verwijderen/ : /delete/);
+      expect(text).toMatch(locale === 'nl' ? /iemand anders ingelogd/ : /someone else is signed in/);
+      expect(text).not.toMatch(locale === 'nl' ? /kun je deze e-mail negeren/ : /ignore this email/);
+    }
+  });
+
+  it('the confirmation holds no address but the contact, no link, and names the backups', () => {
+    for (const locale of ['nl', 'en'] as const) {
+      const { subject, text } = render('account_deleted', locale, { ...base, contact: 'help@example.test' });
+      expect(text.match(/\S+@\S+/g)).toEqual(['help@example.test.']);
+      expect(`${subject}\n${text}`).not.toMatch(/https?:\/\//);
+      expect(text).toContain('35');
+    }
+    expect(() => render('account_deleted', 'en', { ...base })).toThrow();
+  });
+
+  it("the owner's line holds the id, the instant and the choice, and nothing else of the member", () => {
+    const deletion = {
+      accountId: '0190e5c4-1111-7222-8333-444455556666',
+      at: '2026-12-01T12:00:00.000Z',
+      choice: 'keep',
+    } as const;
+    const { subject, text } = render('deletion_owner', 'nl', { ...base, deletion });
+    expect(subject).toContain(deletion.accountId);
+    expect(text.split('\n')[0]).toBe(`${deletion.accountId} deleted ${deletion.at} (keep)`);
+    expect(text).not.toMatch(/@/);
+    for (const bad of [
+      { ...deletion, accountId: 'alice@example.test' },
+      { ...deletion, at: 'yesterday' },
+      { ...deletion, choice: 'some' as 'all' },
+    ])
+      expect(() => render('deletion_owner', 'nl', { ...base, deletion: bad })).toThrow('template: invalid data');
+    expect(() => render('deletion_owner', 'nl', { ...base })).toThrow();
   });
 });
 

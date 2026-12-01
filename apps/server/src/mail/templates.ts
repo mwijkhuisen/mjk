@@ -11,9 +11,12 @@ export type MailKind =
   | 'code_signin'
   | 'code_signup'
   | 'code_email_change'
+  | 'code_delete'
   | 'invite'
   | 'email_changed'
   | 'passkey_added'
+  | 'account_deleted'
+  | 'deletion_owner'
   | 'export_ready'
   | 'notice_receipt'
   | 'notice_decision'
@@ -40,6 +43,8 @@ export type TemplateData = {
   appeal?: { reference: string; until: string } | null;
   /** The statement of reasons of a moderation action (`statementOf`). */
   statement?: Statement;
+  /** The owner's deletion line (P3d): the deleted account's id, the deletion's instant and the member's choice. */
+  deletion?: { accountId: string; at: string; choice: 'all' | 'keep' };
 };
 
 export type Rendered = { subject: string; text: string };
@@ -86,7 +91,24 @@ const CODE_TEXT = {
       lead: `Your code to confirm your new ${b} email address:`,
     }),
   },
+  code_delete: {
+    nl: (b: string) => ({
+      subject: `Je code om je account bij ${b} te verwijderen`,
+      lead: `Je code om het verwijderen van je account bij ${b} te bevestigen:`,
+    }),
+    en: (b: string) => ({
+      subject: `Your code to delete your ${b} account`,
+      lead: `Your code to confirm the deletion of your ${b} account:`,
+    }),
+  },
 } as const;
+
+// A delete code is asked for from a signed-in session only (P3d): one the member did not ask for means someone
+// else is signed in to their account, which the mail says instead of "ignore this email".
+const DELETE_CODE_WARNING: Both = {
+  nl: 'Heb je dit niet zelf aangevraagd? Dan is iemand anders ingelogd op je account. Log dan in, wijzig je wachtwoord als je er een hebt en log uit op alle apparaten via je accountpagina. Zonder deze code wordt er niets verwijderd.',
+  en: 'Did you not ask for it? Then someone else is signed in to your account. Sign in, change your password if you have one and sign out everywhere on your account page. Without this code nothing is deleted.',
+};
 
 /** The moderator's text: 1 to 2,000 code points, newlines allowed, no other control character. */
 function plainFacts(facts: string): string {
@@ -273,13 +295,29 @@ export function render(kind: MailKind, locale: Locale, data: TemplateData): Rend
   )
     return renderModeration(kind, locale, data);
 
-  if (kind === 'code_signin' || kind === 'code_signup' || kind === 'code_email_change') {
+  if (kind === 'code_signin' || kind === 'code_signup' || kind === 'code_email_change' || kind === 'code_delete') {
     if (data.code === undefined || !SIX.test(data.code)) bad();
     const { subject, lead } = CODE_TEXT[kind][locale](brand);
-    const text = nl
-      ? `${lead}\n\n${data.code}\n\nDe code is 10 minuten geldig. Heb je dit niet aangevraagd? Dan kun je deze e-mail negeren.\n\n${brand} · ${domain}\n`
-      : `${lead}\n\n${data.code}\n\nThe code is valid for 10 minutes. Did you not ask for it? Then you can ignore this email.\n\n${brand} · ${domain}\n`;
-    return { subject, text };
+    const ignore =
+      kind === 'code_delete'
+        ? DELETE_CODE_WARNING[locale]
+        : nl
+          ? 'Heb je dit niet aangevraagd? Dan kun je deze e-mail negeren.'
+          : 'Did you not ask for it? Then you can ignore this email.';
+    const valid = nl ? 'De code is 10 minuten geldig.' : 'The code is valid for 10 minutes.';
+    return { subject, text: `${lead}\n\n${data.code}\n\n${valid} ${ignore}\n\n${brand} · ${domain}\n` };
+  }
+
+  // The owner's line for a restore's replay (P3d, owner Q4): the account's id, the instant and the choice. In
+  // Dutch only (it goes to the owner's own contact address), and nothing that identifies the member but the id.
+  if (kind === 'deletion_owner') {
+    const del = data.deletion;
+    if (del === undefined || !UUID.test(del.accountId) || (del.choice !== 'all' && del.choice !== 'keep')) bad();
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(del.at)) bad();
+    return {
+      subject: `${brand}: account ${del.accountId} verwijderd`,
+      text: `${del.accountId} deleted ${del.at} (${del.choice})\n\nBewaar dit bericht 35 dagen: na een restore uit een back-up van vóór dit moment moet deze verwijdering opnieuw worden uitgevoerd (docs/runbooks/restore-drill.md). Daarna mag het weg.\n\n${brand} · ${domain}\n`,
+    };
   }
 
   if (kind === 'invite') {
@@ -315,6 +353,20 @@ export function render(kind: MailKind, locale: Locale, data: TemplateData): Rend
 
   const contact = data.contact;
   if (contact === undefined || !ADDRESS.test(contact)) bad();
+
+  // account_deleted (P3d, A§13.5): the last mail, to the sealed address of an account that no longer exists. It
+  // states what happened and what stays, and holds no link and nothing the member submitted.
+  if (kind === 'account_deleted') {
+    return nl
+      ? {
+          subject: `Je account bij ${brand} is verwijderd`,
+          text: `Je account bij ${brand} is verwijderd, met je profiel, bezoeken, verlanglijst, foto's en de andere gegevens die erbij hoorden. Koos je ervoor je reviews te bewaren, dan staan die nu zonder foto's op de site als "voormalig lid". Kopieën in de back-ups verdwijnen binnen 35 dagen. Dit kan niet ongedaan worden gemaakt.\n\nVragen? Neem contact op via ${contact}.\n\n${brand} · ${domain}\n`,
+        }
+      : {
+          subject: `Your ${brand} account was deleted`,
+          text: `Your account at ${brand} was deleted, with your profile, visits, wishlist, photos and the other data that belonged to it. If you chose to keep your reviews, they now appear on the site without photos as "former member". Copies in the backups disappear within 35 days. This cannot be undone.\n\nQuestions? Contact ${contact}.\n\n${brand} · ${domain}\n`,
+        };
+  }
 
   // passkey_added (P2b, owner 2026-11-27): to the account's address, the member's alarm for a passkey
   // planted through a stolen session (A§16.2). It names no passkey, device or other submitted text, and

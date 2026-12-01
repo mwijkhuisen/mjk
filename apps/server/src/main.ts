@@ -7,6 +7,7 @@ import { EXIT_CONFIG, runMigrate } from './db/migrate.ts';
 import { createPool, WORKER_POOL_MAX } from './db/pool.ts';
 import { HEARTBEAT_PATH, healthy } from './heartbeat.ts';
 import { createLogger } from './lib/log.ts';
+import { ACCOUNT_DELETE_JOB, accountDeleteJob } from './lifecycle/deletion.ts';
 import { lettermintMailer } from './mail/lettermint.ts';
 import { createDecode } from './media/handoff.ts';
 import { QUARANTINE_DIR } from './media/limits.ts';
@@ -163,6 +164,7 @@ async function runWorker(env: Env, heartbeatPath: string, deps: RunDeps): Promis
       [MEDIA_PROCESS_JOB]: mediaProcessJob({ db, quarantineDir: QUARANTINE_DIR, decode: createDecode() }),
       [MEDIA_PUBLISH_JOB]: mediaPublishJob({ db, env, logger }),
       [MEDIA_DELETE_JOB]: mediaDeleteJob({ db, env }),
+      [ACCOUNT_DELETE_JOB]: accountDeleteJob({ db, env, keys, exportsDir: EXPORTS_DIR }),
       [AUDIT_PURGE_JOB]: auditPurgeJob(db, logger),
       [TRUST_PROMOTE_JOB]: trustPromoteJob(db, logger),
       [COMMONS_SYNC_JOB]: commonsSyncJob({ db, env, logger }),

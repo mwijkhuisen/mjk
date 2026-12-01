@@ -9,6 +9,7 @@ import {
   TERMS_VERSION,
 } from '@mjk/contracts';
 import type { Context } from 'hono';
+import { sql } from 'kysely';
 import { z } from 'zod';
 import { newChallenge, spendAltcha } from '../../auth/altcha.ts';
 import { checkCode, consumeCode, issueCode } from '../../auth/codes.ts';
@@ -98,6 +99,17 @@ export async function reserveCodeCheck(
 }
 
 /** Starts the session of a signed-in user and answers 200 with Me and the cookie. */
+/** A deleted account's handle, reserved until `until` (A§13.5; written by delete_account(), P3d). */
+async function handleReserved(db: Db, handle: string): Promise<boolean> {
+  const row = await db
+    .selectFrom('handle_reservation')
+    .select('handle')
+    .where('handle', '=', handle)
+    .where('until', '>', sql<Date>`now()`)
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
 async function signedIn(c: Context<ApiEnv>, trx: Db, userId: string, host: Host) {
   const s = await startSession(trx, {
     userId,
@@ -142,7 +154,7 @@ export function mountAuth(v1: ApiApp, deps: ApiDeps): void {
       .select('id')
       .where('handle', '=', body.handle)
       .executeTakeFirst();
-    if (taken !== undefined) throw new ApiError('conflict', ['handle']);
+    if (taken !== undefined || (await handleReserved(deps.db, body.handle))) throw new ApiError('conflict', ['handle']);
     // A§17.7: anonymous-triggered mails a day, site-wide. Counted per accepted request, whatever the
     // email, so the budget never tells whether an account exists (the worker may still drop the mail).
     const budget = await hit(deps.db, BUCKETS.anonMailSiteDay, 'site');
@@ -229,6 +241,10 @@ export function mountAuth(v1: ApiApp, deps: ApiDeps): void {
         if (isUniqueViolation(err)) throw new ApiError('conflict');
         throw err;
       }
+      // A deleted account's handle stays reserved for 6 months (A§13.5). Checked after the insert, in its
+      // transaction: an insert that raced the deletion waited on the handle's unique index until the deletion
+      // committed, and this later statement sees the reservation that commit wrote.
+      if (await handleReserved(trx, p.handle)) throw new ApiError('conflict', ['handle']);
       // Q7: the full IP of a content-creating request, 30 days (A§9, A§13.2).
       const ip = c.var.client?.address;
       if (ip === undefined) throw new ApiError('rate_limited', undefined, 60);

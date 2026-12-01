@@ -11,13 +11,16 @@ import { countMailSent, END, mailCap, mailSentThisMonth, nearCap, sendLimit, typ
 import { MailError, type Mailer } from '../mail/mailer.ts';
 import {
   aad,
+  enqueueMailDeletionOwner,
   enqueueMailModeration,
   MAIL_CODE_JOB,
+  MAIL_DELETION_OWNER_JOB,
   MAIL_EXPORT_JOB,
   MAIL_INVITE_JOB,
   MAIL_MODERATION_JOB,
   MAIL_NOTICE_JOB,
   MailCodePayload,
+  MailDeletionOwnerPayload,
   MailExportPayload,
   MailInvitePayload,
   MailModerationPayload,
@@ -111,8 +114,9 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
     };
     if (row.expired) return drop();
     const user = await db.selectFrom('app_user').select('status').where('email', '=', row.email).executeTakeFirst();
-    // No mail for an address without an account (sign-in) or with one already (sign-up, email change).
-    if (row.purpose === 'signin' && user?.status !== 'active') return drop();
+    // No mail for an address without an active account (sign-in, deletion) or with one already (sign-up, email change).
+    const forMember = row.purpose === 'signin' || row.purpose === 'delete';
+    if (forMember && user?.status !== 'active') return drop();
     if ((row.purpose === 'signup' || row.purpose === 'email_change') && user !== undefined) return drop();
     const kind: MailKind | undefined =
       row.purpose === 'signin'
@@ -121,10 +125,12 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
           ? 'code_signup'
           : row.purpose === 'email_change'
             ? 'code_email_change'
-            : undefined;
-    // ponytail: the deletion confirmation (purpose `delete`, A§13.5) has no template yet; it arrives with its feature.
+            : row.purpose === 'delete'
+              ? 'code_delete'
+              : undefined;
     if (kind === undefined) throw new JobError('mail_purpose_unsupported', { retry: false });
-    const tier = row.purpose === 'signin' ? 'first' : 'standard';
+    // A deletion code is a member's own request from their session (P3d): like a sign-in code it may use the reserve.
+    const tier = forMember ? 'first' : 'standard';
     if (await overCap(tier, { kind: MAIL_CODE_JOB, purpose: row.purpose })) return drop();
     const code = unseal(keys.code_seal, p.sealed, aad.code(p.email_code_id));
     return deliver(row.email, kind, p.locale, { code });
@@ -175,6 +181,26 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
     if (row === undefined || row.status !== 'active') return 'consumed';
     if (await overCap('standard', { kind: MAIL_EXPORT_JOB })) return 'consumed';
     return deliver(row.email, 'export_ready', p.locale, {});
+  };
+
+  // P3d (A§13.5, owner Q4): the owner's line "<id> deleted <time> (<choice>)" to MJK_CONTACT_EMAIL, the fallback
+  // list of a restore's replay when production's audit_log is lost too. Over the cap it waits for the month's end
+  // (the same job again) instead of being dropped.
+  const mailDeletionOwner: JobHandler = async (payload) => {
+    const p = parse(MailDeletionOwnerPayload, payload);
+    const to = env.MJK_CONTACT_EMAIL;
+    if (to === undefined) throw new JobError('mail_unconfigured', { retry: false });
+    if (await overCap('standard', { kind: MAIL_DELETION_OWNER_JOB })) {
+      const { rows } = await sql<{ at: Date }>`SELECT ${END} AS at`.execute(db);
+      await enqueueMailDeletionOwner(db, {
+        userId: p.user_id,
+        choice: p.choice,
+        at: new Date(p.at),
+        runAt: rows[0]?.at as Date,
+      });
+      return 'consumed';
+    }
+    return deliver(to, 'deletion_owner', 'nl', { deletion: { accountId: p.user_id, at: p.at, choice: p.choice } });
   };
 
   // P3c's moderation mails (A§13.1, A§17.7). Ids only: the address and the locale are read when the mail goes, and
@@ -426,5 +452,6 @@ export function mailJobs(deps: MailDeps): Record<string, JobHandler> {
     [MAIL_NOTICE_JOB]: mailNotice,
     [MAIL_EXPORT_JOB]: mailExport,
     [MAIL_MODERATION_JOB]: mailModeration,
+    [MAIL_DELETION_OWNER_JOB]: mailDeletionOwner,
   };
 }
