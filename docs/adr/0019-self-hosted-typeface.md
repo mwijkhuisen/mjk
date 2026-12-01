@@ -1,6 +1,6 @@
 # ADR-0019: A self-hosted typeface
 
-- **Status:** Proposed (P3e, #65; the owner approves it in the PR)
+- **Status:** Accepted (owner, 2026-12-01; P3e, #65, PR #77)
 - **Date:** 2026-12-01
 - **Source:** `docs/design/HANDOFF.md` §1 and §4, `docs/design/TOKENS.md` (the design handoff, #64)
 - **Amends:** A§15.5, whose line "No font or icon files: the system font stack" this replaces for the font. Icons stay inline SVG components.
