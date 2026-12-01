@@ -124,24 +124,46 @@ describe('the how-we-check link', () => {
 describe('the score summary', () => {
   it('shows the mean with a decimal comma or point, the count and each aspect (or "te weinig")', () => {
     const out = html(<ScoreSummary museum={rated} locale="nl" readSlug="voorbeeld-museum" />);
-    expect(out).toContain('<strong>4,3 van 5</strong>');
-    expect(out).toContain('12 beoordelingen');
+    expect(out).toContain('<strong class="score-mean">4,3</strong>');
+    expect(out).toContain('van 5 · 12 beoordelingen');
     expect(out).toContain('Collectie');
-    expect(out).toContain('4,5 van 5');
+    expect(out).toContain('<strong>4,5</strong>');
     expect(out).toContain('te weinig beoordelingen');
     expect(out).toContain('href="/musea/voorbeeld-museum/reviews"');
-    expect(out).toContain('Lees de reviews (12)');
+    expect(out).toContain('Lees de 12 reviews');
     const english = html(<ScoreSummary museum={rated} locale="en" readSlug="voorbeeld-museum" />, 'en');
-    expect(english).toContain('<strong>4.3 out of 5</strong>');
+    expect(english).toContain('<strong class="score-mean">4.3</strong>');
+    expect(english).toContain('out of 5 · 12 ratings');
     expect(english).toContain('href="/en/museums/voorbeeld-museum/reviews"');
     expect(english).toContain('too few ratings');
+    expect(english).toContain('Read the 12 reviews');
+  });
+
+  it('gives each aspect with a mean a labelled meter, and none to one without', () => {
+    const out = html(<ScoreSummary museum={rated} locale="nl" />);
+    const meters = [...out.matchAll(/<meter ([^>]*)>/g)].map((x) => x[1] as string);
+    expect(meters).toHaveLength(2); // collection and accessibility
+    expect(meters[0]).toContain('min="0" max="5" value="4.5"');
+    expect(meters[1]).toContain('value="3.8"');
+    for (const attrs of meters) {
+      const labelledby = /aria-labelledby="([^"]+)"/.exec(attrs)?.[1] as string;
+      expect(out).toContain(`<dt id="${labelledby}">`);
+    }
+    expect(out).toContain('(6)'); // the count, muted, beside the number
+  });
+
+  it('says "Lees de review" for one review and "Lees de 3 reviews" for three', () => {
+    const one = html(<ScoreSummary museum={{ ...rated, rating_count: 1 }} locale="nl" readSlug="x" />);
+    expect(one).toContain('>Lees de review</a>');
+    const three = html(<ScoreSummary museum={{ ...rated, rating_count: 3 }} locale="nl" readSlug="x" />);
+    expect(three).toContain('>Lees de 3 reviews</a>');
   });
 
   it('says there is nothing yet, with no fold and no reviews link', () => {
     const out = html(<ScoreSummary museum={unrated} locale="nl" readSlug="voorbeeld-museum" />);
     expect(out).toContain('Nog geen beoordelingen');
     expect(out).not.toContain('class="fold"');
-    expect(out).not.toContain('Lees de reviews');
+    expect(out).not.toContain('Lees de ');
     expect(html(<ScoreSummary museum={{ ...rated, rating_count: 1, rating_mean: 5 }} locale="nl" />)).toContain(
       '1 beoordeling<',
     );
@@ -150,8 +172,8 @@ describe('the score summary', () => {
   it('puts the scores and the reviews link in the fold, and has no inline style', () => {
     const out = html(<ScoreSummary museum={rated} locale="nl" readSlug="voorbeeld-museum" />);
     const fold = out.slice(out.indexOf('class="fold"'), out.indexOf('fold-show'));
-    expect(fold).toContain('4,3 van 5');
-    expect(fold).toContain('Lees de reviews (12)');
+    expect(fold).toContain('4,3');
+    expect(fold).toContain('Lees de 12 reviews');
     expect(out).not.toMatch(/style=/);
   });
 });

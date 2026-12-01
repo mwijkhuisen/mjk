@@ -24,12 +24,9 @@ export function CardScore({
   return (
     <div className="card-score cluster">
       <RatingFold museumId={museum.id} compact>
-        <span aria-hidden="true">
-          <IconStar className="card-score__star" /> <strong>{text}</strong>{' '}
-          <span className="muted">{m.card_rating({ count })}</span>
-        </span>
-        <span className="visually-hidden">
-          {m.score_mean({ mean: text })}, {countText(count)}
+        <IconStar className="card-score__star" /> <strong>{text}</strong>{' '}
+        <span className="muted">
+          {m.score_out_of()} · {countText(count)}
         </span>
       </RatingFold>
       <HowWeCheck locale={locale} icon />

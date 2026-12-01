@@ -274,7 +274,8 @@ describe('the rendered HTML of every page kind', () => {
           }
         }
       }
-      expect(html, name).not.toMatch(/url\(/i);
+      // A same-document fragment (the star row's clip-path, P3g) fetches nothing.
+      expect(html.replaceAll(/url\(#[\w-]+\)/g, ''), name).not.toMatch(/url\(/i);
     }
     console.log(
       `build scan: ${htmls.length} pages (${PAGES.length / 2} kinds x nl/en), link-outs (<a href>, navigations): ${JSON.stringify([...linkOuts])}, findings 0`,

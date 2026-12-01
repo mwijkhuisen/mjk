@@ -88,7 +88,7 @@ for (const locale of LOCALES) {
     await page.evaluate(() => {
       (window as unknown as { __spa: number }).__spa = 1;
     });
-    await page.getByRole('link', { name: msg.review_read?.replace(' ({count})', '') as string }).click();
+    await page.getByRole('link', { name: msg.review_read_one as string }).click();
     await expect(page).toHaveURL(new RegExp(`${museumPath(locale, R1)}/reviews$`));
     await noElement();
     expect(

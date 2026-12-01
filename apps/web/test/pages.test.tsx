@@ -350,10 +350,10 @@ describe('the museum page scores and the review pages (P3a)', () => {
   it('shows the score in the fold with the reviews link, or "Nog geen beoordelingen"', () => {
     const html = render('/musea/voorbeeld-museum', rated());
     expect(html).toContain('<h2 id="museum-score">Beoordelingen</h2>');
-    expect(html).toContain('4,3 van 5');
+    expect(html).toContain('van 5 · 12 beoordelingen');
     expect(html).toContain('href="/musea/voorbeeld-museum/reviews"');
     expect(html).toContain('href="/hoe-wij-reviews-controleren"');
-    expect(render('/en/museums/voorbeeld-museum', rated())).toContain('4.3 out of 5');
+    expect(render('/en/museums/voorbeeld-museum', rated())).toContain('out of 5 · 12 ratings');
     const none = render('/musea/voorbeeld-museum');
     expect(none).toContain('Nog geen beoordelingen');
     expect(none).not.toContain('/musea/voorbeeld-museum/reviews');

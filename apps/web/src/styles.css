@@ -7,6 +7,7 @@
  *   content  .card .card-list .facts (dl of div > dt + dd) .badge
  *   card     .museum-card (.museum-card__body .museum-card__name .museum-card__place) .mk-pill .mk-line (.mk-line--left|unknown)
  *            .card-score__star .marks-slot--compact .marks-toggle (P3f)
+ *   reviews  .stars .star-row (.star-row__off .star-row__on) .score-head .score-mean .score-aspects (a <meter> each) .card-score (P3g)
  *   controls .button .button--quiet .link-button .field .field__hint .field__error .form-error .check .code-input
  *            .hp (the honeypot, off-screen) .filters (.filters__search .filters-panel .filters-panel__button .filters-panel__body
  *            .filters-panel__heading .filters-panel__checks .filters-panel__actions .filters-panel__clear) .catalogue (.catalogue__results)
@@ -1203,23 +1204,71 @@ html[data-hide-ratings] .fold:not([data-open]) > .fold-show {
   gap: var(--space-2);
   min-height: var(--tap);
 }
-/* P3a WP6: scores and reviews. The stars are decorative (the rating is text beside them); the filled ones use
-   the star token, the empty ones the star-off token. The review body is ONE text node: its line breaks come
-   from CSS, never from markup. */
+/* P3a WP6, P3g WP2: scores and reviews. The stars are an SVG row beside the rating as visible text; the filled
+   ones use the star token, the empty outlines the star-off token. The aspects are <meter>s filled in the star
+   token. The review body is ONE text node: its line breaks come from CSS, never from markup. */
 .stars {
-  color: var(--color-star);
-  letter-spacing: 0.1em;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   white-space: nowrap;
 }
-.stars-off {
-  color: var(--color-star-off);
+.star-row {
+  flex: none;
+  vertical-align: middle;
 }
-.score-mean strong {
+.star-row__off {
+  fill: none;
+  stroke: var(--color-star-off);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.star-row__on {
+  fill: var(--color-star);
+  stroke: var(--color-star);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.score-mean {
   font-size: var(--font-size-xl);
   font-variant-numeric: tabular-nums;
 }
+.score-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
 .score-aspects {
   max-width: 28rem;
+}
+.score-aspects meter {
+  appearance: none;
+  width: 10rem;
+  max-width: 100%;
+  height: 10px;
+  vertical-align: middle;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: var(--color-surface-sunken);
+}
+/* The track is the meter's inner height (10px less its border, under border-box): taller, it overflows the
+   border in WebKit; left to 100%, Chromium draws a half-height fill (both checked in Playwright 1.65.1). */
+.score-aspects meter::-webkit-meter-bar {
+  height: 8px;
+  border: none;
+  border-radius: 999px;
+  background: var(--color-surface-sunken);
+}
+.score-aspects meter::-webkit-meter-optimum-value,
+.score-aspects meter::-webkit-meter-suboptimum-value,
+.score-aspects meter::-webkit-meter-even-less-good-value {
+  border-radius: 999px;
+  background: var(--color-star);
+}
+.score-aspects meter::-moz-meter-bar {
+  border-radius: 999px;
+  background: var(--color-star);
 }
 .card-score {
   align-items: center;

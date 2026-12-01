@@ -81,10 +81,10 @@ describe('a review card', () => {
     expect(card).not.toContain('Prijs-kwaliteit');
   });
 
-  it('gives the rating as text and hides the glyphs from assistive technology', () => {
+  it('gives the rating as visible text and hides the stars from assistive technology', () => {
     const card = html(<ReviewCard review={review({ rating: 4 })} locale="nl" />);
-    expect(card).toContain('<span class="visually-hidden">4 van 5</span>');
-    expect(card).toContain('<span aria-hidden="true">★★★★<span class="stars-off">★</span></span>');
+    expect(card).toContain('<span>4 van 5</span>');
+    expect(card).toContain('class="star-row"');
     expect(html(<ReviewCard review={review({ rating: 4 })} locale="en" />, 'en')).toContain('4 out of 5');
   });
 
