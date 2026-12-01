@@ -35,11 +35,10 @@ describe('emailKey', () => {
   const keys = makeTestKeys();
   it('is 64 hex, deterministic, pepper-dependent and never holds the email', () => {
     const k = emailKey(keys, 'ada@example.org');
-    expect(k).toMatch(/^[0-9a-f]{64}$/);
+    expect(k).toMatch(/^[0-9a-f]{64}$/); // only hex: no '@', so never the email
     expect(emailKey(keys, 'ada@example.org')).toBe(k);
     expect(emailKey(makeTestKeys(), 'ada@example.org')).not.toBe(k);
     expect(emailKey(keys, 'bob@example.org')).not.toBe(k);
-    expect(k).not.toContain('ada');
   });
 });
 
