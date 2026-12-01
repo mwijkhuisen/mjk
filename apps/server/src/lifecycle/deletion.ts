@@ -98,7 +98,7 @@ export function accountDeleteJob(d: AccountDeleteDeps): JobHandler {
     if (u === undefined || u.status !== 'deleted' || u.deletion_choice === null) return 'consumed';
     const choice = u.deletion_choice;
 
-    // (a) The photos, every state: the R2 keys, the quarantine copies, the original and the row.
+    // (a) The photos, every state: every R2 key (published or not), the quarantine copies, the original and the row.
     await db
       .updateTable('media')
       .set({ state: 'removed' })
@@ -106,7 +106,7 @@ export function accountDeleteJob(d: AccountDeleteDeps): JobHandler {
       .where('state', '<>', 'removed')
       .execute();
     const photos = await db.selectFrom('media').select('id').where('user_id', '=', id).execute();
-    for (const ph of photos) await deleteRemovedMedia(d, ph.id, signal);
+    for (const ph of photos) await deleteRemovedMedia(d, ph.id, signal, { allKeys: true });
     const bundles = await db.selectFrom('data_export').select('id').where('user_id', '=', id).execute();
 
     // (b) The rows, the recompute, the record and the mails, together.

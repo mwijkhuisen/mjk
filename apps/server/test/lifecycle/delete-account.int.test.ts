@@ -56,7 +56,14 @@ afterAll(async () => {
     if (d !== undefined) await rm(d, { recursive: true, force: true });
 });
 
-const job = (r2?: R2Client) =>
+/** Without MinIO: an R2 client that records the keys it is asked to delete (the job deletes every variant key). */
+const deleted: string[] = [];
+const fakeR2 = {
+  delete: async (key: string) => {
+    deleted.push(key);
+  },
+} as unknown as R2Client;
+const job = (r2: R2Client = fakeR2) =>
   accountDeleteJob({
     db: p.worker,
     env: {},
@@ -64,7 +71,7 @@ const job = (r2?: R2Client) =>
     quarantineDir: quarantine,
     originalsDir: originals,
     exportsDir,
-    ...(r2 === undefined ? {} : { r2 }),
+    r2,
   });
 const request = (userId: string, choice: DeletionChoice, o: { system?: boolean; replay?: boolean } = {}) =>
   p.db.transaction().execute((trx) =>
@@ -247,7 +254,9 @@ describe('the account_delete job', () => {
       expect(await count(`SELECT count(*) AS n FROM ${t} WHERE user_id = $1`, [m.userId]), t).toBe(0);
     expect(await count('SELECT count(*) AS n FROM review WHERE id IN ($1, $2)', [m.reviewId, m.removedReview])).toBe(0);
     expect(await count('SELECT count(*) AS n FROM email_code WHERE email = $1', [m.email])).toBe(0);
-    // The files: the quarantine copies and the export bundle (the original and R2 run on MinIO below).
+    // The files: the quarantine copies and the export bundle (the original and R2 run on MinIO below). Every variant
+    // key of the photo went to R2's DELETE, though it was never approved and no publish job names it (review L3).
+    expect(deleted).toEqual(expect.arrayContaining(m.keys));
     expect(existsSync(join(quarantine, m.id))).toBe(false);
     expect(existsSync(join(exportsDir, m.exportId))).toBe(false);
     // Kept on purpose (A§13.5): the member's link nulled, the record itself kept; a change report loses its note too.
@@ -361,6 +370,33 @@ describe('the account_delete job', () => {
     const active = await p.newMember();
     expect(await job()({ user_id: active.id }, { signal })).toBe('consumed');
     expect(await count('SELECT count(*) AS n FROM app_user WHERE id = $1', [active.id])).toBe(1);
+  });
+
+  it('keeps the announcement whose cursor is the member and its own running row; an earlier failed deletion goes', async () => {
+    const m = await p.newMember();
+    await request(m.id, 'all');
+    // The queue took the job (the handler runs outside it here), an earlier attempt failed, the cursor names them.
+    await p.owner.query(
+      `UPDATE job SET state = 'running', locked_at = now(), locked_by = 'w' WHERE kind = $1 AND payload->>'user_id' = $2`,
+      [ACCOUNT_DELETE_JOB, m.id],
+    );
+    await p.owner.query(
+      `INSERT INTO job (kind, state, payload, finished_at, last_error) VALUES ($1, 'failed', $2, now(), 'account_media_left')`,
+      [ACCOUNT_DELETE_JOB, JSON.stringify({ user_id: m.id })],
+    );
+    await p.owner.query(`INSERT INTO job (kind, payload) VALUES ('terms_announce', $1)`, [
+      JSON.stringify({ after: m.id }),
+    ]);
+    expect(await job()({ user_id: m.id }, { signal })).toBe('consumed');
+    const left = await p.owner.query<{ kind: string; state: string }>(
+      `SELECT kind, state FROM job WHERE strpos(payload::text, $1) > 0 AND kind IN ($2, 'terms_announce') ORDER BY kind`,
+      [m.id, ACCOUNT_DELETE_JOB],
+    );
+    expect(left.rows).toEqual([
+      { kind: ACCOUNT_DELETE_JOB, state: 'running' },
+      { kind: 'terms_announce', state: 'queued' },
+    ]);
+    await p.owner.query(`DELETE FROM job WHERE strpos(payload::text, $1) > 0`, [m.id]);
   });
 
   it('refuses a payload that is not exactly {user_id[, replay]}', async () => {

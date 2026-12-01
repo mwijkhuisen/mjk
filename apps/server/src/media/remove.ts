@@ -36,14 +36,24 @@ export function mediaDeleteJob(d: MediaJobDeps): JobHandler {
   return async (payload, { signal }) => deleteRemovedMedia(d, mediaIdOf(payload), signal);
 }
 
-/** The job's work for one photo; account deletion (P3d) runs it inline for each of the member's photos. */
-export async function deleteRemovedMedia(d: MediaJobDeps, id: string, signal: AbortSignal): Promise<void> {
+/**
+ * The job's work for one photo; account deletion (P3d) runs it inline for each of the member's photos with
+ * `allKeys`: every variant key goes whether or not the photo counts as published (a failed publish whose job row aged
+ * out leaves keys with no approval; security review L3). A DELETE of a missing key is fine.
+ */
+export async function deleteRemovedMedia(
+  d: MediaJobDeps,
+  id: string,
+  signal: AbortSignal,
+  o: { allKeys?: boolean } = {},
+): Promise<void> {
   const { db } = d;
   const m = await db.selectFrom('media').select(['state', 'decided_at']).where('id', '=', id).executeTakeFirst();
   if (m !== undefined && m.state !== 'removed') return;
   if (m !== undefined) {
     const keys = await db.selectFrom('media_variant').select('object_key').where('media_id', '=', id).execute();
     const published =
+      o.allKeys === true ||
       m.decided_at !== null ||
       (await db
         .selectFrom('job')

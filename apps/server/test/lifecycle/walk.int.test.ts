@@ -11,6 +11,7 @@ import {
 } from '../../src/lifecycle/deletion.ts';
 import { memoryMailer } from '../../src/mail/mailer.ts';
 import { MAIL_DELETION_OWNER_JOB, MAIL_NOTICE_JOB } from '../../src/mail/payloads.ts';
+import type { R2Client } from '../../src/media/r2.ts';
 import { mailJobs } from '../../src/worker/mail.ts';
 import { tablesHolding } from '../auth/fixtures.ts';
 import { makeTestKeys } from '../auth/test-keys.ts';
@@ -86,8 +87,10 @@ describe('the walk covers every column that can hold a user id', () => {
   });
 });
 
+/** No R2 here (the keys run on MinIO in delete-account.int.test.ts): a client whose DELETE does nothing. */
+const r2 = { delete: async () => {} } as unknown as R2Client;
 const job = () =>
-  accountDeleteJob({ db: p.worker, env: {}, keys, quarantineDir: quarantine, originalsDir: originals, exportsDir });
+  accountDeleteJob({ db: p.worker, env: {}, keys, quarantineDir: quarantine, originalsDir: originals, exportsDir, r2 });
 const request = (m: WalkMember, choice: DeletionChoice) =>
   p.db
     .transaction()
