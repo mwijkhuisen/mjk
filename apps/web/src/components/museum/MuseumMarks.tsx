@@ -5,7 +5,7 @@ import { markVisited, setWishlisted, useMarks } from '../../lib/member.ts';
 import { m } from '../../paraglide/messages.js';
 import { describeError } from '../auth/errors.ts';
 import { isClosed, offerReview, openReview, useReviewSignal } from '../reviews/signal.ts';
-import { IconCheck } from '../ui/icons.tsx';
+import { IconBookmark, IconStamp } from '../ui/icons.tsx';
 
 // A member's own marks on the public pages (A§15.1). The markup of a visitor and of a member is the
 // same until the browser has the marks: the slot is empty on the server and in the first client
@@ -33,7 +33,7 @@ export function MarkSlot({ museumId, name }: { museumId: string; name: string })
         <>
           {marks.visited.has(museumId) ? (
             <span className="badge badge--visited">
-              <IconCheck /> {m.marks_visited()}
+              <IconStamp /> {m.marks_visited()}
             </span>
           ) : null}
           <button
@@ -44,7 +44,7 @@ export function MarkSlot({ museumId, name }: { museumId: string; name: string })
             disabled={busy}
             onClick={() => void toggle()}
           >
-            {wanted ? <IconCheck /> : null} {m.marks_wishlist()}
+            {wanted ? <IconBookmark /> : null} {m.marks_wishlist()}
           </button>
           {failed ? (
             <span role="alert" className="form-error">
