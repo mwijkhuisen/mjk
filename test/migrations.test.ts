@@ -21,7 +21,10 @@ const PINNED: Record<string, string> = {
   '20261201000001_moderation.sql': 'e0f80b30027809303209948a277484afedbf835e57cb0c2aac27a9c01d2c329a', // gitleaks:allow (a sha256 pin)
   '20261202000001_moderation_queue.sql': '0c2122e1bcc7aacc5639bdae1063e5bfe38d112506616884811bbca166809c6b', // gitleaks:allow (a sha256 pin)
   '20261203000001_curation.sql': 'a0b4c1409d4930a6f7b9b0c900af9ac69c3ea6bf4cf5af900d0e3bc7ed334344', // gitleaks:allow (a sha256 pin)
-  '20261204000001_sort_name.sql': '9d546567f2a88da787cd5d50f04e14ebe8ee766ccec12aeb669bc9c21b5f45a6', // gitleaks:allow (a sha256 pin)
+  '20261205000001_lifecycle.sql': '86bb74246b4586df2f218baf8c8892e417c7b6f4bf40d8879b8182e6f4ceada3', // gitleaks:allow (a sha256 pin)
+  '20261205000002_account_deletion.sql': '13f92e80e14f28df9e21ddaadfb2a88e1f0af6c2a5aeb9abcccecdd167fe6285', // gitleaks:allow (a sha256 pin)
+  '20261205000003_retention_records.sql': 'ae307377461e49c79cd2c5c97c3a1555e14def51f8b5a5a8fb59365d8579fb14', // gitleaks:allow (a sha256 pin)
+  '20261206000001_sort_name.sql': '9d546567f2a88da787cd5d50f04e14ebe8ee766ccec12aeb669bc9c21b5f45a6', // gitleaks:allow (a sha256 pin)
 };
 
 it('every migration matches its pinned sha256, and no file is added or removed', () => {

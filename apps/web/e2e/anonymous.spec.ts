@@ -1,6 +1,18 @@
 import { expect, test } from './fixtures.ts';
 import { normalMuseum } from './helpers.ts';
 
+// P3d criterion 8 (A§13.2): browsing without an account sets no cookie and writes no device storage, so the site
+// needs no banner. A request to any host but <domain> and media.<domain> fails every spec (fixtures.ts).
+test('an anonymous visit sets no cookie and no local storage', async ({ page, request }) => {
+  const museum = await normalMuseum(request);
+  for (const path of ['/', '/musea', `/musea/${museum.slug}`, '/privacy', '/en/terms', '/inloggen']) {
+    await page.goto(path);
+    await expect(page.locator('main')).toBeVisible();
+  }
+  expect(await page.context().cookies()).toEqual([]);
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+});
+
 // Criterion 5 (A§15.1, invariant 8): `ssr` never sees a session, so the bytes do not depend on the
 // request's credentials, and a page sets no cookie. Through Caddy, which deletes Cookie and Authorization.
 test('a page is the same for an anonymous and a credentialed request', async ({ request }) => {

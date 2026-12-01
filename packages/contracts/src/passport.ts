@@ -199,7 +199,7 @@ export type ImportResult = z.infer<typeof ImportResult>;
 
 // ---- Exports --------------------------------------------------------------------------------
 
-export const ExportFile = z.enum(['export.json', 'visits.csv', 'wishlist.csv']);
+export const ExportFile = z.enum(['export.json', 'visits.csv', 'wishlist.csv', 'photos.zip']);
 export type ExportFile = z.infer<typeof ExportFile>;
 
 /** `files` is empty unless the export is ready and unexpired. */
@@ -208,7 +208,7 @@ export const ExportItem = z.strictObject({
   state: z.enum(['queued', 'ready', 'failed']),
   created_at: IsoDateTime,
   expires_at: IsoDateTime.nullable(),
-  files: z.array(ExportFile).max(3),
+  files: z.array(ExportFile).max(4),
 });
 export type ExportItem = z.infer<typeof ExportItem>;
 

@@ -410,7 +410,7 @@ describe('indexes', () => {
       museum_name_trgm_idx: 'CREATE INDEX museum_name_trgm_idx ON museum USING gin (mjk_unaccent(name) gin_trgm_ops)',
       museum_alias_trgm_idx:
         'CREATE INDEX museum_alias_trgm_idx ON museum_alias USING gin (mjk_unaccent(alias) gin_trgm_ops)',
-      // P3f: the key ignores a leading article (mjk_sort_name, 20261204000001_sort_name.sql).
+      // P3f: the key ignores a leading article (mjk_sort_name, 20261206000001_sort_name.sql).
       museum_sort_idx: 'CREATE INDEX museum_sort_idx ON museum USING btree (mjk_sort_name(name), id)',
       museum_lat_lon_idx: 'CREATE INDEX museum_lat_lon_idx ON museum USING btree (lat, lon)',
     });

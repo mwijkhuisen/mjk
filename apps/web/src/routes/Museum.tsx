@@ -145,7 +145,7 @@ export function Museum({ route }: { route: Extract<Route, { page: 'museum' }> })
       </p>
       <VisitForm museumId={museum.id} name={museumName(museum, locale)} closedOn={museum.closed_on} />
       <MyReviewSlot museum={museum} locale={locale} />
-      <ReportChange slug={museum.slug} />
+      <ReportChange slug={museum.slug} locale={locale} />
     </article>
   );
 }

@@ -172,7 +172,10 @@ describe('PATCH /users/:id: role', () => {
 
   it('an unknown or deleted member is 404 and logs nothing', async () => {
     const gone = await member('rol_lid_weg');
-    await api.p.owner.query("UPDATE app_user SET status = 'deleted' WHERE id = $1", [gone.id]);
+    await api.p.owner.query(
+      "UPDATE app_user SET status = 'deleted', deletion_choice = 'all', deleted_at = now() WHERE id = $1",
+      [gone.id],
+    );
     const before = await totalAudit();
     expect((await admin.call('PATCH', `/api/admin/users/${randomUUID()}`, { role: 'moderator' })).status).toBe(404);
     expect((await admin.call('PATCH', `/api/admin/users/${gone.id}`, { role: 'moderator' })).status).toBe(404);

@@ -22,6 +22,7 @@ export type UploadErrorCode =
   | 'rejected'
   | 'network'
   | 'timeout'
+  | 'terms'
   | 'other';
 
 export class UploadError extends Error {
@@ -61,6 +62,7 @@ export async function sha256Hex(blob: Blob): Promise<string> {
 function fromApi(error: unknown): UploadError {
   if (error instanceof UploadError) return error;
   if (error instanceof ApiError) {
+    if (error.status === 403 && error.code === 'terms_required') return new UploadError('terms');
     if (error.status === 415) return new UploadError('type');
     if (error.status === 429) return new UploadError('rate_limited');
     if (error.status === 503) return new UploadError('unavailable');

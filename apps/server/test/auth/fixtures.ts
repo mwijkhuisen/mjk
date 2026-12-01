@@ -45,8 +45,9 @@ export async function openAuthDb(): Promise<AuthDb> {
       const handle = opts.handle ?? `member_${seq}_${process.pid % 10_000}`;
       const row = await admin.query<{ id: string }>(
         `INSERT INTO app_user (email, email_verified_at, handle, display_name, role, status, password_hash,
-           age_confirmed_at, terms_version, terms_accepted_at)
-         VALUES ($1, now(), $2, 'Member', $3, $4, $5, now(), $6, now()) RETURNING id`,
+           age_confirmed_at, terms_version, terms_accepted_at, deletion_choice, deleted_at)
+         VALUES ($1, now(), $2, 'Member', $3, $4, $5, now(), $6, now(),
+           CASE WHEN $4 = 'deleted' THEN 'all' END, CASE WHEN $4 = 'deleted' THEN now() END) RETURNING id`,
         [email, handle, opts.role ?? 'user', opts.status ?? 'active', opts.password_hash ?? null, TERMS_VERSION],
       );
       return { id: row.rows[0]?.id as string, email, handle };

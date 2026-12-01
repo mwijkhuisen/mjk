@@ -5,8 +5,8 @@ import { IsoDateTime } from './common.ts';
 // Every request schema is strict, so an unknown key is a 400 (A§14). Values that a later check
 // refuses with 422 (the 16+ box, the terms version, a reserved handle) are plain types here.
 
-/** The current terms version (a constant until P3d versions `/voorwaarden`). */
-export const TERMS_VERSION = '2026-11-27';
+/** The current terms version (bumped when the terms change, P3d). */
+export const TERMS_VERSION = '2026-12-01';
 
 export const LOCALES = ['nl', 'en'] as const;
 export const ROLES = ['user', 'moderator', 'admin'] as const;
@@ -162,6 +162,10 @@ export const MePatchRequest = z
   .strictObject({ display_name: DisplayName.optional(), settings: SettingsPatch.optional() })
   .refine((v) => v.display_name !== undefined || v.settings !== undefined, { path: ['display_name'] });
 export type MePatchRequest = z.infer<typeof MePatchRequest>;
+
+/** POST /me/terms: the version the member read; the server accepts only its current one (else 409). */
+export const TermsAcceptRequest = z.strictObject({ version: z.string().min(1).max(40) });
+export type TermsAcceptRequest = z.infer<typeof TermsAcceptRequest>;
 
 // ---- Answers --------------------------------------------------------------------------------
 

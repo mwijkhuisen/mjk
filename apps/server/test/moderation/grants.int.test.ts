@@ -51,9 +51,10 @@ const columnsOf = async (table: string) =>
 const denied = (pool: pg.Pool, sql: string) => expect(pool.query(sql), sql).rejects.toMatchObject({ code: DENIED });
 
 describe('the new tables', () => {
-  it('mjk_api reads both, never DELETE, TRUNCATE, REFERENCES or TRIGGER; mjk_worker and mjk_ssr hold no table-level privilege, mjk_backup only SELECT', async () => {
+  it('mjk_api reads both, never DELETE, TRUNCATE, REFERENCES or TRIGGER; mjk_worker and mjk_ssr no table-level privilege, mjk_backup only SELECT', async () => {
     for (const t of TABLES) {
       expect(sorted(await tablePrivs('mjk_api', t)), `api ${t}`).toEqual(['SELECT']);
+      // P3d: the retention purge goes through retention_purge_records(), never a table DELETE (review M1)
       expect(await tablePrivs('mjk_worker', t), `worker ${t}`).toEqual([]);
       expect(await tablePrivs('mjk_ssr', t), `ssr ${t}`).toEqual([]);
       expect(await tablePrivs('mjk_backup', t), `backup ${t}`).toEqual(['SELECT']); // pg_read_all_data
@@ -81,6 +82,9 @@ describe('the new tables', () => {
       'target_kind',
       'target_id',
       'category',
+      'explanation', // P3d: the export reads the member's own notices
+      'notifier_name',
+      'good_faith',
       'notifier_email',
       'locale',
       'received_at',
@@ -90,8 +94,6 @@ describe('the new tables', () => {
       'decision_sent_at',
     ]);
     expect(await colPrivs('mjk_worker', 'notice', 'SELECT')).toEqual(readable);
-    expect(readable).not.toContain('explanation');
-    expect(readable).not.toContain('notifier_name');
     expect(await colPrivs('mjk_worker', 'notice', 'INSERT')).toEqual([]);
     expect(await colPrivs('mjk_worker', 'notice', 'UPDATE')).toEqual(sorted(['ack_sent_at', 'decision_sent_at']));
     for (const priv of ['SELECT', 'INSERT', 'UPDATE'] as const)
@@ -132,10 +134,10 @@ describe('the new tables', () => {
       'notice_id',
       'sor_sent_at',
       'created_at',
+      'actor_id', // P3d: the export
     ]);
     expect(await colPrivs('mjk_worker', 'moderation_action', 'SELECT')).toEqual(readable);
     expect(readable).not.toContain('removed_text');
-    expect(readable).not.toContain('actor_id');
     expect(await colPrivs('mjk_worker', 'moderation_action', 'INSERT')).toEqual([]);
     expect(await colPrivs('mjk_worker', 'moderation_action', 'UPDATE')).toEqual(['sor_sent_at']);
     for (const priv of ['SELECT', 'INSERT', 'UPDATE'] as const)
@@ -143,15 +145,13 @@ describe('the new tables', () => {
   });
 
   it('a login cannot read or write what it holds no grant on', async () => {
-    await denied(p.pools.worker, 'SELECT explanation FROM notice');
-    await denied(p.pools.worker, 'SELECT notifier_name FROM notice');
-    await denied(p.pools.worker, 'SELECT * FROM notice');
     await denied(p.pools.worker, 'SELECT removed_text FROM moderation_action');
-    await denied(p.pools.worker, 'SELECT actor_id FROM moderation_action');
     await denied(p.pools.worker, 'SELECT * FROM moderation_action');
     await denied(p.pools.worker, 'UPDATE notice SET decision = decision WHERE false');
     await denied(p.pools.worker, 'UPDATE moderation_action SET type = type WHERE false');
+    await denied(p.pools.worker, 'TRUNCATE notice');
     await denied(p.pools.worker, 'DELETE FROM notice');
+    await denied(p.pools.worker, 'DELETE FROM moderation_action');
     await denied(p.pools.api, 'UPDATE notice SET ack_sent_at = ack_sent_at WHERE false');
     await denied(p.pools.api, 'UPDATE notice SET explanation = explanation WHERE false');
     await denied(p.pools.api, 'UPDATE moderation_action SET sor_sent_at = sor_sent_at WHERE false');
@@ -216,7 +216,6 @@ describe('the other grants of the migration', () => {
     expect(sorted(await tablePrivs('mjk_api', 'blocked_hash'))).toEqual(['INSERT', 'SELECT']);
     expect(await colPrivs('mjk_api', 'app_user', 'UPDATE')).toContain('profile_restricted_at');
     expect(await colPrivs('mjk_worker', 'app_user', 'UPDATE')).toEqual([]);
-    expect(await colPrivs('mjk_worker', 'app_user', 'SELECT')).not.toContain('profile_restricted_at');
     expect(await colPrivs('mjk_ssr', 'app_user', 'SELECT')).toEqual([]);
     await denied(p.pools.api, 'UPDATE review_revision SET body = body WHERE false');
     await denied(p.pools.api, 'DELETE FROM blocked_hash');
@@ -260,7 +259,7 @@ describe('audit_log', () => {
       expect(await colPrivs(login, 'audit_log', 'UPDATE'), `${login} update`).toEqual([]);
     }
     expect(await colPrivs('mjk_api', 'audit_log', 'SELECT')).toEqual(sorted(await columnsOf('audit_log')));
-    expect(await colPrivs('mjk_worker', 'audit_log', 'SELECT')).toEqual([]);
+    expect(await colPrivs('mjk_worker', 'audit_log', 'SELECT')).not.toContain('detail'); // P3d: the export's seven columns
   });
 
   it('nobody can UPDATE, DELETE or TRUNCATE audit_log', async () => {

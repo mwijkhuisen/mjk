@@ -17,7 +17,8 @@ export type Ctx =
   | 'passkey_signin'
   | 'passkey_add'
   | 'passkey_reauth'
-  | 'passkey_manage';
+  | 'passkey_manage'
+  | 'delete';
 
 /** A text and a text per field name; fields have no text when the server did not name them. */
 export type Failure = { text: string; fields: Record<string, string> };
@@ -74,6 +75,8 @@ function textOf(error: ApiError, ctx: Ctx): string {
   switch (error.code) {
     case 'bad_request':
     case 'invalid':
+      // The deletion's code (422) or the site-wide guess limit (400): a wrong code, or try later.
+      if (ctx === 'delete') return error.code === 'invalid' ? m.auth_err_delete_code() : m.auth_err_generic();
       if (ctx === 'passkey_signin') return m.auth_err_passkey_failed();
       if (ctx === 'passkey_reauth') return m.auth_err_passkey_reauth_failed();
       if (ctx === 'passkey_add' && error.code === 'invalid') return m.account_passkey_err_invalid();
@@ -82,7 +85,7 @@ function textOf(error: ApiError, ctx: Ctx): string {
       if (ctx === 'passkey_signin') return m.auth_err_passkey_failed();
       if (ctx === 'passkey_reauth') return m.auth_err_passkey_reauth_failed();
       if (ctx === 'password') return m.auth_err_password_wrong();
-      return ctx === 'plain' || ctx === 'passkey_add' || ctx === 'passkey_manage'
+      return ctx === 'plain' || ctx === 'delete' || ctx === 'passkey_add' || ctx === 'passkey_manage'
         ? m.auth_err_session()
         : m.auth_err_code_wrong();
     case 'not_found':

@@ -28,8 +28,11 @@ export const MailInvitePayload = z.strictObject({
   sealed_code: Sealed,
   sealed_to: Sealed,
 });
-/** The account notices of `mail_notice`: P2a's email change (to the old address) and P2b's added passkey. */
-export const MAIL_NOTICES = ['email_changed', 'passkey_added'] as const;
+/**
+ * The account notices of `mail_notice`: P2a's email change (to the old address), P2b's added passkey and P3d's
+ * deletion confirmation (A§13.5: sent once the account row is gone, so its address can only be the sealed one).
+ */
+export const MAIL_NOTICES = ['email_changed', 'passkey_added', 'account_deleted'] as const;
 export type MailNotice = (typeof MAIL_NOTICES)[number];
 /** `notice` is absent in the jobs P2a enqueued, which are email-change notices. */
 export const MailNoticePayload = z.strictObject({
@@ -56,6 +59,45 @@ export function enqueueMailModeration(trx: Db, a: { mail: ModerationMail; id: st
     trx,
     MAIL_MODERATION_JOB,
     { mail: a.mail, id: a.id },
+    a.runAt === undefined ? {} : { runAt: a.runAt },
+  );
+}
+
+/**
+ * P3d (A§13.5, owner Q4): the owner's line for a restore's replay, "<account id> deleted <time> (<choice>)", to
+ * MJK_CONTACT_EMAIL. Ids and codes only, nothing sealed: the account is gone when it is sent.
+ */
+export const MAIL_DELETION_OWNER_JOB = 'mail_deletion_owner';
+export const MailDeletionOwnerPayload = z.strictObject({
+  user_id: Id,
+  choice: z.enum(['all', 'keep']),
+  at: z.iso.datetime(),
+});
+
+export function enqueueMailDeletionOwner(
+  trx: Db,
+  a: { userId: string; choice: 'all' | 'keep'; at: Date; runAt?: Date },
+): Promise<string> {
+  return enqueueIn(
+    trx,
+    MAIL_DELETION_OWNER_JOB,
+    { user_id: a.userId, choice: a.choice, at: a.at.toISOString() },
+    a.runAt === undefined ? {} : { runAt: a.runAt },
+  );
+}
+
+/**
+ * P3d (owner Q8): "the terms changed", one per member who has not accepted the current version. The id and locale
+ * only: the address is read when it is sent, and a member who accepted or left in the meantime gets none.
+ */
+export const MAIL_TERMS_CHANGED_JOB = 'mail_terms_changed';
+export const MailTermsChangedPayload = z.strictObject({ user_id: Id, locale: LocaleSchema });
+
+export function enqueueMailTermsChanged(trx: Db, a: { userId: string; locale: Locale; runAt?: Date }): Promise<string> {
+  return enqueueIn(
+    trx,
+    MAIL_TERMS_CHANGED_JOB,
+    { user_id: a.userId, locale: a.locale },
     a.runAt === undefined ? {} : { runAt: a.runAt },
   );
 }

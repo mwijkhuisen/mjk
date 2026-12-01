@@ -103,8 +103,11 @@ describe('posting', () => {
     expect(await colPrivs('mjk_api', 'posting', 'INSERT')).toEqual([]);
     for (const login of ['mjk_worker', 'mjk_ssr'] as const) {
       expect(await tablePrivs(login, 'posting'), login).toEqual([]);
+      // P3d: the export reads when and by whom posting was last changed (worker SELECT on two columns)
       for (const priv of ['SELECT', 'INSERT', 'UPDATE'] as const)
-        expect(await colPrivs(login, 'posting', priv), `${login} ${priv}`).toEqual([]);
+        expect(await colPrivs(login, 'posting', priv), `${login} ${priv}`).toEqual(
+          login === 'mjk_worker' && priv === 'SELECT' ? sorted(['changed_at', 'changed_by']) : [],
+        );
     }
     expect(await tablePrivs('mjk_backup', 'posting')).toEqual(['SELECT']); // pg_read_all_data
     expect(await colPrivs('mjk_backup', 'posting', 'UPDATE')).toEqual([]);
@@ -148,8 +151,8 @@ describe('the other new column grants', () => {
       expect(await colPrivs('mjk_ssr', table, 'UPDATE'), `ssr ${table}`).toEqual([]);
       expect(await colPrivs('mjk_ssr', table, 'SELECT'), `ssr ${table}`).toEqual([]);
     }
-    // The worker may still read invite.expires_at (P2a's purge) but gains no read of the new hold.
-    expect(await colPrivs('mjk_worker', 'app_user', 'SELECT')).not.toContain('trust_hold_at');
+    // The worker may still read invite.expires_at (P2a's purge). P3d: the export reads trust_hold_at.
+    expect(await colPrivs('mjk_worker', 'app_user', 'SELECT')).toContain('trust_hold_at');
     expect(await colPrivs('mjk_worker', 'app_user', 'UPDATE')).toEqual([]);
     expect(await colPrivs('mjk_worker', 'media', 'UPDATE')).not.toContain('decided_by');
   });

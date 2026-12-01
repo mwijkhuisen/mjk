@@ -9,8 +9,9 @@ import { inProcessApi } from '../../src/ssr/server.ts';
 import { createMigratedDb, type TestDb } from '../db.ts';
 import { type SeededCatalogue, seedCatalogue } from '../seed-catalogue.ts';
 
-// P1e criterion 5: the interim /privacy and /contact exist in NL and EN, carry the config's controller
-// and email escaped, and every page's footer links to both. No `style=` anywhere (ADR-0009).
+// P1e criterion 5: /privacy and /contact exist in NL and EN, carry the config's controller and email escaped, and
+// every page's footer links to both. No `style=` anywhere (ADR-0009). P3d replaced the interim privacy page: its
+// anchored sections, through the real SSR bundle (apps/web/test/legal.test.tsx checks their order and contents).
 
 const CONTROLLER = `A&B <script>alert("x")</script> 'Beheer'`;
 const EMAIL = 'info+x&y@mjk.test';
@@ -51,7 +52,7 @@ const escaped = (s: string) =>
 describe.each([
   ['nl', '/privacy', '/contact'],
   ['en', '/en/privacy', '/en/contact'],
-] as const)('the interim legal pages in %s', (l, privacy, contact) => {
+] as const)('the legal pages in %s', (l, privacy, contact) => {
   const msg = messages(l);
   // Paraglide message with a {controller} parameter, as the page renders it (text, escaped by React).
   const withController = (key: string) => escaped(msg[key]?.replace('{controller}', CONTROLLER) ?? '');
@@ -61,28 +62,31 @@ describe.each([
     expect(status).toBe(200);
     const body = main(html);
     for (const key of [
+      'legal_concept',
       'privacy_intro',
-      'privacy_collect',
-      'privacy_location',
-      'privacy_h_location',
-      'privacy_logs',
-      'privacy_cloudflare',
-      'privacy_backups',
-      'privacy_rights',
-      'privacy_h_collect',
-      'privacy_h_logs',
-      'privacy_h_cloudflare',
-      'privacy_h_backups',
-      'privacy_h_rights',
       'privacy_h_controller',
+      'privacy_h_purposes',
+      'privacy_h_recipients',
+      'privacy_h_transfers',
+      'privacy_h_retention',
+      'privacy_h_rights',
+      'privacy_h_deletion',
+      'privacy_h_lost',
+      'privacy_h_complaint',
+      'privacy_h_cookies',
+      'privacy_h_age',
+      'privacy_h_changes',
+      'privacy_recipients_cloudflare',
+      'privacy_cookies_cookie',
     ]) {
-      expect(body).toContain(escaped(msg[key] as string));
+      expect(body, key).toContain(escaped(msg[key] as string));
     }
-    expect(body).toContain('Cloudflare');
+    for (const id of ['controller', 'purposes', 'recipients', 'transfers', 'retention', 'rights', 'cookies'])
+      expect(body).toContain(`id="${id}"`);
+    expect(body.indexOf('Cloudflare')).toBeLessThan(body.indexOf('Lettermint'));
     expect(body).toContain(withController('privacy_controller'));
     expect(body).toContain(`href="mailto:${escaped(EMAIL)}"`);
     expect(html).not.toContain('<script>alert');
-    expect(html).not.toContain(msg.legal_soon as string);
   });
 
   it('contact renders the email, the operator and the not-affiliated line', async () => {

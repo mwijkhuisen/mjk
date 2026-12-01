@@ -106,7 +106,35 @@ A file uploaded after the snapshot is missing from the restore; that is not a fa
 
 ## 6. Deletions since the snapshot
 
-Account deletions made after the snapshot must be re-applied before a real restore goes live (A§13.2, A§17.6): from production's `audit_log` when it survives, and for a full loss from the owner's deletion notices ("<account id> deleted <time>", ids only) [U]. A real restore keeps the site in maintenance until those deletions are re-run. Until accounts exist (P2a) there is nothing to re-apply; write "none yet" in the report.
+A restore brings back members who deleted their account after the snapshot, so a restore is not finished until those deletions are applied again (A§13.5, A§17.6, P3d). The drill proves the list is complete and parses; the replay itself is proven in CI (`apps/server/test/lifecycle/restore-replay.int.test.ts`).
+
+**The ids file.** One line per account, `<account id>` or `<account id> all|keep` (the member's choice; a line without one means `all`, the side that erases more), blank lines and `#` comments allowed. Ids and choice codes only: never an address, a handle or a name. Two sources:
+
+1. Production's `audit_log`, while it survives: every deletion request wrote a `user.delete` row (a replay writes its own, marked `replay`). On the VM, read-only, printing ids and choices only, for the rows after the snapshot's time (the `started` time of the snapshot in `restic snapshots`, UTC; replace the timestamp):
+
+```bash
+mjkc exec -T db psql -X -At -U postgres -d mjk -c "
+  SELECT target_id || ' ' || coalesce(detail->>'choice', 'all') FROM audit_log
+  WHERE action = 'user.delete' AND NOT coalesce((detail->>'replay')::boolean, false)
+    AND at > '2026-12-01 01:43:00+00' ORDER BY at" > /root/deletions.txt
+wc -l /root/deletions.txt
+```
+
+2. For a full loss, the owner's deletion mails: the deletion job mails the owner "<id> deleted <time> (<choice>)". Copy each id and its choice into the file, one per line; the owner keeps these mails for 35 days (the backups age out in 35 days, A§17.6). An id that is not in the restored database is harmless (`absent`).
+
+A banned member who asks by email for erasure is one more line in the file (the system may delete a banned account; the member cannot): add `<id> all`, or run the same command later with just that line.
+
+**In the drill:** check the list against the drill database, which holds the snapshot's state, so that the ids that existed at the snapshot show up and the ones created after it do not (counts only):
+
+```bash
+# the ids file lives on the VM; on the workstation, load it into a shell variable and count
+IDS=$(cut -d' ' -f1 /path/to/deletions.txt | tr '\n' ' ')
+for id in $IDS; do
+  docker exec drill-pg psql -X -At -U postgres -d drill -c "SELECT count(*) FROM app_user WHERE id = '$id'"
+done | sort | uniq -c       # 1 = held by the snapshot (will be replayed), 0 = created after it (absent)
+```
+
+An id that is neither (a typo) shows as 0 too; compare the number of lines of the file with the number of deletion mails. The drill needs no more: do not run the replay against the drill database (it has no logins and no worker).
 
 ## 7. Clean up, and the report
 
@@ -116,6 +144,58 @@ rm -rf "$D" /tmp/counts-drill.txt /tmp/counts-prod.txt /tmp/schema-drill.sql
 ```
 
 Report (in the PR for P1e, later in your notes; the status panel shows the last drill from P3c): the snapshot id and time; the result of each check above (counts equal, excluded tables empty, originals match or "none yet"); the elapsed time of §1 to §5, which is your RTO figure for A§17.6; anything unexpected. Do the drill again once a month.
+
+## A real restore
+
+The order matters: nothing may serve a deleted member's data, and no derivative may be rebuilt from a restored original, until the replay has finished (A§17.6; no derivative rebuild exists yet [U]). Use it when production is lost. The restored database comes back with the members who deleted their account since the snapshot, and the worker removes them again.
+
+1. **Reinstall** with `docs/runbooks/install.md` (§4 to §6) up to the first deploy. Then stop what serves the public and keep it stopped, and stop the timers that would start it again or copy the restored data before the replay:
+
+```bash
+systemctl disable --now mjk-update.timer mjk-tick.timer mjk-backup.timer
+systemctl list-timers --all 'mjk-*'     # none of the three is listed as active
+mjkc stop cloudflared caddy api ssr worker
+mjkc ps --all     # only db is running
+```
+
+   - `mjk-update.timer` deploys `current.env` every 10 minutes, which starts every service.
+   - `mjk-tick.timer` restarts unhealthy containers and, when it finds the `firewall-stopped` marker (after a reboot whose table load failed), runs `docker compose up -d`, which would start `caddy`, `cloudflared`, `api` and `ssr` on the restored database (security review L7).
+   - `mjk-backup.timer` would put the restored database, deleted members included, into a new snapshot that lives 35 days.
+
+   All three stay off until step 5 has exited 0. `mjk-firewall.service` and `mjk-egress.service` are not timers and stay as they are. Without `mjk-tick` nothing refills the worker's egress set: if the worker cannot reach R2 in step 5 (`store_unavailable` in its log), run `systemctl start mjk-egress.service` once.
+
+2. **Restore the files and the dump** as in §1 (workstation), copy `mjk.dump` and the originals to the VM, and put the originals under `/srv/mjk/originals` (owner and mode as `install.md` §4 made the directory). Restore the dump into the migrated, empty `mjk` database; owners and grants come back with it (the five logins exist):
+
+```bash
+mjkc exec -T db pg_restore -U postgres -d mjk --clean --if-exists --exit-on-error < /root/restore/mjk.dump
+```
+
+[U box] this exact `pg_restore` over a migrated schema is not drilled yet; if it refuses, drop and recreate the database `mjk` as the superuser first and restore into the empty one.
+
+3. **Build the ids file** (§6) as `/root/deletions.txt`, from production's `audit_log` if it survived, otherwise from the owner's deletion mails.
+
+4. **Replay**, with `cloudflared`, `caddy` and `api` still stopped. It requests each account in the file as the system (the account turns `deleted` and the member's sessions go), and also re-queues every account the restored database holds as `deleted` whose job the dump left out (`job` is not dumped). It prints one line of counts and no id:
+
+```bash
+mjkc --profile tools run --rm -T admin deletion replay --ids-file - < /root/deletions.txt
+# {"requested":3,"queued":0,"absent":1}
+```
+
+   Exit 64: a line of the file is malformed (the message names its number); nothing was changed. Run it again after the fix; a second run is safe (`absent` or `queued`, never twice the work).
+
+5. **Start the worker** (it does the deletions: photos in R2, originals, rows; the admin role holds no R2 key) and wait:
+
+```bash
+mjkc up -d --no-deps worker
+mjkc --profile tools run --rm -T admin deletion replay --wait --timeout-s 3600
+echo $?
+```
+
+   Exit 0: no `account_delete` job is queued or running and none failed. Exit 70: a job failed; read `mjkc logs worker` for the fixed code, fix it, run `deletion replay --wait` again (it re-queues nothing that is open). Exit 75: the timeout; the worker is still busy or stopped, run `--wait` again.
+
+6. **Only then start the rest**: `mjkc up -d`, `systemctl enable --now mjk-update.timer mjk-tick.timer mjk-backup.timer`, check with `systemctl list-timers 'mjk-*'` that all three are listed again, and check the site as in `install.md` §7. Do not start `caddy`, `cloudflared` or `api` before step 5 has exited 0, and do not rebuild any derivative from the restored originals before it.
+
+The replay sends no mail: neither the member's confirmation nor the owner's line (both went out the first time). Keep the deletion mails for 35 days, as long as the oldest backup lives. Note the time of the restore and the number of replayed accounts in your log; the audit log holds a `user.delete` row (marked `replay`) and a `user.erased` row per account.
 
 ## 8. Mark the drill
 
