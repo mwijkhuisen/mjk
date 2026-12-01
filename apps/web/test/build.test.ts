@@ -244,6 +244,18 @@ describe('the rendered HTML of every page kind', () => {
     }
   });
 
+  it('has the header, the one <details> menu and the footer, with both account items and no style (P3e)', () => {
+    for (const { name, html } of htmls) {
+      expect(html, name).toContain('<header class="masthead">');
+      expect(html.match(/<details\b/g), name).toHaveLength(1);
+      expect(html, name).toContain('<details class="menu"><summary');
+      expect(html, name).toContain('<footer class="site-footer">');
+      expect(html, name).toMatch(/<li class="nav-visitor">/);
+      expect(html, name).toMatch(/<li class="nav-member">/);
+      expect(html, name).not.toMatch(/\sstyle=|<style/);
+    }
+  });
+
   it('fetches nothing from another host', () => {
     const linkOuts = new Map<string, number>();
     for (const { name, html } of htmls) {
@@ -267,6 +279,44 @@ describe('the rendered HTML of every page kind', () => {
   });
 });
 
+describe('the brand images in the head (P3e)', () => {
+  const ICON_LINKS = [
+    { re: /rel="icon"[^>]*href="([^"]+\.svg)"/, ext: 'svg' },
+    { re: /sizes="32x32"[^>]*href="([^"]+)"|href="([^"]+)"[^>]*sizes="32x32"/, ext: 'png' },
+    { re: /sizes="48x48"[^>]*href="([^"]+)"|href="([^"]+)"[^>]*sizes="48x48"/, ext: 'png' },
+    { re: /rel="apple-touch-icon"[^>]*href="([^"]+)"/, ext: 'png' },
+  ];
+  const headOfHtml = (html: string) => /<head>(.*?)<\/head>/s.exec(html)?.[1] ?? '';
+
+  it('links hashed icons and one absolute share image, all present in the client build', () => {
+    const files = new Set(assets.map((a) => a.file));
+    const seen = new Set<string>();
+    const check = (url: string | undefined, ext: string, name: string) => {
+      expect(url, name).toBeDefined();
+      const m = new RegExp(`^(?:${SELF})?/assets/([^/]+-[A-Za-z0-9_-]+\\.${ext})$`).exec(url ?? '');
+      expect(m, `${name}: ${url}`).not.toBeNull();
+      expect(files.has(m?.[1] ?? ''), `${name}: ${url} is in the client assets`).toBe(true);
+      seen.add(url as string);
+    };
+    for (const { name, html } of htmls) {
+      const head = headOfHtml(html);
+      for (const { re, ext } of ICON_LINKS) {
+        const m = re.exec(head);
+        check(m?.[1] ?? m?.[2], ext, `${name} icon`);
+      }
+      const og = [...head.matchAll(/<meta property="og:image" content="([^"]*)"/g)].map((m) => m[1]);
+      if (/^(404|400|5xx) /.test(name)) {
+        expect(og, name).toEqual([]);
+        continue;
+      }
+      expect(og, name).toHaveLength(1);
+      expect(og[0], name).toMatch(new RegExp(`^${SELF}/assets/`));
+      check(og[0], 'png', `${name} og:image`);
+    }
+    console.log(`build scan: brand images in every head: ${[...seen].join(', ')}`);
+  });
+});
+
 describe('the prefs script (P3a: the rating fold, src/prefs.ts)', () => {
   const PREFS = 'src/prefs.ts';
   const SRC = /^<script src="\/assets\/prefs-[A-Za-z0-9_-]+\.js"><\/script>$/;
@@ -281,6 +331,10 @@ describe('the prefs script (P3a: the rating fold, src/prefs.ts)', () => {
     expect(text).not.toMatch(/\bimport\b|\bexport\b|modulepreload/);
     expect(text).toContain('mjk-hide-ratings');
     expect(text).toContain('data-hide-ratings');
+    expect(text).toContain('mjk-member');
+    expect(text).toContain('data-member');
+    expect(text.match(/getItem\(/g)).toHaveLength(2); // the two keys, nothing more
+    expect(text).not.toMatch(/setItem|removeItem|fetch\(|XMLHttpRequest|sendBeacon|cookie/); // reads only
   });
 
   it('comes right after the two metas of a hydrated document, as a classic script with no async, defer or type', () => {
@@ -395,6 +449,46 @@ describe('the client assets', () => {
       `build scan: ${assets.length} client assets; MapLibre's CSS holds ${maplibreData} data:image/svg+xml URLs, the only data: in any CSS; absolute URLs per allow-list entry ${JSON.stringify(found)}; findings ${other.length}`,
     );
     expect(other).toEqual([]);
+  });
+
+  it('references exactly the two self-hosted Atkinson font files (ADR-0019), hashed under /assets/', () => {
+    const urls: string[] = [];
+    for (const { file, text } of assets) {
+      if (!file.endsWith('.css')) continue;
+      for (const m of text.matchAll(/\burl\(\s*(["']?)([^"')]*)\1\s*\)/g)) {
+        if (isMaplibreCss(file, text) && /^data:image\/svg\+xml[,;]/i.test(m[2] ?? '')) continue;
+        urls.push(m[2] ?? '');
+      }
+    }
+    expect(urls).toHaveLength(2);
+    const NAME = /^\/assets\/atkinson-hyperlegible-next-latin(-ext)?-wght-[A-Za-z0-9_-]+\.woff2$/;
+    for (const u of urls) expect(u).toMatch(NAME);
+    expect(urls.filter((u) => u.includes('-latin-ext-'))).toHaveLength(1);
+    expect(urls.filter((u) => !u.includes('-latin-ext-'))).toHaveLength(1);
+    const sizes = urls.map((u) => {
+      const file = assets.find((a) => a.file === u.slice('/assets/'.length));
+      expect(file, `${u} is in the client assets`).toBeDefined();
+      return `${u} ${(readFileSync(join(tmp, 'client', u)).length / 1024).toFixed(1)} kB`;
+    });
+    expect(assets.filter((a) => /\.(woff2?|ttf|otf)$/i.test(a.file))).toHaveLength(2);
+    console.log(`build scan: font files, the only non-MapLibre url()s in any CSS: ${sizes.join(', ')}`);
+  });
+
+  it('serves only plain SVG drawings: shape elements, no link, handler, style, DOCTYPE or stylesheet', () => {
+    // A served SVG opened at its own URL is a document in the site's origin; a redrawn export must stay inert.
+    const SHAPES = new Set(['svg', 'g', 'path', 'circle', 'rect', 'ellipse', 'line', 'polyline', 'polygon']);
+    const svgs = assets.filter((a) => a.file.endsWith('.svg'));
+    expect(svgs.length).toBeGreaterThan(0);
+    for (const { file, text } of svgs) {
+      for (const m of text.matchAll(/<\/?\s*([A-Za-z][\w:.-]*)/g))
+        expect(SHAPES.has(m[1] ?? ''), `${file}: <${m[1]}>`).toBe(true);
+      expect(text, file).not.toMatch(/href/i);
+      expect(text, file).not.toMatch(/\bon[a-z]+\s*=/i);
+      expect(text, file).not.toMatch(/style/i);
+      expect(text, file).not.toMatch(/<!/);
+      expect(text, file).not.toMatch(/<\?xml-stylesheet/i);
+    }
+    console.log(`build scan: ${svgs.length} served SVG files, shapes only: ${svgs.map((a) => a.file).join(', ')}`);
   });
 
   it('fetches only same-origin relative paths', () => {

@@ -10,7 +10,7 @@ import { PROVINCE_NAME, provinceSlugOf } from '../components/museum/provinces.ts
 import { ReportChange } from '../components/museum/ReportChange.tsx';
 import { MyReviewSlot } from '../components/reviews/MyReviewSlot.tsx';
 import { ScoreSummary } from '../components/reviews/ScoreSummary.tsx';
-import { IconCheck, IconExternal, IconMapPin } from '../components/ui/icons.tsx';
+import { IconBuilding, IconExternal, IconMapPin } from '../components/ui/icons.tsx';
 import { useApi } from '../lib/api.ts';
 import { museumName } from '../lib/names.ts';
 import { Link } from '../lib/router.tsx';
@@ -79,7 +79,7 @@ export function Museum({ route }: { route: Extract<Route, { page: 'museum' }> })
         </span>
         {museum.registered ? (
           <span className="badge">
-            <IconCheck /> {m.museum_registered()}
+            <IconBuilding /> {m.museum_registered()}
           </span>
         ) : null}
       </p>

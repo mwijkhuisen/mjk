@@ -53,12 +53,12 @@ test('sign up by invite, sign in by code, set a password, sign in by password', 
   // 4. Out, in by code (a fresh session), a password, out, in by password.
   const signOut = page.getByRole('button', { name: t('action_signout'), exact: true });
   await signOut.click();
-  // Signed out, the app goes home; the header's Account link then leads a signed-out visitor to /inloggen. In-page
+  // Signed out, the app goes home; the header then offers "Inloggen" (the hint went with the session), which leads to /inloggen. In-page
   // navigation, not page.goto: a full load would abort the home page's fetch, which WebKit logs as "Load failed".
   await expect(page).toHaveURL(/^https:\/\/mjk\.test\/$/);
   await page
     .getByRole('banner')
-    .getByRole('link', { name: t('nav_account') })
+    .getByRole('link', { name: t('page_signin') })
     .click();
   await expect(page).toHaveURL(/\/inloggen$/);
   const byCode = page.getByRole('region', { name: t('auth_code_heading') });
@@ -75,12 +75,12 @@ test('sign up by invite, sign in by code, set a password, sign in by password', 
   await expect(page.getByText(t('account_password_saved'))).toBeVisible();
 
   await signOut.click();
-  // Signed out, the app goes home; the header's Account link then leads a signed-out visitor to /inloggen. In-page
+  // Signed out, the app goes home; the header then offers "Inloggen" (the hint went with the session), which leads to /inloggen. In-page
   // navigation, not page.goto: a full load would abort the home page's fetch, which WebKit logs as "Load failed".
   await expect(page).toHaveURL(/^https:\/\/mjk\.test\/$/);
   await page
     .getByRole('banner')
-    .getByRole('link', { name: t('nav_account') })
+    .getByRole('link', { name: t('page_signin') })
     .click();
   await expect(page).toHaveURL(/\/inloggen$/);
   const byPassword = page.getByRole('region', { name: t('auth_password_heading') });

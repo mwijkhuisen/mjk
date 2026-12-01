@@ -28,14 +28,28 @@ const text = [
   '--color-text',
   '--color-text-muted',
   '--color-link',
+  '--color-accent',
   '--color-mk-participating',
   '--color-mk-left',
   '--color-mk-unknown',
   '--color-danger',
 ];
-const ui = ['--color-border-strong', '--color-focus'];
-const bgs = ['--color-bg', '--color-surface'];
-const required = [...text, ...ui, ...bgs, '--color-accent', '--color-accent-text', '--color-danger'];
+// UI parts and graphics (3:1): borders, focus ring, stars and the stamp inks.
+const ui = [
+  '--color-border-strong',
+  '--color-focus',
+  '--color-star',
+  '--color-star-off',
+  '--color-ink-red',
+  '--color-ink-ochre',
+  '--color-ink-plum',
+  '--color-ink-teal',
+  '--color-ink-violet',
+  '--color-ink-blue',
+];
+const textBgs = ['--color-bg', '--color-surface', '--color-surface-sunken', '--color-accent-soft'];
+const uiBgs = ['--color-bg', '--color-surface', '--color-surface-sunken'];
+const required = [...new Set([...text, ...ui, ...textBgs, '--color-accent', '--color-accent-text'])];
 
 describe.each([
   ['light', light],
@@ -45,11 +59,12 @@ describe.each([
     for (const k of required) expect(t[k], k).toMatch(/^#[0-9a-f]{6}$/i);
   });
   it('text pairs reach 4.5:1', () => {
-    for (const bg of bgs) for (const k of text) expect(ratio(t[k], t[bg]), `${k} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+    for (const bg of textBgs)
+      for (const k of text) expect(ratio(t[k], t[bg]), `${k} on ${bg}`).toBeGreaterThanOrEqual(4.5);
     expect(ratio(t['--color-accent-text'], t['--color-accent'])).toBeGreaterThanOrEqual(4.5);
   });
   it('UI pairs reach 3:1', () => {
-    for (const bg of bgs) for (const k of ui) expect(ratio(t[k], t[bg]), `${k} on ${bg}`).toBeGreaterThanOrEqual(3);
+    for (const bg of uiBgs) for (const k of ui) expect(ratio(t[k], t[bg]), `${k} on ${bg}`).toBeGreaterThanOrEqual(3);
   });
 });
 

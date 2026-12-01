@@ -48,16 +48,25 @@ function expectLabelled(html: string, hiddenTypes: string[] = []) {
 }
 
 describe.each([
-  { locale: 'nl', signin: '/inloggen', account: '/account', h1: 'Inloggen', accountH1: 'Account', loading: 'Laden…' },
+  {
+    locale: 'nl',
+    signin: '/inloggen',
+    account: '/account',
+    h1: 'Inloggen',
+    accountH1: 'Account',
+    nav: 'Mijn account',
+    loading: 'Laden…',
+  },
   {
     locale: 'en',
     signin: '/en/sign-in',
     account: '/en/account',
     h1: 'Sign in',
     accountH1: 'Account',
+    nav: 'My account',
     loading: 'Loading…',
   },
-] as const)('the app-shell pages in $locale', ({ locale, signin, account, h1, accountH1, loading }) => {
+] as const)('the app-shell pages in $locale', ({ locale, signin, account, h1, accountH1, nav, loading }) => {
   it('the sign-in page renders its heading and the loading state only, with no inline style', () => {
     const html = page(signin, locale);
     expect(html).not.toContain('style=');
@@ -75,8 +84,10 @@ describe.each([
     expect(html).not.toMatch(/<form|<input|@/);
   });
 
-  it('every page has the same neutral account link in the header, whoever looks', () => {
-    expect(page(locale === 'nl' ? '/' : '/en/', locale)).toContain(`<a href="${account}">Account</a>`);
+  it('every page has both the sign-in and the account item in the header, whoever looks', () => {
+    const html = page(locale === 'nl' ? '/' : '/en/', locale);
+    expect(html).toContain(`<li class="nav-visitor"><a href="${signin}"><span>${h1}</span></a></li>`);
+    expect(html).toContain(`<li class="nav-member"><a href="${account}"><span>${nav}</span></a></li>`);
   });
 });
 

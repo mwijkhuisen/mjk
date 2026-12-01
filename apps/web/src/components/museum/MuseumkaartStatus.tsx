@@ -2,11 +2,11 @@ import type { MuseumkaartStatus as Status } from '@mjk/contracts';
 import { formatMonth } from '../../lib/format.ts';
 import type { Locale } from '../../lib/routes.ts';
 import { m } from '../../paraglide/messages.js';
-import { IconCheck, IconCross, IconQuestion } from '../ui/icons.tsx';
+import { IconCard, IconCross, IconQuestion } from '../ui/icons.tsx';
 
 // An icon plus a word, never colour alone (A§15.5). Chosen by name, never m[status].
 const VIEW = {
-  participating: { word: m.mk_participating, Icon: IconCheck },
+  participating: { word: m.mk_participating, Icon: IconCard },
   left: { word: m.mk_left, Icon: IconCross },
   unknown: { word: m.mk_unknown, Icon: IconQuestion },
 } as const;

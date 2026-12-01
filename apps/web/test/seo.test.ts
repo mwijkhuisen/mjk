@@ -1,8 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { MuseumDetail } from '@mjk/contracts';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { apiPath, type Locale, PROVINCE_SLUGS, pathOf, type Route } from '../src/lib/routes.ts';
-import { headOf, jsonLdOf, type PageData } from '../src/lib/seo/head.tsx';
+import { errorHeadOf, Head, type HeadData, headOf, jsonLdOf, type PageData } from '../src/lib/seo/head.tsx';
 import { sitemapXml } from '../src/lib/seo/sitemap.ts';
 import { overwriteServerAsyncLocalStorage } from '../src/paraglide/runtime.js';
 import { REVIEW_ID, review, reviewList } from './review-fixture.ts';
@@ -125,6 +127,27 @@ describe('headOf', () => {
       'Rijks in Utrecht: address and Museumkaart',
     );
     expect(desc(SPARSE, 'nl')).toBe('Rijksmuseum: adres en Museumkaart');
+  });
+});
+
+describe('the brand images in the head (P3e)', () => {
+  const html = (head: HeadData) => renderToStaticMarkup(createElement(Head, { head }));
+  const ICONS = [/rel="icon"[^>]*type="image\/svg\+xml"/, /sizes="32x32"/, /sizes="48x48"/, /rel="apple-touch-icon"/];
+
+  it.each(ROUTES('nl'))('$page: an absolute png og:image with its size, and the four icon links', (route) => {
+    const head = inLocaleOf('nl', () => headOf(route, dataFor(FULL), CONFIG));
+    expect(head.image).toMatch(/^https:\/\/mjk\.test\/.*\.png$/);
+    const out = html(head);
+    expect(out).toContain(`<meta property="og:image" content="${head.image}"/>`);
+    expect(out).toContain('<meta property="og:image:width" content="1200"/>');
+    expect(out).toContain('<meta property="og:image:height" content="630"/>');
+    for (const icon of ICONS) expect(out).toMatch(icon);
+  });
+
+  it('an error head has the icon links and no og:image', () => {
+    const out = html(inLocaleOf('nl', () => errorHeadOf('not_found', 'nl', CONFIG)));
+    expect(out).not.toContain('og:image');
+    for (const icon of ICONS) expect(out).toMatch(icon);
   });
 });
 

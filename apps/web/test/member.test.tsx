@@ -52,6 +52,18 @@ describe('the hint', () => {
     expect(data.size).toBe(0);
   });
 
+  it('keeps <html data-member> in step: set even when the hint was stored already, removed on clear', () => {
+    stubStorage({ 'mjk-member': '1' });
+    const attrs = new Set<string>();
+    vi.stubGlobal('document', {
+      documentElement: { toggleAttribute: (a: string, on: boolean) => void (on ? attrs.add(a) : attrs.delete(a)) },
+    });
+    setHint();
+    expect([...attrs]).toEqual(['data-member']);
+    clearHint();
+    expect([...attrs]).toEqual([]);
+  });
+
   it('survives a storage that throws on every access (a private window) and with no storage at all', () => {
     const boom = () => {
       throw new DOMException('denied', 'SecurityError');

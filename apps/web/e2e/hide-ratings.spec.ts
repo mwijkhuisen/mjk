@@ -78,7 +78,7 @@ test('the flag follows the setting, the sign-out and /me, and is on before any c
   // 5. Sign out (from the account page, in-page navigation): the flag goes with the session.
   await page
     .getByRole('banner')
-    .getByRole('link', { name: t('page_account') })
+    .getByRole('link', { name: t('nav_account') })
     .click();
   await expect(page).toHaveURL(/\/account$/);
   await page.getByRole('button', { name: t('action_signout'), exact: true }).click();
