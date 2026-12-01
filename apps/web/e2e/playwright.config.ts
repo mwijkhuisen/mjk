@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 // deploy/e2e/stack.sh starts the CI stack (db, api, ssr, caddy, a TLS edge) and runs Playwright inside the
-// pinned image mcr.microsoft.com/playwright:v1.64.1-noble on its network, with E2E_BASE_URL=https://mjk.test.
+// pinned image mcr.microsoft.com/playwright:v1.65.1-noble on its network, with E2E_BASE_URL=https://mjk.test.
 const baseURL = process.env.E2E_BASE_URL;
 if (!baseURL) throw new Error('E2E_BASE_URL is required: run deploy/e2e/stack.sh');
 

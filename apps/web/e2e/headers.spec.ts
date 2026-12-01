@@ -12,9 +12,7 @@ const expectSiteHeaders = (res: APIResponse, host: string) => {
   expect(h['strict-transport-security']).toBe('max-age=31536000; includeSubDomains');
   expect(h['x-content-type-options']).toBe('nosniff');
   expect(h['referrer-policy']).toBe('strict-origin-when-cross-origin');
-  expect(h['permissions-policy']).toBe(
-    'geolocation=(self), camera=(), microphone=(), payment=(), usb=(), browsing-topics=()',
-  );
+  expect(h['permissions-policy']).toBe('geolocation=(self), camera=(), microphone=(), payment=(), usb=()');
   expect(h['cross-origin-opener-policy']).toBe('same-origin');
   expect(h['cross-origin-resource-policy']).toBe('same-origin');
   expect(h.server).toBeUndefined();
