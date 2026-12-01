@@ -397,6 +397,29 @@ describe('the client assets', () => {
     expect(other).toEqual([]);
   });
 
+  it('references exactly the two self-hosted Atkinson font files (ADR-0019), hashed under /assets/', () => {
+    const urls: string[] = [];
+    for (const { file, text } of assets) {
+      if (!file.endsWith('.css')) continue;
+      for (const m of text.matchAll(/\burl\(\s*(["']?)([^"')]*)\1\s*\)/g)) {
+        if (isMaplibreCss(file, text) && /^data:image\/svg\+xml[,;]/i.test(m[2] ?? '')) continue;
+        urls.push(m[2] ?? '');
+      }
+    }
+    expect(urls).toHaveLength(2);
+    const NAME = /^\/assets\/atkinson-hyperlegible-next-latin(-ext)?-wght-[A-Za-z0-9_-]+\.woff2$/;
+    for (const u of urls) expect(u).toMatch(NAME);
+    expect(urls.filter((u) => u.includes('-latin-ext-'))).toHaveLength(1);
+    expect(urls.filter((u) => !u.includes('-latin-ext-'))).toHaveLength(1);
+    const sizes = urls.map((u) => {
+      const file = assets.find((a) => a.file === u.slice('/assets/'.length));
+      expect(file, `${u} is in the client assets`).toBeDefined();
+      return `${u} ${(readFileSync(join(tmp, 'client', u)).length / 1024).toFixed(1)} kB`;
+    });
+    expect(assets.filter((a) => /\.(woff2?|ttf|otf)$/i.test(a.file))).toHaveLength(2);
+    console.log(`build scan: font files, the only non-MapLibre url()s in any CSS: ${sizes.join(', ')}`);
+  });
+
   it('fetches only same-origin relative paths', () => {
     const positions = [
       /\bfetch\(\s*(["'`])([^"'`]*)\1/g,
