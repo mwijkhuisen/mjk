@@ -43,6 +43,7 @@ import {
 import { TILES_REFRESH_JOB, TILES_ROLLBACK_JOB } from '../tiles/job.ts';
 import { enqueueUnique } from '../worker/queue.ts';
 import { TILES_REFRESH_ATTEMPTS } from '../worker/schedule.ts';
+import { deletionReplay } from './deletion.ts';
 import { museumImage } from './image.ts';
 import { inviteCreate } from './invite.ts';
 import { userRole, userTrust } from './user.ts';
@@ -356,13 +357,18 @@ const terms: Group = {
   },
 };
 
+// P3d (A§13.5, A§17.6): re-apply deletions after a restore; also a banned member's erasure on request.
+const deletion: Group = {
+  replay: { spec: { min: 0, max: 0, values: ['ids-file', 'timeout-s'], bools: ['wait'] }, run: deletionReplay },
+};
+
 /** The groups that are built. */
-export const GROUPS: Record<string, Group> = { museum, list, match, change, tiles, invite, user, terms };
+export const GROUPS: Record<string, Group> = { museum, list, match, change, tiles, invite, user, terms, deletion };
 /** Groups of later phases: exit 2 (none is left after P2a). */
 export const NOT_BUILT: readonly string[] = [];
 
 const USAGE =
-  'usage: admin <museum flag|price|pin|slug|image|export|import | list publish|show | match list|resolve | change list|apply|reject | tiles refresh|rollback | invite create | user role|trust | terms announce> …';
+  'usage: admin <museum flag|price|pin|slug|image|export|import | list publish|show | match list|resolve | change list|apply|reject | tiles refresh|rollback | invite create | user role|trust | terms announce | deletion replay> …';
 
 // --- dispatch ------------------------------------------------------------------------------------
 

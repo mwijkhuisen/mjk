@@ -21,8 +21,18 @@ function harness() {
 describe('runAdmin', () => {
   it('every group is built: none is left for a later phase, and the usage names them all', async () => {
     expect(NOT_BUILT).toEqual([]);
-    expect(Object.keys(GROUPS)).toEqual(['museum', 'list', 'match', 'change', 'tiles', 'invite', 'user', 'terms']);
-    for (const group of ['invite', 'user', 'terms']) {
+    expect(Object.keys(GROUPS)).toEqual([
+      'museum',
+      'list',
+      'match',
+      'change',
+      'tiles',
+      'invite',
+      'user',
+      'terms',
+      'deletion',
+    ]);
+    for (const group of ['invite', 'user', 'terms', 'deletion']) {
       const h = harness();
       expect(await runAdmin([group, 'nope'], {}, h.io)).toBe(64);
       expect(h.err[0]).toContain('invite create | user role');
@@ -37,6 +47,8 @@ describe('runAdmin', () => {
     [['user', 'trust', 'ann', '--undo']],
     [['invite', 'create', 'extra']],
     [['invite']],
+    [['deletion', 'replay', 'extra']],
+    [['deletion', 'replay', '--ids-file']],
   ])('usage error %j exits 64 before app_keys or a connection', async (argv) => {
     const h = harness();
     expect(await runAdmin(argv, {}, h.io, '/nonexistent')).toBe(64);
