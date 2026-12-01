@@ -19,6 +19,7 @@ import { mountAppeals } from './routes/appeals.ts';
 import { mountAuth } from './routes/auth.ts';
 import { mountAuthPasskey } from './routes/auth-passkey.ts';
 import { mountMe } from './routes/me.ts';
+import { mountMeDeletion } from './routes/me-deletion.ts';
 import { mountMeExports } from './routes/me-exports.ts';
 import { mountMeImports } from './routes/me-imports.ts';
 import { mountMeModeration } from './routes/me-moderation.ts';
@@ -49,6 +50,7 @@ export const mountAccounts: Mount = (v1, d) => {
   mountPassword(v1, d);
   mountAuthPasskey(v1, d);
   mountMe(v1, d);
+  mountMeDeletion(v1, d);
   mountMePasskeys(v1, d);
   mountMeTerms(v1, d);
   mountMeVisits(v1, d);

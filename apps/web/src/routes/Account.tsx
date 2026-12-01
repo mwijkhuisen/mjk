@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { DeletionSection } from '../components/account/DeletionSection.tsx';
 import { PasskeysSection } from '../components/account/PasskeysSection.tsx';
 import { PassportSettings } from '../components/account/PassportSettings.tsx';
 import {
@@ -15,9 +16,9 @@ import { Reauth } from '../components/auth/Reauth.tsx';
 import { Loading } from '../components/layout/Layout.tsx';
 import { ModerationSection } from '../components/moderation/ModerationSection.tsx';
 import { ExportSection } from '../components/passport/ExportSection.tsx';
-import { ApiError } from '../lib/api.ts';
+import { ApiError, reopenSession } from '../lib/api.ts';
 import { useMe } from '../lib/me.ts';
-import { useRouter } from '../lib/router.tsx';
+import { Link, useRouter } from '../lib/router.tsx';
 import { pathOf, type Route } from '../lib/routes.ts';
 import { m } from '../paraglide/messages.js';
 
@@ -33,6 +34,9 @@ export function Account({ route }: { route: Extract<Route, { page: 'shell' }> })
   const { me, failed, setMe, reload } = useMe();
   const pending = useRef<Pending | null>(null);
   const [asking, setAsking] = useState(false);
+  const [deleted, setDeleted] = useState(false);
+  // The deletion ends the session like a sign-out (lib/api.ts, endSession): member reads reopen when the page is left.
+  useEffect(() => reopenSession, []);
   // Removing a passkey signs out the other sessions: a new key remounts the list, which fetches again.
   const [sessionsKey, setSessionsKey] = useState(0);
 
@@ -83,6 +87,17 @@ export function Account({ route }: { route: Extract<Route, { page: 'shell' }> })
     );
   }
   const user = me.user;
+  if (deleted) {
+    return (
+      <div className="stack">
+        <h1>{m.delete_done_h()}</h1>
+        <p role="status">{m.delete_done()}</p>
+        <p>
+          <Link href={pathOf({ page: 'home', locale })}>{m.back_home()}</Link>
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="stack">
       <h1>{m.page_account()}</h1>
@@ -106,6 +121,7 @@ export function Account({ route }: { route: Extract<Route, { page: 'shell' }> })
       <ExportSection locale={locale} />
       <ModerationSection locale={locale} />
       <SignOutSection guard={guard} onSignedOut={() => navigate(pathOf({ page: 'home', locale }))} />
+      <DeletionSection user={user} onDeleted={() => setDeleted(true)} />
     </div>
   );
 }

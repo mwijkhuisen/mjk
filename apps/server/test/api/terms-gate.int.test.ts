@@ -39,6 +39,9 @@ const NOT_POSTER = [
   'PATCH /me',
   'POST /me/email',
   'POST /me/email/verify',
+  // P3d: deleting an account never needs the current terms (A§13.5); it works while posting is paused too.
+  'POST /me/deletion/code',
+  'POST /me/deletion',
   'POST /me/terms',
   'DELETE /me/sessions/:ref',
   'POST /me/passkeys/options',

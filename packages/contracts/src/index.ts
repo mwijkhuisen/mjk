@@ -13,6 +13,7 @@ export * from './admin/users.ts';
 export * from './auth.ts';
 export * from './common.ts';
 export * from './commons.ts';
+export * from './deletion.ts';
 export * from './errors.ts';
 export * from './media.ts';
 export * from './moderation.ts';
