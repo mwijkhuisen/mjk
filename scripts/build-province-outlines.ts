@@ -288,7 +288,17 @@ ${boxes.join('\n')}
   return { outlines, boxes: boxesText, stats };
 }
 
-function main(argv: string[]): number {
+/** `--source` and `--retrieved` are written into `//` comments: no control character, no line break, at most 300 characters. */
+export function commentSafe(s: string): boolean {
+  if (s.length > 300) return false;
+  for (const c of s) {
+    const n = c.codePointAt(0) ?? 0;
+    if (n < 0x20 || n === 0x7f || n === 0x2028 || n === 0x2029) return false;
+  }
+  return true;
+}
+
+export function main(argv: string[]): number {
   const { values } = parseArgs({
     args: argv,
     options: {
@@ -305,7 +315,16 @@ function main(argv: string[]): number {
   const tolerance = num(values.tolerance, DEFAULT_TOLERANCE);
   const minArea = num(values['min-area'], DEFAULT_MIN_AREA);
   const year = values.year === undefined ? undefined : Number(values.year);
-  if (!values.in || !values.source || !values.retrieved || !(tolerance > 0) || !(minArea >= 0) || Number.isNaN(year)) {
+  if (
+    !values.in ||
+    !values.source ||
+    !values.retrieved ||
+    !commentSafe(values.source) ||
+    !commentSafe(values.retrieved) ||
+    !(tolerance > 0) ||
+    !(minArea >= 0) ||
+    Number.isNaN(year)
+  ) {
     console.error(
       'usage: node scripts/build-province-outlines.ts --in <geojson> --source <url> --retrieved <iso time> [--year <n>] [--tolerance <units>] [--min-area <km²>]',
     );

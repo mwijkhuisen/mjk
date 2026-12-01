@@ -90,9 +90,12 @@ function Pager({ route, list }: { route: ListRoute; list: MuseumList }) {
           <IconChevronLeft /> {m.pager_prev()}
         </Link>
       ) : null}
-      <span className="pager__position">
-        {m.pager_position({ from, to, total: formatCount(list.total, route.locale) })}
-      </span>
+      {/* A page past the end (a stale cursor) has no position, only the way back. */}
+      {list.items.length === 0 ? null : (
+        <span className="pager__position">
+          {m.pager_position({ from, to, total: formatCount(list.total, route.locale) })}
+        </span>
+      )}
       {list.next_cursor === null ? null : (
         <Link className="pager__next" href={pageHref(route, list.next_cursor)} rel="next">
           {m.pager_next()} <IconChevronRight />

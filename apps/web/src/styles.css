@@ -1359,12 +1359,14 @@ html[data-hide-ratings] .fold:not([data-open]) > .fold-show {
 }
 .place__other {
   fill: none;
+  fill-rule: evenodd;
   stroke: var(--color-border-strong);
   stroke-opacity: 0.6;
   stroke-width: 1px;
 }
 .place__own {
   fill: var(--color-accent);
+  fill-rule: evenodd;
   fill-opacity: 0.18;
   stroke: var(--color-accent);
   stroke-width: 2px;

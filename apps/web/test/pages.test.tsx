@@ -780,16 +780,21 @@ describe('the catalogue filters, chips, results line and pager (P3f WP4b)', () =
     const single = renderList('/musea', page({ offset: 0, prev_cursor: null, next_cursor: null, total: 20 }));
     expect(single).not.toContain('class="pager"');
     expect(single).not.toContain('Volgende');
+    // A page past the end (a stale cursor) shows no impossible range, only the way back.
+    const past = renderList('/musea?cursor=x', page({ items: [], offset: 20, total: 20, next_cursor: null }));
+    expect(past).toContain('<a href="/musea?cursor=prevtoken" rel="prev">');
+    expect(past).not.toContain('pager__position');
+    expect(past).not.toContain('21–20');
   });
 
   it('credits the outlines only when a card draws one', () => {
-    const credit = 'Provinciegrenzen: CBS, PDOK';
+    const credit = 'Provinciegrenzen: CBS, PDOK (vereenvoudigd)';
     expect(render('/musea')).toContain(
       `${credit} · <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener noreferrer">CC BY 4.0</a>`,
     );
     const plain = renderList('/musea', page({}, { province_code: null, lat: null, lon: null }));
     expect(plain).not.toContain(credit);
-    expect(render('/en/museums')).toContain('Province boundaries: CBS, PDOK');
+    expect(render('/en/museums')).toContain('Province boundaries: CBS, PDOK (simplified)');
   });
 
   it('renders the outlines once, and the cards at the right heading level', () => {

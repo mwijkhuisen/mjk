@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PROVINCE_CODES } from '../packages/contracts/src/common.ts';
-import { buildOutlines, DEFAULT_MIN_AREA, DEFAULT_TOLERANCE } from '../scripts/build-province-outlines.ts';
+import {
+  buildOutlines,
+  commentSafe,
+  DEFAULT_MIN_AREA,
+  DEFAULT_TOLERANCE,
+  main,
+} from '../scripts/build-province-outlines.ts';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/provinces/tiny.geojson', import.meta.url), 'utf8'));
 const opts = {
@@ -93,6 +99,27 @@ describe('buildOutlines input', () => {
 });
 
 describe('the generator script', () => {
+  it('refuses a --source or --retrieved that could break out of a comment, with a usage exit', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(commentSafe('api.pdok.nl/cbs/gebiedsindelingen/ogc/v1')).toBe(true);
+    expect(commentSafe('2026-12-01T10:00:00Z')).toBe(true);
+    for (const bad of [
+      'a\nexport x',
+      'a\rb',
+      'a\u{0}b',
+      'a\u{1f}b',
+      'a\u{7f}b',
+      'a\u{2028}b',
+      'a\u{2029}b',
+      'x'.repeat(301),
+    ]) {
+      expect(commentSafe(bad), JSON.stringify(bad)).toBe(false);
+      const args = ['--in', '/nonexistent.geojson', '--retrieved', '2026-12-01'];
+      expect(main([...args, '--source', bad])).toBe(64);
+      expect(main(['--in', '/nonexistent.geojson', '--source', 'src', '--retrieved', bad])).toBe(64);
+    }
+  });
+
   it('has no way to reach the network', () => {
     const source = readFileSync(new URL('../scripts/build-province-outlines.ts', import.meta.url), 'utf8');
     for (const banned of [
