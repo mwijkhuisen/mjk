@@ -4,13 +4,18 @@ import { describe, expect, it } from 'vitest';
 import {
   apiPath,
   apiPathsOf,
+  chipsOf,
+  clearHref,
+  FILTER_PARAMS,
   inLocale,
   localeOf,
   PROVINCE_SLUGS,
+  pageHref,
   pathOf,
   type Resolved,
   type Route,
   routeOf,
+  sortHrefs,
 } from '../src/lib/routes.ts';
 
 /** Omit over each member of the union, not over the union. */
@@ -180,7 +185,7 @@ describe('query parameters', () => {
     expect(apiPath.points('sort=name&kid_friendly=true&min_rating=4&mk=participating')).toBe(
       '/api/v1/museums/points?mk=participating&min_rating=4&kid_friendly=true',
     );
-    expect(route('/provincie/utrecht?min_rating=4')).toMatchObject({ query: '' });
+    expect(route('/provincie/utrecht?min_rating=4')).toMatchObject({ query: 'min_rating=4' });
   });
 
   it('builds the review paths', () => {
@@ -194,9 +199,11 @@ describe('query parameters', () => {
     expect(route('/zoeken?q=%20%20')).toMatchObject({ query: '' });
   });
 
-  it('keeps only the cursor on a province page and q and the cursor on search', () => {
-    expect(route('/provincie/utrecht?cursor=abc&q=x')).toMatchObject({ query: 'cursor=abc' });
-    expect(route('/zoeken?q=rijks&province=NL-NH&cursor=c')).toMatchObject({ query: 'q=rijks&cursor=c' });
+  it('keeps the list filters on a province page and all but sort on search', () => {
+    expect(route('/provincie/utrecht?cursor=abc&q=x')).toMatchObject({ query: 'q=x&cursor=abc' });
+    expect(route('/zoeken?q=rijks&province=NL-NH&cursor=c')).toMatchObject({
+      query: 'q=rijks&province=NL-NH&cursor=c',
+    });
   });
 });
 
@@ -275,7 +282,7 @@ describe('apiPathsOf', () => {
     ['/en/museums/kroller-muller-museum-otterlo', ['/api/v1/museums/kroller-muller-museum-otterlo']],
     ['/provincie/noord-holland?cursor=abc', ['/api/v1/provinces', '/api/v1/museums?province=NL-NH&cursor=abc']],
     ['/zoeken', []],
-    ['/zoeken?q=rijks', ['/api/v1/museums?q=rijks']],
+    ['/zoeken?q=rijks', ['/api/v1/museums?q=rijks', '/api/v1/provinces']],
     ['/en/u/anna_b', ['/api/v1/users/anna_b', '/api/v1/users/anna_b/reviews']],
     [
       '/musea/rijksmuseum-amsterdam/reviews',
@@ -350,6 +357,100 @@ describe('properties', () => {
         }
       }),
       { numRuns: 2000 },
+    );
+  });
+});
+
+describe('catalogue URLs (P3f WP4a)', () => {
+  type ListRoute = Parameters<typeof chipsOf>[0];
+  const list = (path: string) => route(path) as ListRoute;
+  const params = (href: string) => new URLSearchParams((route(href) as ListRoute).query);
+  const all =
+    'q=a&province=NL-NH&municipality=Haarlem&category=art&mk=true&min_rating=4&kid_friendly=true&sort=name&limit=10&cursor=c';
+
+  it('keeps the right parameters per page', () => {
+    expect(list('/zoeken?q=a&province=NL-NH&sort=name&x=1').query).toBe('q=a&province=NL-NH');
+    expect(list('/provincie/utrecht?province=NL-NH&category=art&cursor=c').query).toBe('category=art&cursor=c');
+    expect(list('/en/search?sort=name&q=a').query).toBe('q=a');
+    expect(list('/en/province/utrecht?sort=name&province=NL-NH').query).toBe('sort=name');
+  });
+
+  it('chips drop exactly their parameter and the cursor', () => {
+    const r = list(`/musea?${all}`);
+    const chips = chipsOf(r);
+    expect(chips.map((c) => c.param)).toEqual([...FILTER_PARAMS]);
+    for (const c of chips) {
+      const expected = new URLSearchParams(r.query);
+      expected.delete(c.param);
+      expected.delete('cursor');
+      expect(Object.fromEntries(params(c.href))).toEqual(Object.fromEntries(expected));
+    }
+    expect(chipsOf(list('/zoeken?q=a&mk=true')).map((c) => c.param)).toEqual(['mk']);
+    expect(chipsOf(list('/provincie/utrecht?category=art&q=x')).map((c) => c.param)).toEqual(['q', 'category']);
+    expect(chipsOf(list('/musea'))).toEqual([]);
+  });
+
+  it('sortHrefs differ only in sort', () => {
+    const s = sortHrefs(list('/musea?province=NL-NH&sort=name&cursor=c&limit=5'));
+    expect(s?.current).toBe('name');
+    expect(s?.rank).toBe('/musea?province=NL-NH&limit=5');
+    expect(s?.name).toBe('/musea?province=NL-NH&sort=name&limit=5');
+    expect(sortHrefs(list(`/en/map?${all}`))).toBeNull();
+    expect(sortHrefs(list('/zoeken?q=a'))).toBeNull();
+    expect(sortHrefs(list('/provincie/utrecht'))?.current).toBe('rank');
+  });
+
+  it('clearHref and pageHref', () => {
+    expect(clearHref(list(`/musea?${all}`))).toBe('/musea');
+    expect(clearHref(list(`/en/map?${all}`))).toBe('/en/map');
+    expect(clearHref(list('/provincie/utrecht?category=art'))).toBe('/provincie/utrecht');
+    expect(clearHref(list('/zoeken?q=a&mk=true&cursor=c'))).toBe('/zoeken?q=a');
+    const r = list('/musea?q=a&cursor=old');
+    expect(pageHref(r, 'new')).toBe('/musea?q=a&cursor=new');
+    expect(pageHref(list('/musea?q=a'), 'n')).toBe('/musea?q=a&cursor=n');
+    expect(pageHref(r, null)).toBe('/musea?q=a');
+  });
+
+  it('every returned href round-trips', () => {
+    for (const path of [`/musea?${all}`, `/en/map?${all}`, `/provincie/utrecht?${all}`, `/zoeken?${all}`]) {
+      const r = list(path);
+      const sorts = sortHrefs(r);
+      const hrefs = [
+        ...chipsOf(r).map((c) => c.href),
+        clearHref(r),
+        pageHref(r, 'x'),
+        pageHref(r, null),
+        ...(sorts === null ? [] : [sorts.rank, sorts.name]),
+      ];
+      for (const h of hrefs) expect(pathOf(route(h))).toBe(h);
+    }
+  });
+
+  it('apiPathsOf of a search', () => {
+    expect(apiPathsOf(list('/zoeken'))).toEqual([]);
+    expect(apiPathsOf(list('/zoeken?q=a&mk=true'))).toEqual([apiPath.museums('q=a&mk=true'), apiPath.provinces]);
+  });
+
+  it('property: a chip drops exactly one filter and the cursor', () => {
+    const value = fc.option(fc.constantFrom('a', 'b', '1'));
+    fc.assert(
+      fc.property(
+        fc.record({ q: value, mk: value, category: value, province: value }),
+        fc.boolean(),
+        (given, cursor) => {
+          const qs = new URLSearchParams();
+          for (const [k, v] of Object.entries(given)) if (v !== null) qs.set(k, v);
+          if (cursor) qs.set('cursor', 'c');
+          const r = list(`/musea?${qs}`);
+          for (const c of chipsOf(r)) {
+            const want = new URLSearchParams(r.query);
+            want.delete(c.param);
+            want.delete('cursor');
+            expect(Object.fromEntries(params(c.href))).toEqual(Object.fromEntries(want));
+          }
+          expect(chipsOf(r).length).toBe(Object.values(given).filter((v) => v !== null).length);
+        },
+      ),
     );
   });
 });
