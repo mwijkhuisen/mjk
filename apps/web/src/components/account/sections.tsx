@@ -9,7 +9,7 @@ import {
   SessionList,
 } from '@mjk/contracts';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { ApiError, getJson, sendJson } from '../../lib/api.ts';
+import { ApiError, endSession, getJson, reopenSession, sendJson } from '../../lib/api.ts';
 import { formatDateTime } from '../../lib/format.ts';
 import { clearHint } from '../../lib/member.ts';
 import type { Locale } from '../../lib/routes.ts';
@@ -337,9 +337,11 @@ export function SessionsSection({ locale, guard }: Pick<Props, 'locale' | 'guard
 
 export function SignOutSection({ guard, onSignedOut }: { guard: Guard; onSignedOut: () => void }) {
   const { busy, failure, run } = useAction('plain');
+  // The page's member reads stay off from the sign-out until this page is left (lib/api.ts, endSession).
+  useEffect(() => reopenSession, []);
   const out = (path: string, guarded: boolean) =>
     void run(async () => {
-      const call = () => sendJson('POST', path);
+      const call = () => endSession(() => sendJson('POST', path));
       await (guarded ? guard(call) : call());
       clearHint(); // the session is gone: the hint, the fold flag and the marks go with it
       onSignedOut();

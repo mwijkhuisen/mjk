@@ -1,5 +1,13 @@
 import { COMMONS_IMAGE_JOB } from '../museums/commons/store.ts';
-import { AdminError, EXIT_DATA, EXIT_NOT_FOUND, EXIT_USAGE, findMuseum } from '../museums/curation.ts';
+import {
+  AdminError,
+  auditAs,
+  CLI_ACTOR,
+  EXIT_DATA,
+  EXIT_NOT_FOUND,
+  EXIT_USAGE,
+  findMuseum,
+} from '../museums/curation.ts';
 import { enqueueIn } from '../worker/queue.ts';
 import { type Command, clean } from './cli.ts';
 
@@ -30,17 +38,7 @@ export const museumImage: Command['run'] = async (ctx) => {
       .where('museum_id', '=', m.id)
       .execute();
     await enqueueIn(trx, COMMONS_IMAGE_JOB, { museum_id: m.id }, {});
-    await trx
-      .insertInto('audit_log')
-      .values({
-        actor_kind: 'admin',
-        actor_id: null,
-        action: hide ? 'museum.image_hide' : 'museum.image_unhide',
-        target_kind: 'museum',
-        target_id: m.id,
-        detail: JSON.stringify({}),
-      })
-      .execute();
+    await auditAs(trx, CLI_ACTOR, hide ? 'museum.image_hide' : 'museum.image_unhide', 'museum', m.id);
     return { ...m, changed: true };
   });
   ctx.io.out(`${m.slug} (${clean(m.name)}): image ${m.changed ? (hide ? 'hidden' : 'unhidden') : 'no change'}`);

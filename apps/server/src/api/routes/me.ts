@@ -6,6 +6,7 @@ import { BUCKETS, codeEmailLimits, enforce, hit, hitIp, ipKeys, peek, refund } f
 import { settingsOf, toMeUser } from '../../auth/me.ts';
 import { endUserSessions, requireReauth, type SessionHost, type SessionMethod } from '../../auth/session.ts';
 import { enqueueMailNotice } from '../../mail/payloads.ts';
+import { assertPostingOpen, postingState } from '../../posting.ts';
 import type { ApiApp, ApiDeps } from '../app.ts';
 import { readJson } from '../body.ts';
 import { CACHE_PRIVATE } from '../cache.ts';
@@ -29,9 +30,14 @@ export function mountMe(v1: ApiApp, deps: ApiDeps): void {
   const { db, keys, site } = deps;
   if (keys === undefined || site === undefined) throw new Error('me_routes_need_keys_and_site');
 
-  v1.get('/me', (c) => {
+  v1.get('/me', async (c) => {
     const session = c.var.session;
-    return sendJson(c, Me, { user: session === undefined ? null : toMeUser(session.user) }, CACHE_PRIVATE);
+    return sendJson(
+      c,
+      Me,
+      { user: session === undefined ? null : toMeUser(session.user), posting: await postingState(db) },
+      CACHE_PRIVATE,
+    );
   });
 
   v1.patch('/me', async (c) => {
@@ -41,6 +47,8 @@ export function mountMe(v1: ApiApp, deps: ApiDeps): void {
     const displayName = body.display_name ?? user.display_name;
     const settings = { ...settingsOf(user.settings), ...body.settings };
     const nameChanged = displayName !== user.display_name;
+    // P3c: the name is public on every review and the profile, so a pause stops a change; settings stay open.
+    if (nameChanged) await assertPostingOpen(db);
     // Q7: a display-name change creates content, so its address is logged; no address, no write.
     const client = nameChanged ? clientOr429(c, deps.logger, BUCKETS.codePrefix) : undefined;
     await db.transaction().execute(async (trx) => {
@@ -56,7 +64,12 @@ export function mountMe(v1: ApiApp, deps: ApiDeps): void {
           .execute();
       }
     });
-    return sendJson(c, Me, { user: toMeUser({ ...user, display_name: displayName, settings }) }, CACHE_PRIVATE);
+    return sendJson(
+      c,
+      Me,
+      { user: toMeUser({ ...user, display_name: displayName, settings }), posting: await postingState(db) },
+      CACHE_PRIVATE,
+    );
   });
 
   v1.post('/me/email', async (c) => {
@@ -134,7 +147,12 @@ export function mountMe(v1: ApiApp, deps: ApiDeps): void {
       if (sqlstate(err) === UNIQUE_VIOLATION) throw new ApiError('conflict');
       throw err;
     }
-    return sendJson(c, Me, { user: toMeUser({ ...session.user, email }) }, CACHE_PRIVATE);
+    return sendJson(
+      c,
+      Me,
+      { user: toMeUser({ ...session.user, email }), posting: await postingState(db) },
+      CACHE_PRIVATE,
+    );
   });
 
   v1.get('/me/sessions', async (c) => {

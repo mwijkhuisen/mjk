@@ -55,6 +55,11 @@ const ROUTES: Array<{ name: string; method: string; path: string; body?: unknown
       staff: 404,
       adminOnly: true,
     },
+    // P3c PR 2: the queue, the preview and the approval.
+    { name: 'queue summary', method: 'GET', path: '/api/admin/queue', staff: 200, adminOnly: false },
+    { name: 'photo queue', method: 'GET', path: '/api/admin/queue/photos', staff: 200, adminOnly: false },
+    { name: 'photo preview', method: 'GET', path: `/api/admin/media/${ID}/preview`, staff: 404, adminOnly: false },
+    { name: 'photo approve', method: 'POST', path: `/api/admin/media/${ID}/approve`, staff: 404, adminOnly: false },
   ];
 
 describe.each(ROUTES)('$name ($method $path)', (r) => {

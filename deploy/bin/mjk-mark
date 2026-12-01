@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# mjk-mark: records the last backup or restore drill for the admin status panel (P3c, owner Q8). The api reads
+# the files read-only through its mount of /srv/mjk/state/guard (apps/server/src/status/guard.ts).
+#   mjk-mark backup        result "ok" when $SERVICE_RESULT is "success", else "failed" (what systemd sets for
+#                          ExecStopPost of mjk-backup.service)
+#   mjk-mark drill ok      a restore drill (docs/runbooks/restore-drill.md) that passed
+#   mjk-mark drill fail    one that did not
+# It writes /srv/mjk/state/guard/<backup|drill> as two lines, `at=<UTC ISO>` and `result=<ok|failed>`, through a
+# temp file and a rename like mjk-tick's write_state, so the api never reads half a file. Nothing else is written.
+# Exit 0 written · 1 the write failed · 64 usage · 78 the guard directory is missing (run mjk-install).
+# MJK_ROOT (a directory) moves the path: deploy/tests/e2e.sh only.
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export LC_ALL=C
+umask 0022
+
+ROOT=${MJK_ROOT:-}
+if [[ -n $ROOT ]]; then
+  [[ $ROOT == /* && $ROOT != */ ]] || { echo "mjk-mark: MJK_ROOT must be an absolute path without a trailing slash" >&2; exit 78; }
+fi
+GUARD=$ROOT/srv/mjk/state/guard
+
+usage() {
+  echo "usage: mjk-mark backup | mjk-mark drill ok|fail" >&2
+  exit 64
+}
+
+(($# >= 1)) || usage
+case $1 in
+  backup)
+    (($# == 1)) || usage
+    if [[ ${SERVICE_RESULT:-} == success ]]; then result=ok; else result=failed; fi
+    ;;
+  drill)
+    (($# == 2)) || usage
+    case $2 in
+      ok) result=ok ;;
+      fail) result=failed ;;
+      *) usage ;;
+    esac
+    ;;
+  *) usage ;;
+esac
+name=$1
+
+[[ -d $GUARD ]] || { echo "mjk-mark: config_missing: $GUARD (run mjk-install)" >&2; exit 78; }
+
+file=$GUARD/$name
+if ! { printf 'at=%s\nresult=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$result" >"$file.tmp" && chmod 0644 "$file.tmp" && mv -f "$file.tmp" "$file"; }; then
+  echo "mjk-mark: write_failed: $name" >&2
+  exit 1
+fi
+echo "mjk-mark: $name $result"

@@ -125,6 +125,8 @@ services:
       CF_ACCESS_TEAM: test-team
       CF_ACCESS_AUD: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
       NODE_EXTRA_CA_CERTS: /e2e-ca.pem
+      # The status panel's mail count against the cap (P3c): the worker's value.
+      MJK_MAIL_CAP: "300"
     volumes:
       - ../..:/app:ro
       - ${E2E_PKI:?set E2E_PKI to the PKI directory}/ca.pem:/e2e-ca.pem:ro

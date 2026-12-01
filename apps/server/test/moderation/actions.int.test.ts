@@ -54,8 +54,14 @@ const deleteJobs = (mediaId: string) =>
   count(`SELECT count(*) AS n FROM job WHERE kind = 'media_delete' AND payload->>'media_id' = $1`, [mediaId]);
 const statsQueued = () => count(`SELECT count(*) AS n FROM job WHERE kind = 'stats_recompute' AND state = 'queued'`);
 const user = (id: string) =>
-  one<{ status: string; banned_until: Date | null; ban_reason: string | null; trusted_at: Date | null }>(
-    'SELECT status, banned_until, ban_reason, trusted_at, profile_restricted_at FROM app_user WHERE id = $1',
+  one<{
+    status: string;
+    banned_until: Date | null;
+    ban_reason: string | null;
+    trusted_at: Date | null;
+    trust_hold_at: Date | null;
+  }>(
+    'SELECT status, banned_until, ban_reason, trusted_at, trust_hold_at, profile_restricted_at FROM app_user WHERE id = $1',
     [id],
   );
 const mediaState = async (id: string) =>
@@ -141,6 +147,7 @@ describe('reviews', () => {
     expect(await mailJobs(res.action.id)).toBe(1);
     // A terms removal leaves the trust.
     expect((await user(r.userId)).trusted_at).not.toBeNull();
+    expect((await user(r.userId)).trust_hold_at).toBeNull();
 
     // The restore brings back the text only, and sends no statement.
     await p.owner.query(`DELETE FROM job WHERE kind = 'stats_recompute'`);
@@ -169,6 +176,7 @@ describe('reviews', () => {
     const res = await ok(mod, { target_kind: 'review', target_id: r.reviewId, type: 'remove', ...LAW });
     expect(res.action.removed_text).toBeNull();
     expect((await user(r.userId)).trusted_at).toBeNull();
+    expect((await user(r.userId)).trust_hold_at).not.toBeNull(); // P3c PR 2: no re-promotion after a sanction
   });
 
   it('a former member’s review is removed without a statement mail (no one to send it to)', async () => {
@@ -375,6 +383,7 @@ describe('bans', () => {
     expect(res.action.until?.toISOString()).toBe(until);
     const row = await user(u.id);
     expect(row).toMatchObject({ status: 'banned', ban_reason: 'spam', trusted_at: null });
+    expect(row.trust_hold_at).not.toBeNull();
     expect(row.banned_until?.toISOString()).toBe(until);
     expect(await count('SELECT count(*) AS n FROM session WHERE user_id = $1', [u.id])).toBe(0);
     expect(await mailJobs(res.action.id)).toBe(1);

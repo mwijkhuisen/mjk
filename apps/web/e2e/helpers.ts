@@ -1,6 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type APIRequestContext, expect, type Page } from '@playwright/test';
+import { crc32, deflateSync } from 'node:zlib';
+import { type APIRequestContext, type Browser, expect, type Page } from '@playwright/test';
+import { watchPage } from './fixtures.ts';
 
 // Shared by the page specs. UI text is read from the message files (never hard-coded), so a copy change
 // cannot make a spec drift. stack.sh runs Playwright from apps/web.
@@ -77,6 +80,11 @@ export function mailbox(request: APIRequestContext, to: string) {
   if (!url) throw new Error('E2E_MAIL_URL is required: run deploy/e2e/stack.sh');
   let seen = 0;
   return {
+    /** Counts the mails `to` already has as seen: for an address that signed in before, so no stale code is read. */
+    async reset(): Promise<void> {
+      const res = await request.get(`${url}/messages`, { params: { to } });
+      seen = ((await res.json()) as unknown[]).length;
+    },
     async code(): Promise<string> {
       let code = '';
       await expect
@@ -120,3 +128,248 @@ export async function openMap(page: Page, path: string): Promise<void> {
   await page.goto(path);
   await expect(page.locator('#museum-map')).toHaveAttribute('data-map-state', 'ready', { timeout: 30_000 });
 }
+
+// ---- P3c PR 2: the admin host and the members the admin specs make --------------------------------------------------
+
+export const PUBLIC_URL = 'https://mjk.test';
+export const ADMIN_URL = 'https://admin.mjk.test';
+export const MEDIA_URL = 'https://media.mjk.test';
+
+/** The A§15.6 admin CSP (deploy/web/Caddyfile `admin_headers`, deploy/e2e/caddy-cases.mjs `ADMIN_CSP`). */
+export const ADMIN_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://media.mjk.test; connect-src 'self'; worker-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+/** What a preview of a pending photo keeps instead (the api's own CSP; Caddy's sibling block leaves it). */
+export const PREVIEW_CSP = "default-src 'none'; sandbox";
+export const PREVIEW_PATH = /^\/api\/admin\/media\/[0-9a-f-]{36}\/preview$/;
+
+/** One owner per engine: stack.sh made owner_chromium an admin and owner_webkit a moderator; the Access JWTs are theirs. */
+const OWNERS = {
+  chromium: { jwt: process.env.E2E_ACCESS_JWT_CHROMIUM, role: 'role_admin' },
+  webkit: { jwt: process.env.E2E_ACCESS_JWT_WEBKIT, role: 'role_moderator' },
+} as const;
+
+export function owner(browserName: string) {
+  const o = OWNERS[browserName as keyof typeof OWNERS];
+  if (!o?.jwt) throw new Error('E2E_ACCESS_JWT_CHROMIUM and _WEBKIT are required: run deploy/e2e/stack.sh');
+  return { jwt: o.jwt, role: o.role, handle: `owner_${browserName}`, email: `owner-${browserName}@mjk.test` };
+}
+
+/** Every response of `host` the page gets, with its headers (read when it arrives). */
+export function watchResponses(page: Page, host: string) {
+  const seen: { url: URL; status: number; headers: Record<string, string> }[] = [];
+  const pending: Promise<void>[] = [];
+  page.on('response', (r) => {
+    const url = new URL(r.url());
+    if (url.host !== host) return;
+    pending.push(
+      r.allHeaders().then(
+        (headers) => void seen.push({ url, status: r.status(), headers }),
+        () => undefined, // a response the page abandoned has no headers to read
+      ),
+    );
+  });
+  return {
+    async all() {
+      await Promise.all(pending);
+      return seen;
+    },
+  };
+}
+
+/** What is wrong with the admin-host responses: each carries the admin CSP (a preview its sandbox CSP) and the rest. */
+export function adminHeaderFindings(seen: { url: URL; status: number; headers: Record<string, string> }[]): string[] {
+  const findings: string[] = [];
+  for (const { url, status, headers } of seen) {
+    const want = {
+      'content-security-policy': PREVIEW_PATH.test(url.pathname) ? PREVIEW_CSP : ADMIN_CSP,
+      'cache-control': 'private, no-store',
+      'x-robots-tag': 'noindex, nofollow',
+      'referrer-policy': 'no-referrer',
+    };
+    for (const [name, value] of Object.entries(want))
+      if (headers[name] !== value) findings.push(`${status} ${url.pathname} ${name}: ${headers[name] ?? '(none)'}`);
+  }
+  return findings;
+}
+
+/**
+ * The admin page signed in as this engine's owner, on the page's context. The owner's mailed sign-in is rationed (3 code
+ * requests per 15 minutes per address and host), so one spec signs in under a lock and writes the session
+ * (`storageState`) to a file that the others load: both admin specs of a pass share one sign-in. `patienceMs`
+ * waits that long for another spec's session before signing in itself (a spec that need not be first).
+ */
+export async function adminSignedIn(
+  page: Page,
+  request: APIRequestContext,
+  browserName: string,
+  patienceMs = 0,
+): Promise<void> {
+  const o = owner(browserName);
+  await page.setExtraHTTPHeaders({ 'cf-access-jwt-assertion': o.jwt });
+  const ctx = page.context();
+  const state = join(tmpdir(), `mjk-e2e-admin-${browserName}.json`);
+  const lock = `${state}.lock`;
+  const loadState = async (): Promise<boolean> => {
+    if (!existsSync(state)) return false;
+    try {
+      const saved = JSON.parse(readFileSync(state, 'utf8')) as { cookies: Parameters<typeof ctx.addCookies>[0] };
+      await ctx.addCookies(saved.cookies);
+      const me = await ctx.request.get(`${ADMIN_URL}/api/admin/me`, { headers: { 'cf-access-jwt-assertion': o.jwt } });
+      return me.ok();
+    } catch {
+      return false; // half written, or a session the api no longer knows
+    }
+  };
+
+  for (const end = Date.now() + patienceMs; Date.now() < end && !(await loadState()); ) await page.waitForTimeout(1000);
+  if (await loadState()) return;
+
+  // The lock is a directory (mkdir is atomic); one older than two minutes was left by a worker that died.
+  for (let tries = 0; ; tries++) {
+    try {
+      mkdirSync(lock);
+      break;
+    } catch {
+      if (tries > 240) throw new Error('the admin sign-in lock is held');
+      try {
+        if (Date.now() - statSync(lock).mtimeMs > 120_000) rmSync(lock, { recursive: true, force: true });
+      } catch {
+        // released meanwhile
+      }
+      await page.waitForTimeout(500);
+    }
+  }
+  try {
+    if (await loadState()) return; // the spec that held the lock has signed in
+    const mail = mailbox(request, o.email);
+    const signedIn = t('admin_signed_in').replace('{handle}', o.handle).replace('{role}', t(o.role));
+    for (let attempt = 1; ; attempt++) {
+      await page.goto(`${ADMIN_URL}/`);
+      const byCode = page.getByRole('region', { name: t('auth_code_heading') });
+      await byCode.getByLabel(t('field_email')).fill(o.email);
+      const send = byCode.getByRole('button', { name: t('action_send_code') });
+      await expect(send).toBeEnabled({ timeout: 30_000 }); // the ALTCHA proof of work has solved
+      await mail.reset(); // the owner signed in before (admin-auth.spec): never read its code
+      await send.click();
+      await page.getByLabel(t('field_code')).fill(await mail.code());
+      await page.getByRole('button', { name: t('action_verify'), exact: true }).click();
+      const ok = await page
+        .getByText(signedIn)
+        .waitFor({ timeout: 15_000 })
+        .then(
+          () => true,
+          () => false,
+        );
+      if (ok) break;
+      if (attempt === 2) throw new Error('the admin sign-in failed twice');
+    }
+    writeFileSync(`${state}.tmp`, JSON.stringify(await ctx.storageState()));
+    renameSync(`${state}.tmp`, state);
+  } finally {
+    rmSync(lock, { recursive: true, force: true });
+  }
+}
+
+/** A fresh browser context on the public host, apart from the admin page (the two hosts' cookies never meet). */
+export const publicContext = (browser: Browser) => browser.newContext({ baseURL: PUBLIC_URL, ignoreHTTPSErrors: true });
+
+/** The guard's checks (fixtures.ts `watchPage`) on a page of a `publicContext`; call `check()` at the end of the test. */
+export const watchPublic = (page: Page, browserName: string, allowedConsole: RegExp[] = []) =>
+  watchPage(page, { baseURL: PUBLIC_URL, webkit: browserName === 'webkit', allowedConsole });
+
+/**
+ * A new member through the invite (E2E_INVITE; 10 uses a stack): signs up with its own address, so no spec that
+ * signs in later reads this member's code. Ends on /welkom with the museums loaded.
+ */
+export async function signUpMember(page: Page, request: APIRequestContext, handle: string): Promise<string> {
+  const invite = process.env.E2E_INVITE;
+  if (!invite) throw new Error('E2E_INVITE is required: run deploy/e2e/stack.sh');
+  const email = `${handle}@mjk.test`;
+  const name = `E2E ${handle}`;
+  await page.goto(`/inloggen#uitnodiging=${invite}`);
+  await expect(page.getByLabel(t('field_invite'))).toHaveValue(invite);
+  await page.getByLabel(t('field_email'), { exact: true }).fill(email);
+  await page.getByLabel(t('field_handle'), { exact: true }).fill(handle);
+  await page.getByLabel(t('field_display_name'), { exact: true }).fill(name);
+  await page.getByLabel(t('auth_age')).check();
+  await page.getByLabel(t('auth_terms_agree')).check();
+  const signUp = page.getByRole('button', { name: t('action_signup') });
+  await expect(signUp).toBeEnabled({ timeout: 30_000 }); // the ALTCHA proof of work has solved
+  await signUp.click();
+  await page.getByLabel(t('field_code')).fill(await mailbox(request, email).code());
+  await page.getByRole('button', { name: t('action_verify'), exact: true }).click();
+  await expect(page).toHaveURL(/\/welkom$/);
+  await expect(page.locator('input[name="museum"]').first()).toBeVisible();
+  return name;
+}
+
+/** On a museum page: logs a visit (as review-prompt.spec does) and opens the review form from its prompt. */
+export async function openReviewForm(page: Page, slug: string) {
+  await page.goto(museumPath('nl', slug));
+  const name = (await page.getByRole('heading', { level: 1 }).textContent()) ?? '';
+  await page.getByLabel(t('marks_visit_date')).fill('2026-10-01');
+  await page.getByRole('button', { name: t('marks_visit_submit') }).click();
+  await page.getByRole('button', { name: t('review_mine_prompt').replace('{name}', name) }).click();
+  const form = page.locator('form.review-form');
+  await expect(form).toBeVisible();
+  return form;
+}
+
+/** A real 1200 x 800 grey PNG, a few KB; every `seed` is another picture (so no two photos are the same file). */
+export function testPhoto(seed: number): Buffer {
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(1200, 0);
+  ihdr.writeUInt32BE(800, 4);
+  ihdr[8] = 8; // 8-bit grey
+  const rows = Array.from({ length: 800 }, (_, y) =>
+    Buffer.concat([Buffer.from([0]), Buffer.alloc(1200, (Math.floor((y * 255) / 800) + 17 * seed) % 256)]),
+  );
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', deflateSync(Buffer.concat(rows))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+// ---- P3c PR 3: the curation and report specs -----------------------------------------------------------------------
+
+/** The two seeded museums the photo specs and admin-flows.spec read the photo policy of: never changed here. */
+const POLICY_MUSEUMS = ['scheepvaartmuseum-bergen-op-zoom', 'beeldhouwkunstmuseum-woerden'];
+
+/**
+ * Three museums only this PR's specs touch (reports and curation), found through the public API: the first by name that
+ * are not the hostile or a photo museum, have no rating (so no review spec reads them) and whose name no neighbour
+ * shares (the admin search then has one link of that name). The name order never moves, whatever other specs review.
+ * Index 0 and 1 are the two engines' report museums, 2 is the curation spec's.
+ */
+export async function spareMuseums(request: APIRequestContext): Promise<{ slug: string; name: string }[]> {
+  const list = (await (await request.get(`${PUBLIC_URL}/api/v1/museums?sort=name&limit=50`)).json()) as {
+    items: { slug: string; name: string; rating_count: number }[];
+  };
+  const spare = list.items.filter(
+    (m, i, all) =>
+      m.slug !== HOSTILE_SLUG &&
+      !POLICY_MUSEUMS.includes(m.slug) &&
+      m.rating_count === 0 &&
+      all[i - 1]?.name !== m.name &&
+      all[i + 1]?.name !== m.name,
+  );
+  if (spare.length < 3) throw new Error('fewer than three spare museums in the first 50 by name');
+  return spare.slice(0, 3);
+}
+
+/** A museum's public detail (the API a fresh page load reads), for the fields the museum page does not print. */
+export const publicDetail = async (request: APIRequestContext, slug: string) =>
+  (await (await request.get(`${PUBLIC_URL}/api/v1/museums/${slug}`)).json()) as {
+    admission_adult_cents: number | null;
+    photo_policy: 'allowed' | 'no_flash' | 'forbidden' | 'unknown';
+  };

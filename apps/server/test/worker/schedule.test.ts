@@ -10,6 +10,7 @@ import {
   type Schedule,
   startSchedule,
   TILES_REFRESH_PATTERN,
+  TRUST_PROMOTE_PATTERN,
 } from '../../src/worker/schedule.ts';
 
 // The callback never runs here (the next run is days away), so no database is needed.
@@ -106,4 +107,14 @@ it('registers the weekly Commons check on Thursday at 04:11 Amsterdam time', () 
   expect(schedule.commonsCron.options.protect).toBe(true);
   const next = schedule.commonsCron.nextRun(new Date('2027-06-01T00:00:00Z')) as Date;
   expect(amsterdam(next)).toBe('Thu 04:11');
+});
+
+it('registers the daily trust rule at 04:37 Amsterdam time, through the same guard', () => {
+  schedule = startSchedule({ db: {} as Db, logger: silentLogger });
+  expect(TRUST_PROMOTE_PATTERN).toBe('37 4 * * *');
+  expect(schedule.trustCron.name).toBe('trust_promote');
+  expect(schedule.trustCron.options.protect).toBe(true);
+  const runs = schedule.trustCron.nextRuns(2, new Date('2027-03-27T12:00:00Z'));
+  expect(runs.map((d) => d.toISOString())).toEqual(['2027-03-28T02:37:00.000Z', '2027-03-29T02:37:00.000Z']);
+  for (const d of runs) expect(amsterdam(d)).toMatch(/04:37$/);
 });

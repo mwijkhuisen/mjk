@@ -16,7 +16,7 @@
 #      with exact owners and modes.
 #   3. Installs the compose file, roles.sql, the nftables file, the worker's hosts list /etc/mjk/egress-hosts,
 #      the units, /etc/tmpfiles.d/mjk.conf (the lock directory /run/mjk, root 0700; /run/lock is never
-#      touched), and mjk-update, mjk-tick, mjk-resolvers, mjk-egress, mjk-ping and mjk-envcheck into
+#      touched), and mjk-update, mjk-tick, mjk-resolvers, mjk-egress, mjk-ping, mjk-mark and mjk-envcheck into
 #      /usr/local/bin (root-owned copies).
 #   4. Checks the thirteen secrets of P1e, P1d and P2a and mjk.env, by name only: it never writes a secret and never reads
 #      one (only whether the file exists, is root:<gid> 0440 and is not empty). r2_media_rw is the worker's
@@ -302,7 +302,7 @@ put "$SRC/deploy/host/nftables/mjk.nft" "$ETC/mjk.nft" 644
 nft_changed=$PUT_CHANGED
 put "$SRC/deploy/host/egress-hosts" "$ETC/egress-hosts" 644
 hosts_changed=$PUT_CHANGED
-for script in mjk-update mjk-tick mjk-resolvers mjk-egress mjk-ping mjk-envcheck; do
+for script in mjk-update mjk-tick mjk-resolvers mjk-egress mjk-ping mjk-mark mjk-envcheck; do
   put "$SRC/deploy/bin/$script" "$BIN/$script" 755
 done
 units_before=${#CHANGES[@]}

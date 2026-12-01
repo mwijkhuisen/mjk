@@ -6,6 +6,8 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 import { ORIGINALS_DIR } from '../backup/plan.ts';
 import type { Db } from '../db/kysely.ts';
+import type { Logger } from '../lib/log.ts';
+import { promoteTrusted } from '../moderation/trust.ts';
 import { IMMUTABLE } from '../tiles/publish.ts';
 import { JobError, type JobHandler } from '../worker/types.ts';
 import { removeUpload } from './files.ts';
@@ -184,6 +186,8 @@ async function unpublish(d: MediaJobDeps, id: string, originalsDir: string, sign
 }
 
 export type PublishDeps = MediaJobDeps & {
+  /** The worker's logger, for the one failure the job does not report itself (`trust_promote_failed`). */
+  logger?: Logger;
   /** Test seam: runs after the PUTs and the original, before the approving UPDATE. */
   beforeApprove?: () => Promise<void>;
 };
@@ -206,16 +210,19 @@ export function mediaPublishJob(d: PublishDeps): JobHandler {
         'm.declared_size',
         'm.width',
         'm.height',
+        'm.user_id',
+        'm.decided_by',
         'u.trusted_at',
         'u.status',
       ])
       .where('m.id', '=', id)
       .executeTakeFirst();
     if (m === undefined || m.state !== 'pending_review') return;
-    // Not (or no longer) publishable. P3c's moderator approval joins the trust check here; a banned or deleted
-    // member's trust no longer counts. A run before this one may have died after its PUTs and its original, before
-    // the approving UPDATE (P3b review L2): what it put goes, so no unreviewed photo stays on R2 or in a backup.
-    if (m.review_id === null || m.trusted_at === null || m.status !== 'active') {
+    // Not (or no longer) publishable: neither the owner's trust nor a moderator's approval (`decided_by`, P3c PR 2)
+    // stands, or the member is banned or deleted. A run before this one may have died after its PUTs and its
+    // original, before the approving UPDATE (P3b review L2): what it put goes, so no unreviewed photo stays on R2
+    // or in a backup.
+    if (m.review_id === null || (m.trusted_at === null && m.decided_by === null) || m.status !== 'active') {
       if (await ranBefore(db, id)) await unpublish(d, id, originalsDir, signal);
       return;
     }
@@ -268,8 +275,8 @@ export function mediaPublishJob(d: PublishDeps): JobHandler {
           selectFrom('app_user as u')
             .select(sql`1`.as('one'))
             .whereRef('u.id', '=', 'media.user_id')
-            .where('u.trusted_at', 'is not', null)
-            .where('u.status', '=', 'active'),
+            .where('u.status', '=', 'active')
+            .where((s) => s.or([s('u.trusted_at', 'is not', null), s('media.decided_by', 'is not', null)])),
         ),
       )
       .executeTakeFirst();
@@ -280,5 +287,13 @@ export function mediaPublishJob(d: PublishDeps): JobHandler {
       return;
     }
     await removeUpload(quarantineDir, id);
+    // The trust rule on approval (P3c Q3): this photo may be the owner's third. A failure here must not fail the
+    // job, whose photo is already published; a retry would find it approved and stop, so the daily
+    // `trust_promote` run is what catches the member up.
+    if (m.trusted_at === null) {
+      await promoteTrusted(db, m.user_id).catch(() => {
+        d.logger?.warn({}, 'trust_promote_failed');
+      });
+    }
   };
 }

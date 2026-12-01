@@ -91,7 +91,7 @@ describe('grants', () => {
     expect(await colPrivs('mjk_api', 'media', 'SELECT')).toEqual(all);
     expect(await colPrivs('mjk_api', 'media', 'INSERT')).toEqual(all);
     expect(await colPrivs('mjk_api', 'media', 'UPDATE')).toEqual(
-      sorted(['state', 'review_id', 'alt_text', 'sha256', 'error_code']),
+      sorted(['state', 'review_id', 'alt_text', 'sha256', 'error_code', 'decided_by']), // decided_by: P3c PR 2
     );
     expect(await colPrivs('mjk_worker', 'media', 'SELECT')).toEqual(all);
     expect(await colPrivs('mjk_worker', 'media', 'INSERT')).toEqual([]);
@@ -114,16 +114,7 @@ describe('grants', () => {
   it('a login cannot write what it holds no column grant on', async () => {
     const denied = async (pool: typeof p.pools.api, sql: string) =>
       expect(pool.query(sql), sql).rejects.toMatchObject({ code: '42501' });
-    for (const col of [
-      'user_id',
-      'museum_id',
-      'sha256',
-      'width',
-      'public_key',
-      'decided_by',
-      'updated_at',
-      'created_at',
-    ])
+    for (const col of ['user_id', 'museum_id', 'sha256', 'width', 'public_key', 'updated_at', 'created_at'])
       if (col !== 'sha256') await denied(p.pools.api, `UPDATE media SET ${col} = ${col} WHERE false`);
     for (const col of ['user_id', 'sha256', 'review_id', 'alt_text', 'decided_by', 'updated_at', 'consents_at'])
       await denied(p.pools.worker, `UPDATE media SET ${col} = ${col} WHERE false`);

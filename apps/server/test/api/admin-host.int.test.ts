@@ -205,7 +205,7 @@ describe('/api/admin/*: an admin-host session of the JWT’s email, and the role
     const me = await (
       await call('/api/v1/me', { jwt: await jwt(u.email), cookie: await session(u.id, 'public') })
     ).json();
-    expect(me).toEqual({ user: null });
+    expect(me).toEqual({ user: null, posting: 'open' });
   });
 
   it('/api/admin/* on the public host is a 404, with or without a JWT and a session', async () => {
@@ -248,6 +248,7 @@ describe('passkeys on the admin host (P2b criterion 3, the real JWT)', () => {
     // that session is the admin host's only: the public host does not know it
     expect(await (await call('/api/v1/me', { host: 'mjk.test', cookie: cookie as string })).json()).toEqual({
       user: null,
+      posting: 'open',
     });
   });
 
