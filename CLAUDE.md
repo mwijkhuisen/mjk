@@ -19,6 +19,8 @@ P3c part 3 (PR 3 of 3; P3c complete) built:
 - the status panel (`GET /api/admin/status`: codes and counts; the backup and drill marks in `guard/{backup,drill}` written by `deploy/bin/mjk-mark`);
 - the worker's `mail_cap_near` at 80 % whatever the sync's freshness.
 
+P3e (redesign foundation; issue #65) built: the tokens of `docs/design/TOKENS.md` in `apps/web/src/styles.css` (one brand colour, green only for the Museumkaart, star and stamp-ink tokens, the map's Museumkaart and visited colours swapped) with `contrast.test.ts`; Atkinson Hyperlegible Next self-hosted (`apps/web/src/assets/fonts/`, two woff2, ADR-0019); the 35 icons of `docs/design/assets/ui-icons/` in `components/ui/icons.tsx` (card = Museumkaart, stamp = visited, building = registered); `components/brand/Logo.tsx` (the symbol with the name as text from `MJK_BRAND_NAME` until A1, ADR-0006); the favicons, apple-touch icon and share image in `apps/web/src/assets/brand/`, imported by `lib/seo/head.tsx`; the one-row header (`.masthead`, a `<details>` menu below 64rem) and the footer in `components/layout/Layout.tsx`; and `<html data-member>` from the `mjk-member` hint (`src/prefs.ts`, `lib/member.ts`). The admin bar and the home page keep `.site-header`/`.site-nav`.
+
 Later commands below arrive with their phases. An added passkey sends a fixed notice to the account's address (`mail_notice` with `notice: passkey_added`, owner 2026-11-27). The "confirm it's you" panel offers re-authentication with one of the member's own passkeys (`POST /auth/passkey/reauth/options|verify`: the member's credentials only, a session-bound challenge, a new session for the same member).
 
 ## Commands
@@ -239,6 +241,14 @@ Proven in P3b (photos):
 - **`getent` inside a sandboxed systemd unit needs `AF_INET`/`AF_INET6`** in `RestrictAddressFamilies` (glibc asks the resolvers over UDP and TCP), so `mjk-egress.service` and `mjk-tick.service` allow them for `mjk-egress` (A§17.4). The lookups run in their own oneshot `mjk-egress.service`, after `mjk-firewall.service` and never `Before=docker.service`: in the firewall unit they would delay Docker, and every stack on the VM with it, by up to 8 × 5 s at boot (P3b review). The firewall unit keeps `AF_NETLINK AF_UNIX`. glibc's `AI_ADDRCONFIG` also ignores loopback: a lookup in an `unshare -n` namespace with only `lo` up answers nothing, so `nft-check.sh` feeds `mjk-egress` literal addresses.
 - **Compose v2 folds an `env_file` into `environment`** and drops the key from `config --format json` (proven with 2.40.3; the runner has 2.38), while v5 with `--no-env-resolution` keeps the key and reads nothing. So `hardening.sh`'s stand-in `mjk.env` holds the sentinel `MJK_HARDENING_STANDIN`, and a check on `env_file` alone passes vacuously under v2: test a pin like this under both versions (the `docker:28-cli` image has v2).
 - **A Commons API mock must answer a `missing` page for every title it does not know:** the parser matches each requested title to a page (through `normalized` and `redirects`), and a title with no page is `invalid` (`commons_bad_response`), never `missing`, so the sync counts it and does not remove that museum's copy.
+
+Proven in P3e (redesign foundation):
+
+- **Vite 8 emits an asset imported only by the SSR head into the client build:** `lib/seo/head.tsx` is in the client graph through `titleOf`, so its `import favicon from '…svg'` lands hashed in `dist/client/assets` with the same name the SSR bundle writes (`build.test.ts` checks every linked file).
+- **Biome lints `.svg` files** (`lint/a11y/noSvgWithoutTitle`): an asset SVG under `apps/` either has a title (never the brand name: `brand-names.test.ts`) or `aria-hidden="true"`.
+- **`test/brand-names.test.ts` also scans test files:** a test that spells a shortlisted name, even in a regex, fails it.
+- **The exported PNGs of `docs/design/assets/` were broken renders** (a blank page with a broken-image glyph): render a PNG again from its SVG in the pinned Playwright image's Chromium (a page of exactly the target size, `page.screenshot`), never trust an export by its file size.
+- **The public header renders its items twice** (the bar from 64rem, the `<details>` panel below it), each copy `display: none` at the other width, so `getByRole` and screen readers see one set; the account item is two links shown by `html[data-member]`. A spec that clicks a signed-out header link uses `page_signin`, a signed-in one `nav_account`.
 
 Proven in P3c (moderation):
 
