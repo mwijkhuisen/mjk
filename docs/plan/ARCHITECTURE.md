@@ -826,7 +826,7 @@ Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'
 - Other headers:
   - `Strict-Transport-Security: max-age=31536000; includeSubDomains` (preload [U] once the brand is final; Waterheight ADR-0020)
   - `X-Content-Type-Options: nosniff` · `Referrer-Policy: strict-origin-when-cross-origin`
-  - `Permissions-Policy: geolocation=(self), camera=(), microphone=(), payment=(), usb=(), browsing-topics=()`
+  - `Permissions-Policy: geolocation=(self), camera=(), microphone=(), payment=(), usb=()` (`browsing-topics=()` dropped 2026-12-01: Playwright 1.65.1's Chromium no longer knows the feature and warns on every page; with no third-party script it blocked nothing)
   - `Cross-Origin-Opener-Policy: same-origin` · `Cross-Origin-Resource-Policy: same-origin`
   - `X-Robots-Tag: noindex` on every response until P5b (prelaunch profile); then only on `/api/*`, the app shell, private routes, search results (`noindex, follow`) and `/melden` (launch profile; the admin host keeps `noindex, nofollow`)
   - `Cache-Control` per A§14 and A§15.1; no `Set-Cookie` but `__Host-mjk_sid` from the auth routes

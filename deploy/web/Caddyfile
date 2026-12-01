@@ -39,7 +39,7 @@ import profile-{$MJK_PROFILE}.caddy
 		defer
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options nosniff
-		Permissions-Policy "geolocation=(self), camera=(), microphone=(), payment=(), usb=(), browsing-topics=()"
+		Permissions-Policy "geolocation=(self), camera=(), microphone=(), payment=(), usb=()"
 		Cross-Origin-Opener-Policy same-origin
 		Cross-Origin-Resource-Policy same-origin
 		-Server

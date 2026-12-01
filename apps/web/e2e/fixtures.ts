@@ -27,6 +27,14 @@ const GL_STALL =
  */
 const WEBKIT_ABORTED = /^\/([^/\s]+)\/\S* due to access control checks\.$/;
 
+/**
+ * WebKit (Playwright 1.65.1's build) notes our `Cross-Origin-Opener-Policy: same-origin` without COEP on a document
+ * after the first one in a tab, JavaScript off included (CI on PR #58). We do not want cross-origin isolation: COEP
+ * `require-corp` would put a CORP header on every `media.<domain>` image. Skipped exactly, in WebKit only.
+ */
+const WEBKIT_COEP =
+  "console warning: This document is not cross-origin isolated because the Cross-Origin-Embedder-Policy header is missing (it must be 'require-corp'). window.crossOriginIsolated is false and SharedArrayBuffer is unavailable.";
+
 export type PageWatch = { check(): void };
 
 /**
@@ -84,7 +92,9 @@ export async function watchPage(
       const offHost = urls.filter((u) => /^(https?|wss?):/.test(u) && !allowed.has(new URL(u).host));
       expect(violations, 'CSP violations').toEqual([]);
       expect(offHost, 'requests to other hosts').toEqual([]);
-      const own = problems.filter((p) => !(p === WEBKIT_SELECT && skipped-- > 0) && !GL_STALL.test(p));
+      const own = problems.filter(
+        (p) => !(p === WEBKIT_SELECT && skipped-- > 0) && !GL_STALL.test(p) && !(webkit && p === WEBKIT_COEP),
+      );
       expect(own, 'console errors and page errors').toEqual([]);
     },
   };
