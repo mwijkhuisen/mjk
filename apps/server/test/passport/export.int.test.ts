@@ -378,6 +378,8 @@ describe('the rest of A§9 and the photos ZIP (P3d)', () => {
     handle: string;
     token: string;
     needles: string[];
+    /** Ids of the member's own rows their export must leave out. */
+    hidden: string[];
     photos: Map<string, Buffer>;
   };
   let seq = 0;
@@ -474,13 +476,31 @@ describe('the rest of A§9 and the photos ZIP (P3d)', () => {
        VALUES ('notice', $1, 'appeal', $2, 'nl') RETURNING id`,
       [filed, `bezwaar tegen afwijzing ${n}`],
     );
-    // A stranger's notice about the member's profile: the notifier's data is not the member's.
-    const about = await id1(
-      `INSERT INTO notice (target_kind, target_id, category, explanation, notifier_name, notifier_email, good_faith, locale)
-       VALUES ('profile', $1, 'privacy', $2, $3, $4, true, 'nl') RETURNING id`,
-      [u.id, `STRANGEREXPL${n}`, `STRANGERNAME${n}`, `stranger${n}@example.org`],
-    );
+    // A stranger's decided notice about the member's profile: the notifier's data is not the member's.
+    const aboutMe = (category: string, decided: boolean) =>
+      id1(
+        `INSERT INTO notice (target_kind, target_id, category, explanation, notifier_name, notifier_email, good_faith,
+           locale, decision, decided_at)
+         VALUES ('profile', $1, $2, $3, $4, $5, true, 'nl', CASE WHEN $6 THEN 'no_action' END, CASE WHEN $6 THEN now() END)
+         RETURNING id`,
+        [u.id, category, `STRANGEREXPL${n}`, `STRANGERNAME${n}`, `stranger${n}@example.org`, decided],
+      );
+    const about = await aboutMe('privacy', true);
     needles.push(statement, appeal, filed, filedAppeal, about, `stranger${n}@example.org`);
+    // Never in the member's own export (security review M2 and L2): a notice about them still undecided, a decided
+    // threat report, and a notice filed from their address before it became theirs.
+    const hidden = [
+      await aboutMe('privacy', false),
+      await aboutMe('threat', true),
+      await id1(
+        `INSERT INTO notice (target_kind, target_id, category, explanation, notifier_name, notifier_email, good_faith,
+           locale, received_at)
+         VALUES ('profile', $1, 'terms', $2, $3, $4, true, 'nl',
+                 (SELECT email_verified_at - interval '1 day' FROM app_user WHERE id = $5)) RETURNING id`,
+        [mod.id, `EARLIERHOLDER${n}`, `EARLIERNAME${n}`, u.email, u.id],
+      ),
+    ];
+    needles.push(...hidden);
 
     needles.push(
       await id1(
@@ -526,7 +546,7 @@ describe('the rest of A§9 and the photos ZIP (P3d)', () => {
          banned_until = now() + interval '1 day', ban_reason = $2, invite_id = $3 WHERE id = $1`,
       [u.id, `reden ${n}`, invite],
     );
-    return { ...u, token, needles, photos };
+    return { ...u, token, needles, hidden, photos };
   }
 
   it('holds one row of every category for the member, the originals byte for byte, and nothing of another member', async () => {
@@ -616,8 +636,17 @@ describe('the rest of A§9 and the photos ZIP (P3d)', () => {
     // Nothing of the other member in any file or in the ZIP; no secret either.
     const all = [...texts, bytes.toString('latin1')].join('\n');
     for (const needle of b.needles) expect(all, needle).not.toContain(needle);
-    for (const needle of ['STRANGERNAME', 'STRANGEREXPL', 'GEWISTETEKST', 'AUDITDETAIL'])
+    for (const needle of [
+      'STRANGERNAME',
+      'STRANGEREXPL',
+      'GEWISTETEKST',
+      'AUDITDETAIL',
+      'EARLIERHOLDER',
+      'EARLIERNAME',
+    ])
       expect(all).not.toContain(needle);
+    // The member's own undecided notice, threat notice and the notice from before their address was theirs.
+    for (const id of a.hidden) expect(all, id).not.toContain(id);
     expect(all).not.toMatch(/password_hash|code_hmac|webauthn_user_id|removed_text|"detail"/);
   });
 

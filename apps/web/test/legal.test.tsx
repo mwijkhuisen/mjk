@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { RETENTION } from '@mjk/contracts';
+import { RETENTION, type RetentionUnit } from '@mjk/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { App } from '../src/App.tsx';
@@ -76,19 +76,33 @@ describe.each(CASES)('%s', (path, anchors, locale) => {
   });
 });
 
-describe.each(['/privacy', '/en/privacy'])('%s retention and cookies', (path) => {
+/** The unit words of a period as the messages spell them, singular and plural. */
+const UNIT: Record<'nl' | 'en', Record<RetentionUnit, [string, string]>> = {
+  nl: { hour: ['uur', 'uur'], day: ['dag', 'dagen'], month: ['maand', 'maanden'], year: ['jaar', 'jaar'] },
+  en: { hour: ['hour', 'hours'], day: ['day', 'days'], month: ['month', 'months'], year: ['year', 'years'] },
+};
+
+describe.each([
+  ['/privacy', 'nl'],
+  ['/en/privacy', 'en'],
+] as const)('%s retention and cookies', (path, locale) => {
   const html = render(path);
 
-  it('names Cloudflare before Lettermint', () => {
-    expect(html.indexOf('Cloudflare')).toBeGreaterThan(-1);
-    expect(html.indexOf('Cloudflare')).toBeLessThan(html.indexOf('Lettermint'));
+  it('names Cloudflare before Lettermint in the recipients section', () => {
+    const section = html.match(/<section id="recipients".*?<\/section>/)?.[0] ?? '';
+    expect(section.indexOf('Cloudflare')).toBeGreaterThan(-1);
+    expect(section.indexOf('Cloudflare')).toBeLessThan(section.indexOf('Lettermint'));
   });
 
-  it('has one table row per RETENTION entry, with the purge period', () => {
+  it('has one table row per RETENTION entry, each with its period’s number and unit', () => {
     const ids = Object.keys(RETENTION);
     expect(html.match(/<tr id="retention-/g)?.length).toBe(ids.length);
-    const row = html.match(/<tr id="retention-content_ip_log">.*?<\/tr>/)?.[0] ?? '';
-    expect(row).toContain(`>${RETENTION.content_ip_log.period.n} `);
+    for (const [id, r] of Object.entries(RETENTION)) {
+      if (r.period === null) continue;
+      const row = html.match(new RegExp(`<tr id="retention-${id}">.*?</tr>`))?.[0] ?? '';
+      const word = UNIT[locale][r.period.unit][r.period.n === 1 ? 0 : 1];
+      expect(row, id).toContain(`${r.period.n} ${word}`);
+    }
   });
 
   it('names the cookie and both localStorage keys', () => {

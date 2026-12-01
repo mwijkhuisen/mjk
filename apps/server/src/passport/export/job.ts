@@ -231,6 +231,8 @@ export async function buildBundle(db: Db, userId: string): Promise<Record<TextFi
     ])
     .where('category', '<>', 'appeal')
     .where('notifier_email', '=', u.email)
+    // Only since the address became the member's (security review L2: a recycled or shared address).
+    .where('received_at', '>=', u.email_verified_at)
     .orderBy('received_at')
     .orderBy('id')
     .execute();
@@ -253,7 +255,8 @@ export async function buildBundle(db: Db, userId: string): Promise<Record<TextFi
               .selectFrom('notice as n')
               .select('n.id')
               .where('n.category', '<>', 'appeal')
-              .where('n.notifier_email', '=', u.email),
+              .where('n.notifier_email', '=', u.email)
+              .where('n.received_at', '>=', u.email_verified_at),
           ),
         ]),
       ]),
@@ -264,7 +267,11 @@ export async function buildBundle(db: Db, userId: string): Promise<Record<TextFi
   const noticesAboutMe = await db
     .selectFrom('notice')
     .select(['id', 'target_kind', 'target_id', 'category', 'received_at', 'decision', 'decided_at'])
-    .where('category', '<>', 'appeal')
+    // Decided notices only, never a report of child abuse material or of a threat (security review M2: the export
+    // must not tip off a member before a moderator acts or before the authorities are told; GDPR art. 23, UAVG
+    // art. 41, A9 item 17).
+    .where('category', 'not in', ['appeal', 'csam', 'threat'])
+    .where('decided_at', 'is not', null)
     .where((w) =>
       w.or([
         w.and([w('target_kind', '=', 'profile'), w('target_id', '=', userId)]),

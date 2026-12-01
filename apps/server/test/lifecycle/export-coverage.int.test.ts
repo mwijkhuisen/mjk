@@ -65,8 +65,9 @@ const COVERAGE: Record<string, Coverage> = {
     section: 'notices_about_me',
     match: 'id',
     filter: {
-      sql: `target_kind = 'profile' AND category <> 'appeal'`,
-      reason: 'only a profile notice has a user as target; an appeal targets an action or a notice',
+      sql: `target_kind = 'profile' AND category NOT IN ('appeal', 'csam', 'threat') AND decided_at IS NOT NULL`,
+      reason:
+        'only a profile notice has a user as target (an appeal targets an action or a notice); only decided ones, never csam or threat (review M2)',
     },
   },
   'passkey.user_id': { section: 'passkeys', match: 'count' },

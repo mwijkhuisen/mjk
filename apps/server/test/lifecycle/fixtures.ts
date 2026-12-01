@@ -99,8 +99,9 @@ export async function walkMember(
   // About the member: notices and actions with their id as target (kept on purpose), actions with them as the
   // affected member, an approval (not a statement).
   await q(
-    `INSERT INTO notice (target_kind, target_id, category, explanation, notifier_name, notifier_email, good_faith, locale)
-     VALUES ('profile', $1, 'privacy', 'Over dit profiel', 'Vreemde', $2, true, 'nl')`,
+    `INSERT INTO notice (target_kind, target_id, category, explanation, notifier_name, notifier_email, good_faith, locale,
+       decision, decided_at)
+     VALUES ('profile', $1, 'privacy', 'Over dit profiel', 'Vreemde', $2, true, 'nl', 'no_action', now())`,
     [u, `stranger${n}.${process.pid}@example.org`],
   );
   for (const [kind, type] of [
