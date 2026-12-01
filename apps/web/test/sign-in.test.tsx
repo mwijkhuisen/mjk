@@ -84,8 +84,10 @@ describe.each([
     expect(html).not.toMatch(/<form|<input|@/);
   });
 
-  it('every page has the same neutral account link in the header, whoever looks', () => {
-    expect(page(locale === 'nl' ? '/' : '/en/', locale)).toContain(`<a href="${account}">${nav}</a>`);
+  it('every page has both the sign-in and the account item in the header, whoever looks', () => {
+    const html = page(locale === 'nl' ? '/' : '/en/', locale);
+    expect(html).toContain(`<li class="nav-visitor"><a href="${signin}"><span>${h1}</span></a></li>`);
+    expect(html).toContain(`<li class="nav-member"><a href="${account}"><span>${nav}</span></a></li>`);
   });
 });
 

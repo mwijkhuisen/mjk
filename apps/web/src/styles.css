@@ -1,7 +1,9 @@
 /*
  * Design tokens, base styles and components (A§15.5). Plain CSS, no @import; the only url()s are the two self-hosted font files (ADR-0019).
  * Classes (BEM-ish):
- *   layout   .skip-link .site-header .site-nav .site-footer .page .stack .cluster
+ *   layout   .skip-link .masthead (.masthead__home .masthead__nav .masthead__bar .masthead__search .masthead__search-phone) .menu
+ *            (.menu__button .menu__panel .menu__rule) .nav-visitor .nav-member .site-footer (.site-footer__inner .site-footer__promises
+ *            .site-footer__legal .site-footer__links) .site-header .site-nav (the admin's and the home page's) .page .stack .cluster
  *   content  .card .card-list .facts (dl of div > dt + dd) .badge .badge--participating|left|unknown
  *   controls .button .button--quiet .link-button .field .field__hint .field__error .form-error .check .code-input
  *            .hp (the honeypot, off-screen) .filters .pager
@@ -286,18 +288,221 @@ main:focus {
   padding: 0 var(--space-2);
 }
 
+/* The public header (P3e): one 56 px row, the menu a <details> that works without JavaScript. Below 64rem the
+   panel overlays the page under the bar; from 64rem the links sit in the bar and the menu is gone. */
+.masthead {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  height: var(--header-height);
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-1) 0 var(--space-4);
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-border);
+}
+.masthead ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.masthead li {
+  max-width: none;
+}
+.masthead a {
+  color: var(--color-text);
+  text-decoration: none;
+}
+.masthead__home {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  flex: none;
+}
+.masthead__nav {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.masthead__bar {
+  display: none;
+}
+.masthead__search-phone,
+.menu__button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: var(--tap);
+  border-radius: var(--radius);
+}
+.menu__button {
+  list-style: none;
+  cursor: pointer;
+}
+.masthead__search-phone,
+.menu__button {
+  font-size: 1.2rem; /* the 1.25em icons come to 24 px */
+}
+.menu__button::-webkit-details-marker {
+  display: none;
+}
+.menu__icon-close,
+.menu__label-close {
+  display: none;
+}
+.menu[open] .menu__icon-open,
+.menu[open] .menu__label-open {
+  display: none;
+}
+.menu[open] .menu__icon-close {
+  display: block;
+}
+.menu[open] .menu__label-close {
+  display: inline;
+}
+.menu__panel {
+  position: absolute;
+  top: var(--header-height);
+  left: 0;
+  right: 0;
+  padding: var(--space-2) 0;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-overlay);
+  max-height: calc(100dvh - var(--header-height));
+  overflow-y: auto;
+}
+.menu__panel a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 3rem;
+  padding: 0 var(--space-4);
+}
+.menu__panel a[aria-current="page"] {
+  font-weight: var(--font-weight-bold);
+  background: var(--color-accent-soft);
+}
+.menu__rule {
+  height: 1px;
+  margin: var(--space-2) var(--space-4);
+  background: var(--color-border);
+}
+.masthead__bar a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  white-space: nowrap;
+  border-bottom: 3px solid transparent;
+}
+.masthead__bar a[aria-current="page"] {
+  font-weight: var(--font-weight-bold);
+  border-bottom-color: var(--color-accent);
+}
+.masthead__bar .masthead__search {
+  margin-left: auto;
+}
+/* One document for everyone (A§15.1): src/prefs.ts and lib/member.ts set <html data-member> from the signed-in hint. */
+html[data-member] .nav-visitor,
+html:not([data-member]) .nav-member {
+  display: none;
+}
+@media (min-width: 64rem) {
+  .masthead {
+    gap: var(--space-5);
+    padding: 0 var(--space-4);
+  }
+  .masthead__nav {
+    justify-content: flex-start;
+  }
+  .masthead__bar {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .masthead__search-phone,
+  .menu {
+    display: none;
+  }
+}
+
 .site-footer {
   margin-top: var(--space-6);
   padding: var(--space-5) var(--space-4);
   background: var(--color-surface-sunken);
   border-top: 1px solid var(--color-border);
-  color: var(--color-text-muted);
+  color: var(--color-text);
   font-size: var(--font-size-sm);
 }
+.site-footer__inner {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.site-footer ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.site-footer li {
+  max-width: none;
+}
+.site-footer__promises {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.site-footer__promises li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-accent); /* the check marks; the text is set back on the span */
+}
+.site-footer__promises span {
+  color: var(--color-text);
+}
+.site-footer__legal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.site-footer__legal p {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+.site-footer__links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--space-4);
+}
 .site-footer a {
-  display: inline-block;
-  padding: var(--space-3) 0;
+  display: flex;
+  align-items: center;
   min-height: var(--tap);
+  min-width: var(--tap);
+}
+@media (min-width: 64rem) {
+  .site-footer__promises {
+    flex-direction: row;
+    gap: var(--space-5);
+  }
+  .site-footer__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-5);
+  }
 }
 
 .page {
@@ -541,15 +746,22 @@ main:focus {
   gap: var(--space-2);
   min-height: var(--tap);
 }
-/* The filters', the map legend's and the visit form's slots: the same empty box for everyone on the
-   server and in the first client render, sized for their filled state (A§15.1). On a phone the filters
-   wrap to three rows of tap targets under their legend, the legend line to three lines. */
+/* The filters', the map legend's and the visit form's slots: sized for their filled state, but only when this
+   browser holds the signed-in hint (<html data-member>, set by src/prefs.ts before the first paint); a visitor's
+   slots collapse, so an anonymous page holds no empty box. For a member the server and the first client render
+   show the same empty box, so nothing shifts when the marks arrive (A§15.1). On a phone the filters wrap to
+   three rows of tap targets under their legend, the legend line to three lines. */
 .marks-filter-slot {
   min-height: calc(1.6rem + 3 * var(--tap) + 2 * var(--space-2));
   margin-bottom: var(--space-4);
 }
 .marks-legend {
   min-height: calc(3 * var(--line-height) * 1em);
+}
+html:not([data-member]) .marks-filter-slot,
+html:not([data-member]) .marks-legend {
+  min-height: 0;
+  margin-bottom: 0;
 }
 /* No reserved height: the visit form is the last thing in the museum article, so only the footer moves when
    it appears, and every anonymous visitor would otherwise see 22rem of nothing. */

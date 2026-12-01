@@ -52,7 +52,7 @@ async function signOutToSignIn(page: Page) {
   await expect(page).toHaveURL(/^https:\/\/mjk\.test\/$/);
   await page
     .getByRole('banner')
-    .getByRole('link', { name: t('nav_account') })
+    .getByRole('link', { name: t('page_signin') })
     .click();
   await expect(page).toHaveURL(/\/inloggen$/);
 }

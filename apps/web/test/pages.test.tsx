@@ -206,7 +206,7 @@ describe('the other-language link', () => {
   ])('%s links to %s', (path, href, text, lang) => {
     const html = render(path);
     const anchor = `<a href="${href}" hrefLang="${lang}" lang="${lang}">`;
-    expect(html.split(anchor)).toHaveLength(3); // header and footer
+    expect(html.split(anchor)).toHaveLength(4); // the bar, the menu panel and the footer
     expect(html).toContain(text);
   });
 });
@@ -557,7 +557,7 @@ describe('the profile page', () => {
     expect(html).toContain('<h3>Eerder, datum onbekend</h3>');
     expect(html).toContain('href="/musea/twee"');
     expect(html).toContain('3 keer');
-    expect(html).toContain('Verlanglijst');
+    expect(html).toContain('<h2 id="profile-wishlist">Verlanglijst</h2>'); // the header's menu has the word too
     expect(html).toContain('href="/musea/vier"');
     expect(html.match(/>Meer</g)).toHaveLength(1); // the log has a next page, the wishlist has not
     expect(html).not.toContain('style=');
@@ -575,7 +575,7 @@ describe('the profile page', () => {
   it('leaves a private list out and says so when nothing is shared', () => {
     const only = render('/u/anna_b', detail(), profile({ visits: null, wishlist: null }));
     expect(only).not.toContain('Bezochte musea');
-    expect(only).not.toContain('Verlanglijst');
+    expect(only).not.toContain('profile-wishlist');
     expect(only).toContain('Voortgang');
     const none = render('/u/anna_b', detail(), profile({ progress: null, visits: null, wishlist: null }));
     expect(none).toContain('Anna de Vries deelt nog niets.');

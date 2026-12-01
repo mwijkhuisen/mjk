@@ -9,6 +9,7 @@ import { ApiFailure, getJson, sendJson } from './api.ts';
 // visitor has no hint and makes no `/api/v1` request. The hint is a convenience, never an
 // authority: the session cookie decides, and a `{ marks: null }` or 401 answer removes the hint.
 // Marks are never a TanStack Query key: they are private and never seeded from `mjk-state`.
+// The hint also shows as `<html data-member>` (P3e): the prefs script sets it, and `setHint`/`clearHint` keep it in step.
 
 const KEY = 'mjk-member';
 
@@ -23,8 +24,18 @@ function guarded<T>(fn: (storage: Storage) => T): T | undefined {
 
 export const hasHint = (): boolean => guarded((s) => s.getItem(KEY) === '1') === true;
 
+/** `<html data-member>` follows the hint (src/prefs.ts sets it before the first paint; the header's CSS reads it). */
+function syncMember(on: boolean): void {
+  try {
+    document.documentElement.toggleAttribute('data-member', on);
+  } catch {
+    // The server render and a test have no document.
+  }
+}
+
 /** The member's session was seen (`GET /me` answered a user). */
 export function setHint(): void {
+  syncMember(true); // also when the hint was stored already: the header reads the attribute
   if (hasHint()) return;
   guarded((s) => s.setItem(KEY, '1'));
   resetMarks();
@@ -33,6 +44,7 @@ export function setHint(): void {
 /** `GET /me` or `GET /me/marks` answered "signed out", or the member signed out here. */
 export function clearHint(): void {
   guarded((s) => s.removeItem(KEY));
+  syncMember(false);
   syncFold(false);
   resetMarks();
 }

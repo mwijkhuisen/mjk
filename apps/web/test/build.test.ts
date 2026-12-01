@@ -244,6 +244,18 @@ describe('the rendered HTML of every page kind', () => {
     }
   });
 
+  it('has the header, the one <details> menu and the footer, with both account items and no style (P3e)', () => {
+    for (const { name, html } of htmls) {
+      expect(html, name).toContain('<header class="masthead">');
+      expect(html.match(/<details\b/g), name).toHaveLength(1);
+      expect(html, name).toContain('<details class="menu"><summary');
+      expect(html, name).toContain('<footer class="site-footer">');
+      expect(html, name).toMatch(/<li class="nav-visitor">/);
+      expect(html, name).toMatch(/<li class="nav-member">/);
+      expect(html, name).not.toMatch(/\sstyle=|<style/);
+    }
+  });
+
   it('fetches nothing from another host', () => {
     const linkOuts = new Map<string, number>();
     for (const { name, html } of htmls) {
@@ -319,6 +331,9 @@ describe('the prefs script (P3a: the rating fold, src/prefs.ts)', () => {
     expect(text).not.toMatch(/\bimport\b|\bexport\b|modulepreload/);
     expect(text).toContain('mjk-hide-ratings');
     expect(text).toContain('data-hide-ratings');
+    expect(text).toContain('mjk-member');
+    expect(text).toContain('data-member');
+    expect(text.match(/getItem\(/g)).toHaveLength(2); // the two keys, nothing more
   });
 
   it('comes right after the two metas of a hydrated document, as a classic script with no async, defer or type', () => {
