@@ -149,13 +149,20 @@ Report (in the PR for P1e, later in your notes; the status panel shows the last 
 
 The order matters: nothing may serve a deleted member's data, and no derivative may be rebuilt from a restored original, until the replay has finished (A§17.6; no derivative rebuild exists yet [U]). Use it when production is lost. The restored database comes back with the members who deleted their account since the snapshot, and the worker removes them again.
 
-1. **Reinstall** with `docs/runbooks/install.md` (§4 to §6) up to the first deploy. Then stop what serves the public and keep it stopped, and stop the automatic update, which would start it again:
+1. **Reinstall** with `docs/runbooks/install.md` (§4 to §6) up to the first deploy. Then stop what serves the public and keep it stopped, and stop the timers that would start it again or copy the restored data before the replay:
 
 ```bash
-systemctl disable --now mjk-update.timer
+systemctl disable --now mjk-update.timer mjk-tick.timer mjk-backup.timer
+systemctl list-timers --all 'mjk-*'     # none of the three is listed as active
 mjkc stop cloudflared caddy api ssr worker
 mjkc ps --all     # only db is running
 ```
+
+   - `mjk-update.timer` deploys `current.env` every 10 minutes, which starts every service.
+   - `mjk-tick.timer` restarts unhealthy containers and, when it finds the `firewall-stopped` marker (after a reboot whose table load failed), runs `docker compose up -d`, which would start `caddy`, `cloudflared`, `api` and `ssr` on the restored database (security review L7).
+   - `mjk-backup.timer` would put the restored database, deleted members included, into a new snapshot that lives 35 days.
+
+   All three stay off until step 5 has exited 0. `mjk-firewall.service` and `mjk-egress.service` are not timers and stay as they are. Without `mjk-tick` nothing refills the worker's egress set: if the worker cannot reach R2 in step 5 (`store_unavailable` in its log), run `systemctl start mjk-egress.service` once.
 
 2. **Restore the files and the dump** as in §1 (workstation), copy `mjk.dump` and the originals to the VM, and put the originals under `/srv/mjk/originals` (owner and mode as `install.md` §4 made the directory). Restore the dump into the migrated, empty `mjk` database; owners and grants come back with it (the five logins exist):
 
@@ -186,7 +193,7 @@ echo $?
 
    Exit 0: no `account_delete` job is queued or running and none failed. Exit 70: a job failed; read `mjkc logs worker` for the fixed code, fix it, run `deletion replay --wait` again (it re-queues nothing that is open). Exit 75: the timeout; the worker is still busy or stopped, run `--wait` again.
 
-6. **Only then start the rest**: `mjkc up -d`, `systemctl enable --now mjk-update.timer`, and check the site as in `install.md` §7. Do not start `caddy`, `cloudflared` or `api` before step 5 has exited 0, and do not rebuild any derivative from the restored originals before it.
+6. **Only then start the rest**: `mjkc up -d`, `systemctl enable --now mjk-update.timer mjk-tick.timer mjk-backup.timer`, check with `systemctl list-timers 'mjk-*'` that all three are listed again, and check the site as in `install.md` §7. Do not start `caddy`, `cloudflared` or `api` before step 5 has exited 0, and do not rebuild any derivative from the restored originals before it.
 
 The replay sends no mail: neither the member's confirmation nor the owner's line (both went out the first time). Keep the deletion mails for 35 days, as long as the oldest backup lives. Note the time of the restore and the number of replayed accounts in your log; the audit log holds a `user.delete` row (marked `replay`) and a `user.erased` row per account.
 
