@@ -107,6 +107,8 @@ Then paste the `body` field of each line of:
 mjkc logs --since 10m --no-log-prefix api | grep '"msg":"request"'
 ```
 
+**Result (2026-12-01, from outside with `curl`, signed out, before the fix):** a body-less POST, PUT or PATCH (with or without `Content-Length: 0`) got `400 {"error":"bad_request","fields":[]}`, the cap's answer to a `Transfer-Encoding`; a body-less DELETE got the route's 401 and a JSON body the route's own answer. The cap now lets an empty `Transfer-Encoding` body through as body-less (A§14), so after the deploy the body-less sign-out above should answer 204 and its log line show `body: "chunked"`. The `ReadableStream` line is still to run.
+
 ### B5. Passkeys (owner)
 
 On the owner's phone and on a desktop browser, after the merge and deploy:

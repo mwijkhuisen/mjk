@@ -20,15 +20,16 @@ import { type Case, cases, openSweep, type Sweep, V1 } from './sweep.ts';
 // its own proof. Every method on the admin path and on public routes, with no body, a small body,
 // a body over the cap, and a chunked body (a body of unknown length) both under and over the cap: the
 // small chunked body is the first review's exact repro, which a streaming body cap turned into a 500.
+// An empty chunked body is what the tunnel makes of a body-less POST, PUT or PATCH (A§14, 2026-12-01).
 // Then the status, the fixed error
 // body, `private, no-store` on every 4xx, no cookie, no CORS, and never a 500. Then the sweep's
 // cases over the socket equal the in-process answers.
 
 const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'] as const;
 type Method = (typeof METHODS)[number];
-type BodyKind = 'none' | 'small' | 'large' | 'chunked' | 'chunkedSmall';
-const BODIES: readonly BodyKind[] = ['none', 'small', 'large', 'chunked', 'chunkedSmall'];
-const isChunked = (kind: BodyKind) => kind === 'chunked' || kind === 'chunkedSmall';
+type BodyKind = 'none' | 'small' | 'large' | 'chunked' | 'chunkedSmall' | 'chunkedEmpty';
+const BODIES: readonly BodyKind[] = ['none', 'small', 'large', 'chunked', 'chunkedSmall', 'chunkedEmpty'];
+const isChunked = (kind: BodyKind) => kind === 'chunked' || kind === 'chunkedSmall' || kind === 'chunkedEmpty';
 
 type Answer = { status: number; headers: Record<string, string | string[] | undefined>; body: string };
 
@@ -69,7 +70,7 @@ function send(p: number, method: string, path: string, kind: BodyKind = 'none'):
     });
     req.on('error', reject);
     if (body !== null) req.write(body);
-    if (isChunked(kind)) req.write('abc');
+    if (kind === 'chunked' || kind === 'chunkedSmall') req.write('abc');
     if (kind === 'chunked') req.write(Buffer.alloc(70 * 1024, 0x62));
     req.end();
   });
@@ -83,9 +84,10 @@ const noLeaks = (a: Answer, label: string) => {
 
 /** What the public route must answer to `method` with `kind`: status and error body (null for a 2xx). */
 function expectedPublic(method: Method, kind: BodyKind): { status: number; error: ErrorBody | null } {
-  // Until a route reads a body (P2a), a body of unknown length is a 400 whatever its size; when P2a
-  // relaxes the rule, a small chunked body must get the route's own answer, never a 500.
-  if (isChunked(kind)) return { status: 400, error: { error: 'bad_request', fields: [] } };
+  // A chunked body with a byte is a 400 whatever its size. An empty one is body-less, except on GET and HEAD,
+  // where the adapter gives no body stream to prove it empty.
+  const bodyless = kind === 'chunkedEmpty' && method !== 'GET' && method !== 'HEAD';
+  if (isChunked(kind) && !bodyless) return { status: 400, error: { error: 'bad_request', fields: [] } };
   if (kind === 'large') return { status: 413, error: { error: 'too_large' } };
   if (method === 'GET' || method === 'HEAD') return { status: 200, error: null };
   if (method === 'OPTIONS') return { status: 404, error: { error: 'not_found' } };
@@ -198,7 +200,7 @@ describe('mutations over a real socket (P2a: CSRF, JSON only, the body reader)',
       },
       (v1) => {
         v1.post('/echo', async (c) => c.json(await readJson(c, Echo)));
-        v1.post('/bodyless', (c) => c.body(null, 204));
+        v1.on(['POST', 'PUT', 'PATCH'], '/bodyless', (c) => c.body(null, 204));
       },
     );
     mut = await listen(app, 0, '127.0.0.1');
@@ -208,28 +210,27 @@ describe('mutations over a real socket (P2a: CSRF, JSON only, the body reader)',
     if (mut !== undefined) await drain(mut, 1_000);
   });
 
-  const raw = (path: string, headers: Record<string, string>, body?: string): Promise<Answer> =>
+  /** A chunked request when `headers` names a Transfer-Encoding; else `body` goes with its Content-Length. */
+  const raw = (path: string, headers: Record<string, string>, body?: string, method = 'POST'): Promise<Answer> =>
     new Promise((resolve, reject) => {
+      const sized = body !== undefined && headers['Transfer-Encoding'] === undefined;
       const all = {
         Host: 'mjk.test',
         ...headers,
-        ...(body === undefined ? {} : { 'Content-Length': String(Buffer.byteLength(body)) }),
+        ...(sized ? { 'Content-Length': String(Buffer.byteLength(body)) } : {}),
       };
-      const req = request(
-        { host: '127.0.0.1', port: mport, method: 'POST', path, headers: all, agent: false },
-        (res) => {
-          const chunks: Buffer[] = [];
-          res.on('data', (c: Buffer) => chunks.push(c));
-          res.on('end', () =>
-            resolve({
-              status: res.statusCode ?? 0,
-              headers: res.headers,
-              body: Buffer.concat(chunks).toString('utf8'),
-            }),
-          );
-          res.on('error', reject);
-        },
-      );
+      const req = request({ host: '127.0.0.1', port: mport, method, path, headers: all, agent: false }, (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            headers: res.headers,
+            body: Buffer.concat(chunks).toString('utf8'),
+          }),
+        );
+        res.on('error', reject);
+      });
       req.on('error', reject);
       if (body !== undefined) req.write(body);
       req.end();
@@ -251,6 +252,16 @@ describe('mutations over a real socket (P2a: CSRF, JSON only, the body reader)',
     const a = await raw(`${V1}/bodyless`, SAME);
     expect(a.status).toBe(204);
     noLeaks(a, 'bodyless');
+  });
+
+  it('an empty chunked POST, PUT or PATCH (as the tunnel sends a body-less one) reaches the route; a chunked byte is 400', async () => {
+    const chunked = { ...SAME, 'Transfer-Encoding': 'chunked' };
+    for (const method of ['POST', 'PUT', 'PATCH']) {
+      expect((await raw(`${V1}/bodyless`, chunked, undefined, method)).status, method).toBe(204);
+      const full = await raw(`${V1}/bodyless`, chunked, '{}', method);
+      expect(full.status, method).toBe(400);
+      expect(ErrorBody.parse(JSON.parse(full.body)), method).toEqual({ error: 'bad_request', fields: [] });
+    }
   });
 
   it('a form body → 415; a body without a type → 415', async () => {
