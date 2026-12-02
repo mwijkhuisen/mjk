@@ -325,6 +325,8 @@ describe('the catalog', () => {
       'public.pub_review(uuid)': ['mjk_api', 'mjk_ssr'],
       'public.pub_reviews_of_museum(uuid, uuid, integer)': ['mjk_api', 'mjk_ssr'],
       'public.pub_reviews_of_user(text, uuid, integer)': ['mjk_api', 'mjk_ssr'],
+      'public.pub_savings_of(text)': ['mjk_api', 'mjk_ssr'], // P3h
+      'public.mjk_card_price_cents(integer, text)': [], // P3h: pub_savings_of's own
       'public.museum_slug_keep()': [],
       'public.museum_alias_search_touch()': [],
       'public.municipality_search_touch()': [],
@@ -739,6 +741,7 @@ describe('P2a: the accounts grants', () => {
         'terms_accepted_at',
         'deletion_choice', // P3d: the member's deletion
         'deleted_at',
+        'savings_public', // P3h: PATCH /me
       ],
       session: ['expires_at', 'last_used_at'],
       email_code: ['attempts', 'used_at'],
@@ -781,6 +784,7 @@ describe('P2a: the accounts grants', () => {
         'invite_id',
         'deletion_choice',
         'deleted_at',
+        'savings_public', // P3h: the export
       ],
       email_code: ['id', 'email', 'purpose', 'expires_at', 'created_at'],
       session: ['user_id', 'host', 'method', 'created_at', 'last_used_at', 'expires_at', 'absolute_expires_at'],

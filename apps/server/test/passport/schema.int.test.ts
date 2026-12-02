@@ -186,6 +186,7 @@ describe('pub_profile', () => {
       visits_public: true,
       wishlist_public: true,
       indexable: true,
+      savings_public: false,
     });
     expect(await row(bare.handle)).toMatchObject({ visits_public: false, wishlist_public: false, indexable: false });
     expect(await row(odd.handle)).toMatchObject({ visits_public: false, wishlist_public: false, indexable: false });
@@ -204,6 +205,7 @@ describe('pub_profile', () => {
       'visits_public',
       'wishlist_public',
       'indexable',
+      'savings_public',
     ]);
   });
 });

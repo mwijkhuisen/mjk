@@ -192,6 +192,7 @@ describe('definitions', () => {
       'visits_public',
       'wishlist_public',
       'indexable',
+      'savings_public', // P3h: the flag only; the figure comes from pub_savings_of
     ]);
     // P3a: the scores, without visit_count and updated_at (Q8)
     expect(await colsOf('pub_museum_stats')).toEqual([

@@ -41,6 +41,7 @@ export interface AppUser {
   password_hash: string | null;
   profile_restricted_at: Timestamp | null;
   role: Generated<string>;
+  savings_public: Generated<boolean>;
   settings: Generated<Json>;
   status: Generated<string>;
   terms_accepted_at: Timestamp;
@@ -497,6 +498,7 @@ export interface PubProfile {
   handle: string | null;
   indexable: boolean | null;
   member_since: string | null;
+  savings_public: boolean | null;
   visits_public: boolean | null;
   wishlist_public: boolean | null;
 }
