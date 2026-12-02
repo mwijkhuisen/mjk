@@ -1018,11 +1018,6 @@ altcha-widget {
   list-style: none;
   padding-left: 0;
 }
-.progress__headline {
-  font-size: var(--font-size-lg);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
 .progress-card__big {
   font-size: 3rem;
   line-height: 1;
@@ -1188,11 +1183,6 @@ altcha-widget {
   color: var(--color-text);
   border: 2px solid var(--color-border-strong);
   border-radius: var(--radius);
-}
-.passport__big {
-  font-size: var(--font-size-xl);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 .note {
   white-space: pre-wrap;

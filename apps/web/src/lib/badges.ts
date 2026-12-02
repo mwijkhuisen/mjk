@@ -27,7 +27,7 @@ export function badgesOf(progress: Progress): Badge[] {
       if (p.code === null || p.n <= 0) continue;
       provinces.push({ kind: 'province', code: p.code, earned: p.visited >= p.n, toGo: Math.max(0, p.n - p.visited) });
     }
-    provinces.sort((a, b) => a.code.localeCompare(b.code));
+    provinces.sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
     earned.push(...provinces.filter((b) => b.earned));
 
     const visited = new Set(list.provinces.filter((p) => p.visited >= 1).map((p) => p.code));

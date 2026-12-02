@@ -1,4 +1,4 @@
-import type { Progress } from '@mjk/contracts';
+import { PROVINCE_CODES, type Progress } from '@mjk/contracts';
 import { type Badge, badgesOf } from '../../lib/badges.ts';
 import { formatCount, formatMonth } from '../../lib/format.ts';
 import type { Locale } from '../../lib/routes.ts';
@@ -14,7 +14,12 @@ const inkOf = (b: Badge) => (b.kind === 'milestone' ? MILESTONE_INK[b.n] : b.kin
 
 /** The seal: decorative, the badge's name and state are the text beside it. */
 export function BadgeSeal({ badge }: { badge: Badge }) {
-  const big = badge.kind === 'milestone' ? String(badge.n) : badge.kind === 'province' ? badge.code.slice(3) : '12';
+  const big =
+    badge.kind === 'milestone'
+      ? String(badge.n)
+      : badge.kind === 'province'
+        ? badge.code.slice(3)
+        : String(PROVINCE_CODES.length);
   const small =
     badge.kind === 'milestone'
       ? m.badge_seal_museums()

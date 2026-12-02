@@ -1,4 +1,4 @@
-import type { Progress } from '@mjk/contracts';
+import { PROVINCE_CODES, type Progress } from '@mjk/contracts';
 import { formatCount, formatMonth } from '../../lib/format.ts';
 import { type Locale, PROVINCE_SLUGS, type ProvinceSlug } from '../../lib/routes.ts';
 import { m } from '../../paraglide/messages.js';
@@ -52,7 +52,7 @@ export function ProgressSummary({ progress, locale }: { progress: Progress; loca
         )}
         {list === null ? null : (
           <div>
-            <dt>{m.progress_provinces({ n: formatCount(12, locale) })}</dt>
+            <dt>{m.progress_provinces({ n: formatCount(PROVINCE_CODES.length, locale) })}</dt>
             <dd>{formatCount(reached, locale)}</dd>
           </div>
         )}
