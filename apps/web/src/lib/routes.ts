@@ -36,7 +36,11 @@ export type Route =
   | { page: 'review'; locale: Locale; id: string }
   | { page: 'province'; locale: Locale; province: ProvinceSlug; query: string }
   | { page: 'search'; locale: Locale; query: string }
-  | { page: 'map'; locale: Locale; query: string }
+  /**
+   * `museum` (P3i): a slug-shaped `?museum=` that centres the map on that museum and opens its card. Never part of
+   * `query`, so it never reaches the API; absent unless well-formed. An unknown slug just gives the national view.
+   */
+  | { page: 'map'; locale: Locale; query: string; museum?: string }
   | { page: 'legal'; locale: Locale; doc: LegalDoc }
   | { page: 'shell'; locale: Locale; app: ShellApp }
   /** A member's public profile (P2c): `/u/<handle>`, the same segment in both languages. */
