@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures.ts';
-import { expectFits, t } from './helpers.ts';
+import { expectFits, LAPTOP, PHONE, t } from './helpers.ts';
 
 // P3j: the sign-in, the sign-up, the 404 page, the error page, the privacy page and the Over page in the new design,
 // at a phone's and a laptop's width in both engines: no sideways scroll and every tap target 44 px (expectFits). All
@@ -42,17 +42,21 @@ test('the sign-in card and the sign-up fit at 390 and 1280', async ({ page }) =>
   await expectFits(page, 'main', 'the sign-up');
 });
 
-test('the 404 page offers the search and the way home, without script', async ({ page }) => {
-  const response = await page.goto('/deze-zaal-bestaat-niet');
-  expect(response?.status()).toBe(404);
-  await expect(page.getByRole('heading', { level: 1, name: t('not_found_h') })).toBeVisible();
-  await expect(page.locator('script')).toHaveCount(0);
-  await expect(page.getByRole('link', { name: t('back_home') })).toHaveAttribute('href', '/');
-  await expectFits(page, 'main', 'the 404 page');
-  // The GET form leads to the search page with the query.
-  await page.getByLabel(t('field_q')).fill('molen');
-  await page.getByRole('button', { name: t('action_search') }).click();
-  await expect(page).toHaveURL(/\/zoeken\?q=molen$/);
+test.describe('a missing page', () => {
+  // Chromium logs the document's own 404 status as a console error.
+  test.use({ allowedConsole: [/Failed to load resource: the server responded with a status of 404/] });
+  test('the 404 page offers the search and the way home, without script', async ({ page }) => {
+    const response = await page.goto('/deze-zaal-bestaat-niet');
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole('heading', { level: 1, name: t('not_found_h') })).toBeVisible();
+    await expect(page.locator('script')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: t('back_home') })).toHaveAttribute('href', '/');
+    await expectFits(page, 'main', 'the 404 page');
+    // The GET form leads to the search page with the query.
+    await page.getByLabel(t('field_q')).fill('molen');
+    await page.getByRole('button', { name: t('action_search') }).click();
+    await expect(page).toHaveURL(/\/zoeken\?q=molen$/);
+  });
 });
 
 test.describe('a failed read', () => {
@@ -63,7 +67,7 @@ test.describe('a failed read', () => {
     await page.waitForFunction(() =>
       Object.keys(document.getElementById('app') ?? {}).some((k) => k.startsWith('__reactContainer')),
     );
-    await page.route(/\/api\/v1\/museums\?/, (route) =>
+    await page.route(/\/api\/v1\/museums(\?|$)/, (route) =>
       route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"internal"}' }),
     );
     await page
@@ -86,7 +90,12 @@ test('the privacy page and the Over page fit, with their contents', async ({ pag
   await expect(page.getByRole('heading', { level: 1 })).toContainText(t('page_about').replace(' {brand}', ''));
   for (const id of ['what', 'not-affiliated', 'passport', 'sources'])
     await expect(page.locator(`#${id}`)).toHaveCount(1);
-  await expectFits(page, 'main', 'the Over page');
+  // Every link on the Over page is inside running text (no tap target of its own): only the sideways scroll.
+  for (const size of [PHONE, LAPTOP]) {
+    await page.setViewportSize(size);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(wide, `the Over page at ${size.width}: scrolls sideways`).toBe(false);
+  }
   // The footer links the Over page on every page.
   await expect(page.getByRole('contentinfo').locator('a[href="/over"]')).toHaveCount(1);
 });

@@ -424,6 +424,7 @@ export async function targetsIn(page: Page, scope: string): Promise<Box[]> {
     for (const el of targets) {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0 || !el.checkVisibility()) continue;
+      if (r.right <= 0) continue; // off-screen to the left: the sign-up's honeypot (.hp), never a target
       const own = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
       const block = (el.parentElement?.textContent ?? '').replace(/\s+/g, ' ').trim();
       if (el.tagName === 'A' && block !== own) continue; // a link inside running text

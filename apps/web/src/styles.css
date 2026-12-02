@@ -1792,8 +1792,9 @@ html:not([data-member]) .my-review-slot {
   display: block; /* an address line of its own, with no <br> for user text to sit beside */
 }
 /* A link that stands alone on its line is a 44 px target (a link inside running text is not touched): on the museum
-   page, and the score summary's and the heading's links on the reviews page too. */
+   page, and the score summary's and the heading's links on the reviews page too; a review card's museum (P3j). */
 .visit-actions a,
+.review-card > h3 > a,
 .score-summary p > a,
 .page h1 > a,
 .museum-page > section > p > a,
