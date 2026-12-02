@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { Progress, PublicSavingsYear, SavingsYear } from '@mjk/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -209,5 +210,49 @@ describe('PublicSavings', () => {
     expect(out).toContain('Een schatting');
     expect(out).not.toContain('Prijs van de');
     expect(render([{ year: 2026, net_cents: 500 }], 'en')).toContain('€5.00');
+  });
+});
+
+describe('tabular-nums (criterion 5)', () => {
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  /** The selectors of every rule that sets tabular figures. */
+  const tabular = [...css.matchAll(/([^{}]+)\{[^}]*font-variant-numeric:\s*tabular-nums/g)].flatMap((r) =>
+    (r[1] ?? '').split(',').map((s) => s.replace(/\/\*[\s\S]*?\*\//g, '').trim()),
+  );
+
+  it('sets the figures of the saving, the public saving and the progress in tabular figures', () => {
+    for (const cls of [
+      'savings-card',
+      'public-savings',
+      'progress-card__big',
+      'progress-figures',
+      'province-grid__count',
+    ])
+      expect(tabular).toContain(`.${cls}`);
+    setLocale('nl', { reload: false });
+    const markup = renderToStaticMarkup(
+      <RouterProvider initialPath="/paspoort">
+        <Savings
+          savings={[
+            {
+              year: 2026,
+              card_type: 'adult',
+              saved_cents: 8000,
+              counted: 1,
+              card_price_cents: 7500,
+              net_cents: 500,
+              reason: null,
+              unpriced: [],
+            },
+          ]}
+          locale="nl"
+          shared
+          shareHref="/account"
+        />
+        <PublicSavings savings={[{ year: 2026, net_cents: 500 }]} locale="nl" />
+      </RouterProvider>,
+    );
+    expect(markup).toContain('savings-card');
+    expect(markup).toContain('public-savings');
   });
 });

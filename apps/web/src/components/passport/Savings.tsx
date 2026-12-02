@@ -108,7 +108,7 @@ export function PublicSavings({
   return (
     <section className="stack" aria-labelledby="profile-savings">
       <h2 id="profile-savings">{m.profile_savings_h()}</h2>
-      <ul className="plain-list">
+      <ul className="plain-list public-savings">
         {[...savings]
           .sort((a, b) => b.year - a.year)
           .map((y) => (

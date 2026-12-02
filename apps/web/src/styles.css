@@ -1070,7 +1070,8 @@ altcha-widget {
   grid-column: 1 / -1;
 }
 .province-grid__count,
-.savings-card {
+.savings-card,
+.public-savings {
   font-variant-numeric: tabular-nums;
 }
 .savings-card__figure {

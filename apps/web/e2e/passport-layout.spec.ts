@@ -7,6 +7,8 @@ import { expectFits, LAPTOP, mailbox, PHONE, t } from './helpers.ts';
 // wide layout's two columns. Seeded members (seed-e2e.ts): `layout_<engine>` has three visits, three wishlist museums,
 // a public log and wishlist and the public saving switched on; `layoutempty_<engine>` has nothing. The guard of
 // fixtures.ts covers the CSP, the hosts, the console and hydration on every page.
+// @passport-layout: its own pass in deploy/e2e/stack.sh, with the code buckets emptied first (two code sign-ins an
+// engine took the main pass past code_prefix's 20 an hour from the one Playwright address).
 
 /** Signs a seeded member in by a mailed code. */
 async function signIn(page: Page, request: APIRequestContext, handle: string, name: string): Promise<void> {
@@ -34,7 +36,7 @@ const tops = (page: Page, selectors: string[]) =>
     ),
   );
 
-test('the passport, the wishlist and the profile fit at 390 and 1280', async ({
+test('@passport-layout the passport, the wishlist and the profile fit at 390 and 1280', async ({
   page,
   request,
   context,
@@ -122,7 +124,7 @@ test('the passport, the wishlist and the profile fit at 390 and 1280', async ({
   await expectFits(page, 'main', 'the profile');
 });
 
-test('the empty passport shows the progress card and the way to the first stamp', async ({
+test('@passport-layout the empty passport shows the progress card and the way to the first stamp', async ({
   page,
   request,
   browserName,
