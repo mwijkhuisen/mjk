@@ -1,8 +1,8 @@
 import { expect, test } from './fixtures.ts';
-import { LAPTOP, mapPath, mapPoints, openMap, PHONE, TAP, targetsIn } from './helpers.ts';
+import { LAPTOP, LOCALES, mapPath, mapPoints, openMap, overlays, PHONE, TAP, targetsIn } from './helpers.ts';
 
 // P3i: the map page at a phone's and a laptop's width: no sideways scroll, 44 px targets in the map region, the
-// legend and near me, and the column order (list left of the map from 64rem, below it before). Once bare and once
+// legend, near me, the filters and the list, and the column order (list left of the map from 64rem, below it before). Once bare and once
 // with a card open through `?museum=`.
 
 for (const withCard of [false, true]) {
@@ -19,7 +19,13 @@ for (const withCard of [false, true]) {
         'scrolls sideways',
       ).toBe(false);
 
-      for (const scope of ['#museum-map-region', '#museum-map-legend', '#near-me']) {
+      for (const scope of [
+        '#museum-map-region',
+        '#museum-map-legend',
+        '#near-me',
+        '.map-page__filters',
+        '.map-page__list',
+      ]) {
         const targets = await targetsIn(page, scope);
         if (scope === '#museum-map-region')
           expect(targets.length, `${scope}: some targets`).toBeGreaterThan(withCard ? 4 : 3);
@@ -47,6 +53,44 @@ for (const withCard of [false, true]) {
       } else {
         expect(list.y, 'the list starts below the map column').toBeGreaterThanOrEqual(map.y + map.height - 1);
       }
+    });
+  }
+}
+
+// From 64rem the card (bottom left) and the legend (bottom right) share the map's bottom edge: they never overlap, at
+// the narrowest two-column width too, in either language (the English legend is the wider).
+for (const locale of LOCALES) {
+  for (const size of [
+    { width: 1024, height: 768 },
+    { width: 1280, height: 720 },
+  ]) {
+    test(`${locale} ${size.width}: the open card and the legend are apart, both inside the map`, async ({
+      page,
+      request,
+    }) => {
+      await page.setViewportSize(size);
+      const [museum] = await mapPoints(request);
+      if (museum === undefined) throw new Error('no museum');
+      await openMap(page, mapPath(locale, `?museum=${museum.slug}`));
+      await expect(page.locator('#museum-map-card')).toBeVisible();
+      const canvas = await page.locator('#museum-map canvas').boundingBox();
+      if (canvas === null) throw new Error('no canvas');
+      const boxes = await overlays(page);
+      const card = boxes.find((b) => b.sel === '#museum-map-card');
+      const legend = boxes.find((b) => b.sel === '#museum-map-legend');
+      if (card === undefined || legend === undefined) throw new Error('no card or legend');
+      for (const b of [card, legend]) {
+        expect(b.left, `${b.sel} left`).toBeGreaterThanOrEqual(-0.5);
+        expect(b.top, `${b.sel} top`).toBeGreaterThanOrEqual(-0.5);
+        expect(b.right, `${b.sel} right`).toBeLessThanOrEqual(canvas.width + 0.5);
+        expect(b.bottom, `${b.sel} bottom`).toBeLessThanOrEqual(canvas.height + 0.5);
+      }
+      const apart =
+        card.right <= legend.left ||
+        legend.right <= card.left ||
+        card.bottom <= legend.top ||
+        legend.bottom <= card.top;
+      expect(apart, `card ${JSON.stringify(card)} and legend ${JSON.stringify(legend)} overlap`).toBe(true);
     });
   }
 }

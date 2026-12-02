@@ -117,6 +117,13 @@ describe('map markers on the light basemap', () => {
     expect(ratio(light['--color-map-outline'], light['--color-map-cluster'])).toBeGreaterThanOrEqual(4.5);
   });
 
+  // P3i swapped these two (docs/design/TOKENS.md, HANDOFF §1): green for the Museumkaart, burnt orange for visited.
+  // The e2e specs compare pixels with the tokens themselves, so only this pins the values.
+  it('the Museumkaart marker is green and the visited one burnt orange', () => {
+    expect(light['--color-map-mk']).toBe('#17693a');
+    expect(light['--color-map-visited']).toBe('#9a3d00');
+  });
+
   it('the Museumkaart marker and the others differ in colour as well as shape', () => {
     expect(light['--color-map-mk']).not.toBe(light['--color-map-other']);
   });

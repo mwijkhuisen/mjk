@@ -11,6 +11,7 @@ import {
   museumPath,
   openMap,
   PHONE,
+  type Point,
   rendered,
 } from './helpers.ts';
 
@@ -161,6 +162,33 @@ const geometry = (page: Page, lon: number, lat: number) =>
     [lon, lat],
   );
 
+/** Two frames: time for a click's state change to render. */
+const settle = (page: Page) =>
+  page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+
+/** Moves the view (zoom 15) so that `p`'s marker lies under the centre of `selector`, and checks that it does. */
+async function markerUnder(page: Page, p: Point, selector: string): Promise<void> {
+  await jumpTo(page, p.lon, p.lat, 15);
+  const [lon, lat, x, y] = await page.evaluate((sel) => {
+    const map = (document.getElementById('museum-map') as unknown as { mjkMap: import('maplibre-gl').Map }).mjkMap;
+    const c = map.getCanvas().getBoundingClientRect();
+    const r = (document.querySelector(sel) as Element).getBoundingClientRect();
+    const hx = r.left + r.width / 2 - c.left;
+    const hy = r.top + r.height / 2 - c.top;
+    // The marker is at the centre now: centre the view on the point as far beyond the centre as the target is before it.
+    const mid = map.project(map.getCenter());
+    const at = map.unproject([2 * mid.x - hx, 2 * mid.y - hy]);
+    return [at.lng, at.lat, hx, hy];
+  }, selector);
+  await jumpTo(page, lon as number, lat as number, 15);
+  const me = (await rendered(page)).find((f) => f.id === p.slug);
+  expect(me, `${p.slug} is drawn`).toBeDefined();
+  expect(
+    Math.hypot((me?.x ?? 0) - (x as number), (me?.y ?? 0) - (y as number)),
+    `a marker under ${selector}`,
+  ).toBeLessThan(4);
+}
+
 for (const locale of LOCALES) {
   for (const size of [PHONE, LAPTOP]) {
     test(`${locale} ${size.width}: ?museum= opens the map on the museum at zoom 13 with its card, marker clear of it`, async ({
@@ -173,10 +201,12 @@ for (const locale of LOCALES) {
       await openMap(page, mapPath(locale, `?museum=${museum.slug}`));
       const card = page.locator('#museum-map-card');
       await expect(card).toBeVisible();
-      await expect(card.getByRole('heading', { level: 3 })).toHaveText(
-        locale === 'en' ? (museum.name_en ?? museum.name) : museum.name,
-      );
+      const shown = locale === 'en' ? (museum.name_en ?? museum.name) : museum.name;
+      await expect(card.getByRole('heading', { level: 3 })).toHaveText(shown);
       await expect(card).not.toBeFocused();
+      // No focus move, so the status line announces the card.
+      const status = page.locator('#museum-map-status');
+      await expect(status).toHaveText((messages(locale).map_card_announce as string).replace('{name}', shown));
       // The marker is panned above the card once the card is on screen.
       await expect
         .poll(async () => {
@@ -196,6 +226,8 @@ for (const locale of LOCALES) {
       expect(Math.abs(g.zoom - 13), 'zoom 13').toBeLessThanOrEqual(0.01);
       expect(g.cardFocused).toBe(false);
       if (size === PHONE) expect(g.marker.y, 'above the card on a phone').toBeLessThan((g.card as { top: number }).top);
+      await page.locator('#museum-map-card-close').click();
+      await expect(status).toHaveText('');
     });
   }
 }
@@ -277,11 +309,19 @@ for (const locale of LOCALES) {
     expect(gap).toBeLessThanOrEqual(16);
     await expect(card.locator('a.map-card__view')).toHaveAttribute('href', museumPath(locale, museum.slug));
 
-    // A tap on the card's own text and on a zoom button leave the card where it is.
-    await card.getByRole('heading', { level: 3 }).click();
-    await expect(card).toBeVisible();
+    // A tap on the card's own text and on a zoom button never selects the marker beneath them: another museum's
+    // marker is moved under each first, so a tap that fell through to the map would open that museum's card.
+    const heading = card.getByRole('heading', { level: 3 });
+    const name = await heading.textContent();
+    const other = await findIsolated(page, all, (p) => p.slug !== museum.slug);
+    await markerUnder(page, other, '#museum-map-card h3');
+    await heading.click();
+    await settle(page);
+    await expect(heading).toHaveText(name ?? '');
+    await markerUnder(page, other, '#museum-map .maplibregl-ctrl-zoom-in');
     await page.locator('#museum-map .maplibregl-ctrl-zoom-in').click();
-    await expect(card).toBeVisible();
+    await settle(page);
+    await expect(heading).toHaveText(name ?? '');
 
     const canvasFocused = () =>
       page.evaluate(
