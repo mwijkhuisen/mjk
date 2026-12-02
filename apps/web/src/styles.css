@@ -784,12 +784,6 @@ html:not([data-member]) .nav-member {
   text-decoration: none;
 }
 
-.outlines-credit {
-  margin: 0 0 var(--space-4);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
 /* forms of the account screens (P2a): hints and errors are tied to the input by aria-describedby */
 .field__hint,
 .field__error {
@@ -1899,4 +1893,76 @@ html:not([data-member]) .my-review-slot {
   .passport-page .last-stamps__list {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
+}
+
+/* P3j: states, legal, over */
+.empty-stamp {
+  width: 6rem;
+  height: 6rem;
+  flex: none;
+}
+.empty-stamp circle {
+  fill: none;
+  stroke: var(--color-border-strong);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+.empty-stamp__mark {
+  fill: var(--color-border-strong);
+  font-size: 34px;
+  font-weight: 700;
+}
+.state-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 36rem;
+  margin-inline: auto;
+  padding-block: var(--space-6);
+  text-align: center;
+}
+.state-page > * {
+  margin-block: 0;
+}
+.state-page--list {
+  padding-block: var(--space-5);
+}
+.state-page__icon {
+  width: 3rem;
+  height: 3rem;
+  color: var(--color-text-muted);
+}
+.state-page .cluster {
+  justify-content: center;
+}
+.state-page a:not(.button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+.state-page .button {
+  min-height: var(--tap);
+}
+.page:has(.legal-contents),
+.page:has(#sources) {
+  max-width: 65ch;
+}
+.legal-contents {
+  margin-block: var(--space-4) var(--space-5);
+}
+.legal-contents ul {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-1);
+}
+.legal-contents a {
+  display: inline-block;
+  padding-block: var(--space-2);
+  min-height: var(--tap);
+  box-sizing: border-box;
+}
+[id][aria-labelledby] {
+  scroll-margin-top: var(--space-5);
 }

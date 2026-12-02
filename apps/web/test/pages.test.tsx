@@ -982,14 +982,11 @@ describe('the catalogue filters, chips, results line and pager (P3f WP4b)', () =
     expect(past).not.toContain('21–20');
   });
 
-  it('credits the outlines only when a card draws one', () => {
-    const credit = 'Provinciegrenzen: CBS, PDOK (vereenvoudigd)';
-    expect(render('/musea')).toContain(
-      `${credit} · <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener noreferrer">CC BY 4.0</a>`,
-    );
-    const plain = renderList('/musea', page({}, { province_code: null, lat: null, lon: null }));
-    expect(plain).not.toContain(credit);
-    expect(render('/en/museums')).toContain('Province boundaries: CBS, PDOK (simplified)');
+  it('shows an empty list with a next step, and no outlines credit under the cards', () => {
+    expect(render('/musea')).not.toContain('Provinciegrenzen: CBS');
+    const empty = renderList('/zoeken?q=zzz', page({ items: [], total: 0, next_cursor: null }));
+    expect(empty).toContain('Niets gevonden voor “zzz”');
+    expect(empty).toContain('href="/musea">Alle musea bekijken');
   });
 
   it('renders the outlines once, and the cards at the right heading level', () => {

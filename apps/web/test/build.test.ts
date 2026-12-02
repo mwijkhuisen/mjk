@@ -371,6 +371,27 @@ describe('the prefs script (P3a: the rating fold, src/prefs.ts)', () => {
   });
 });
 
+describe('the error documents offer a next step without script', () => {
+  const doc = (name: string) => htmls.find((h) => h.name === name)?.html ?? '';
+
+  it('has a GET search form on the 404 and the 400 page', () => {
+    expect(doc('404 nl')).toContain('<form class="cluster" action="/zoeken" method="get">');
+    expect(doc('404 en')).toContain('<form class="cluster" action="/en/search" method="get">');
+    expect(doc('400 nl')).toContain('<form class="cluster" action="/zoeken" method="get">');
+  });
+
+  it('has the retry link on the 5xx page, from the parsed route', () => {
+    expect(doc('5xx nl')).toMatch(/<a href="\/musea" class="button">/);
+    expect(doc('5xx en')).toMatch(/<a href="\/en\/museums" class="button">/);
+  });
+
+  it('has the footer link to the Over page in every document', () => {
+    for (const { name, html } of htmls) {
+      expect(html, name).toContain(name.endsWith(' en') ? 'href="/en/about"' : 'href="/over"');
+    }
+  });
+});
+
 describe('the admin entry (dist/client/admin.html, A§15.1)', () => {
   it('is an empty #admin root and one module script, with no inline script, style, handler, data: or other host', () => {
     expect(adminHtml).toMatch(/<body>\s*<div id="admin"><\/div>\s*<\/body>/);

@@ -3,6 +3,7 @@ import { useConfig } from '../lib/config.ts';
 import { Link } from '../lib/router.tsx';
 import { pathOf, type Route } from '../lib/routes.ts';
 import { m } from '../paraglide/messages.js';
+import { About } from './legal/About.tsx';
 import { Privacy } from './legal/Privacy.tsx';
 import { Terms } from './legal/Terms.tsx';
 
@@ -66,5 +67,6 @@ export function Legal({ route }: { route: Extract<Route, { page: 'legal' }> }) {
   if (route.doc === 'privacy') return <Privacy />;
   if (route.doc === 'contact') return <Contact />;
   if (route.doc === 'reviews') return <ReviewRules locale={route.locale} />;
+  if (route.doc === 'about') return <About />;
   return <Terms locale={route.locale} />;
 }

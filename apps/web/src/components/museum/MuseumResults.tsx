@@ -1,17 +1,18 @@
-import { licenceDeedUrl, licenceShortName, MuseumList, type MuseumListItem, type Provinces } from '@mjk/contracts';
+import { MuseumList, type MuseumListItem, type Provinces } from '@mjk/contracts';
 import { useEffect, useState } from 'react';
 import { getJson } from '../../lib/api.ts';
 import { formatCount } from '../../lib/format.ts';
 import { useMarks } from '../../lib/member.ts';
 import { provinceName } from '../../lib/names.ts';
 import { Link } from '../../lib/router.tsx';
-import { chipsOf, type ListRoute, pageHref, provinceQuery, sortHrefs } from '../../lib/routes.ts';
+import { chipsOf, type ListRoute, pageHref, pathOf, provinceQuery, sortHrefs } from '../../lib/routes.ts';
 import { m } from '../../paraglide/messages.js';
 import { Loading } from '../layout/Layout.tsx';
+import { EmptyStamp } from '../ui/EmptyStamp.tsx';
 import { IconChevronLeft, IconChevronRight, IconCross, IconSort } from '../ui/icons.tsx';
 import { CATEGORY_LABEL } from './categories.ts';
 import { MuseumCard } from './MuseumCard.tsx';
-import { ProvinceOutlines, placeOf } from './PlaceGraphic.tsx';
+import { ProvinceOutlines } from './PlaceGraphic.tsx';
 
 type Heading = 2 | 3;
 
@@ -105,37 +106,27 @@ function Pager({ route, list }: { route: ListRoute; list: MuseumList }) {
   );
 }
 
-/** Under the results whenever a card draws a province outline (CBS and PDOK data, CC BY 4.0). */
-function OutlinesCredit({ items }: { items: readonly MuseumListItem[] }) {
-  if (!items.some((item) => placeOf(item) !== null)) return null;
-  const href = licenceDeedUrl('cc-by-4.0');
-  const name = licenceShortName('cc-by-4.0');
-  return (
-    <p className="outlines-credit">
-      {m.outlines_credit()}
-      {href === null || name === null ? null : (
-        <>
-          {' · '}
-          <a href={href} rel="noopener noreferrer">
-            {name}
-          </a>
-        </>
-      )}
-    </p>
-  );
-}
+const qOf = (route: ListRoute): string => new URLSearchParams(route.query).get('q') ?? '';
 
 function Cards({
   items,
   locale,
   heading,
+  q,
 }: {
   items: readonly MuseumListItem[];
   locale: ListRoute['locale'];
   heading: Heading;
+  q: string;
 }) {
+  const H = `h${heading}` as const;
   return items.length === 0 ? (
-    <p>{m.list_empty()}</p>
+    <div className="state-page state-page--list">
+      <EmptyStamp mark />
+      <H>{q === '' ? m.list_empty() : m.list_empty_for({ q })}</H>
+      {q === '' ? null : <p>{m.list_empty_hint()}</p>}
+      <Link href={pathOf({ page: 'museums', locale, query: '' })}>{m.list_all_museums()}</Link>
+    </div>
   ) : (
     <ul className="card-list">
       {items.map((museum) => (
@@ -221,13 +212,12 @@ function FilteredResults({ route, filter, heading }: { route: ListRoute; filter:
   return (
     <>
       <ResultsLine route={route} total={page.total} sortable={false} />
-      <Cards items={page.items} locale={route.locale} heading={heading} />
+      <Cards items={page.items} locale={route.locale} heading={heading} q={qOf(route)} />
       {page.next === null ? null : (
         <button type="button" className="button" disabled={more} onClick={() => void load()}>
           {m.filter_more()}
         </button>
       )}
-      <OutlinesCredit items={page.items} />
     </>
   );
 }
@@ -262,9 +252,8 @@ export function MuseumResults({
       ) : (
         <>
           <ResultsLine route={route} total={list.total} sortable />
-          <Cards items={list.items} locale={route.locale} heading={heading} />
+          <Cards items={list.items} locale={route.locale} heading={heading} q={qOf(route)} />
           <Pager route={route} list={list} />
-          <OutlinesCredit items={list.items} />
         </>
       )}
     </>

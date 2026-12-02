@@ -62,6 +62,12 @@ describe.each(CASES)('%s', (path, anchors, locale) => {
     expect(html.match(/<section /g)?.length).toBe(anchors.length);
   });
 
+  it('has a contents link to every section', () => {
+    const nav = html.match(/<nav aria-label="[^"]*" class="legal-contents">.*?<\/nav>/)?.[0] ?? '';
+    for (const id of anchors) expect(nav, id).toContain(`<a href="#${id}">`);
+    expect(nav.match(/<a /g)?.length).toBe(anchors.length);
+  });
+
   it('shows the concept line, the version date, the controller and the address', () => {
     expect(html).toContain(CONCEPT[locale]);
     expect(html).toContain('2026-12-02');
@@ -132,5 +138,41 @@ describe('legal sources', () => {
       const src = readFileSync(new URL(`../src/routes/legal/${f}.tsx`, import.meta.url), 'utf8');
       expect(src).not.toMatch(/\bm\[/);
     }
+  });
+});
+
+describe.each([
+  ['/over', 'nl'],
+  ['/en/about', 'en'],
+] as const)('%s', (path, locale) => {
+  const html = render(path);
+
+  it('has its four sections and the concept line', () => {
+    for (const id of ['what', 'not-affiliated', 'passport', 'sources']) {
+      expect(html, id).toContain(`<section id="${id}" aria-labelledby="h-${id}"><h2 id="h-${id}">`);
+    }
+    expect(html.match(/<section /g)?.length).toBe(4);
+    expect(html).toContain(CONCEPT[locale]);
+  });
+
+  it('names every source and licence', () => {
+    for (const w of [
+      'Wikidata',
+      'CC0',
+      'Musea in Nederland',
+      'Public Domain Mark',
+      'Wikimedia Commons',
+      'CBS',
+      'PDOK',
+      'CC BY 4.0',
+      'OpenStreetMap',
+      'ODbL',
+      'Protomaps',
+      'Atkinson Hyperlegible Next',
+      'SIL Open Font License',
+    ]) {
+      expect(html, w).toContain(w);
+    }
+    expect(html).toContain('href="https://creativecommons.org/licenses/by/4.0/"');
   });
 });
