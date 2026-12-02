@@ -670,6 +670,8 @@ describe('the profile page', () => {
     name: `Museum ${slug}`,
     name_en: null,
     place: 'Haarlem',
+    province_code: 'NL-NH',
+    categories: ['art'],
     ...over,
   });
   const profile = (over: Record<string, unknown> = {}) =>

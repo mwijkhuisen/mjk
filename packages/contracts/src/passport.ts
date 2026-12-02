@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import { DISPLAY_NAME_MAX, Handle } from './auth.ts';
-import { Cursor, IsoDate, IsoDateTime, LIMITS, ProvinceCodeSchema, Slug, StorableText } from './common.ts';
+import {
+  CategorySchema,
+  Cursor,
+  IsoDate,
+  IsoDateTime,
+  LIMITS,
+  ProvinceCodeSchema,
+  Slug,
+  StorableText,
+} from './common.ts';
 import { Limit, MuseumListQuery } from './queries.ts';
 import { OwnReview, Rating, REVIEW_BODY_MAX } from './reviews.ts';
 
@@ -134,7 +143,27 @@ export const SavingsYear = z.strictObject({
 });
 export type SavingsYear = z.infer<typeof SavingsYear>;
 
-export const MeProgress = z.strictObject({ progress: Progress, savings: z.array(SavingsYear).max(200) });
+/** How many of the member's newest visits GET /me/progress returns as stamps (P3h). */
+export const STAMPS_MAX = 6;
+
+/**
+ * One of the member's newest visits, by the time it was logged (P3h): what a visit stamp needs. Hidden museums are
+ * left out (the stamps join `pub_museum`).
+ */
+export const Stamp = z.strictObject({
+  visit_id: z.uuid(),
+  visited_on: IsoDate.nullable(),
+  museum: VisitMuseum,
+  province_code: ProvinceCodeSchema.nullable(),
+  categories: z.array(CategorySchema),
+});
+export type Stamp = z.infer<typeof Stamp>;
+
+export const MeProgress = z.strictObject({
+  progress: Progress,
+  savings: z.array(SavingsYear).max(200),
+  stamps: z.array(Stamp).max(STAMPS_MAX),
+});
 export type MeProgress = z.infer<typeof MeProgress>;
 
 // ---- Imports --------------------------------------------------------------------------------
@@ -217,7 +246,15 @@ export type ExportList = z.infer<typeof ExportList>;
 
 // ---- Public profile: never a note, a visit id, a user id or a time finer than the month -----
 
-export const PublicMuseum = z.strictObject({ slug: Slug, name: Name, name_en: Name.nullable(), place: Place });
+/** The province and categories are public museum facts; a visit stamp needs them (P3h). */
+export const PublicMuseum = z.strictObject({
+  slug: Slug,
+  name: Name,
+  name_en: Name.nullable(),
+  place: Place,
+  province_code: ProvinceCodeSchema.nullable(),
+  categories: z.array(CategorySchema),
+});
 export type PublicMuseum = z.infer<typeof PublicMuseum>;
 
 export const PublicVisit = z.strictObject({
@@ -236,7 +273,18 @@ export const PublicWishlist = z.strictObject({
 });
 export type PublicWishlist = z.infer<typeof PublicWishlist>;
 
-/** `null` = private. The first page of each public list is inline, so the SSR loads one path. */
+/**
+ * P3h, owner Q1: a year's net saving and nothing else, and only once it is above zero (a negative net would show
+ * the card price, and so the card type). Never the gross, the card price, a visit price or a museum.
+ */
+export const PublicSavingsYear = z.strictObject({ year: Year, net_cents: z.number().int().min(1) });
+export type PublicSavingsYear = z.infer<typeof PublicSavingsYear>;
+
+/**
+ * `null` = private. The first page of each public list is inline, so the SSR loads one path.
+ * `savings` is absent (never null) unless the member turned on `savings_public` (P3h): the key itself says nothing
+ * while the switch is off.
+ */
 export const UserProfile = z.strictObject({
   handle: Handle,
   display_name: z.string().max(DISPLAY_NAME_MAX),
@@ -245,6 +293,7 @@ export const UserProfile = z.strictObject({
   progress: Progress.nullable(),
   visits: PublicVisitList.nullable(),
   wishlist: PublicWishlist.nullable(),
+  savings: z.array(PublicSavingsYear).max(200).optional(),
 });
 export type UserProfile = z.infer<typeof UserProfile>;
 

@@ -3,6 +3,7 @@ import { todayAmsterdam } from '../../admin/dates.ts';
 import { settingsOf } from '../../auth/me.ts';
 import { memberProgress } from '../../passport/progress.ts';
 import { memberSavings } from '../../passport/savings.ts';
+import { memberStamps } from '../../passport/visits.ts';
 import type { ApiApp, ApiDeps } from '../app.ts';
 import { CACHE_PRIVATE } from '../cache.ts';
 import { requireMember } from '../middleware/session.ts';
@@ -16,10 +17,11 @@ export function mountMeProgress(v1: ApiApp, deps: ApiDeps): void {
     const session = requireMember(c);
     parseQuery(c, EmptyQuery);
     const { id, settings } = session.user;
-    const [progress, savings] = await Promise.all([
+    const [progress, savings, stamps] = await Promise.all([
       memberProgress(db, id),
       memberSavings(db, id, settingsOf(settings).card_type, todayAmsterdam()),
+      memberStamps(db, id),
     ]);
-    return sendJson(c, MeProgress, { progress, savings }, CACHE_PRIVATE);
+    return sendJson(c, MeProgress, { progress, savings, stamps }, CACHE_PRIVATE);
   });
 }
