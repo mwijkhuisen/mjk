@@ -785,12 +785,6 @@ html:not([data-member]) .nav-member {
   text-decoration: none;
 }
 
-.outlines-credit {
-  margin: 0 0 var(--space-4);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
 /* forms of the account screens (P2a): hints and errors are tied to the input by aria-describedby */
 .field__hint,
 .field__error {
@@ -1965,8 +1959,9 @@ html:not([data-member]) .my-review-slot {
   display: block; /* an address line of its own, with no <br> for user text to sit beside */
 }
 /* A link that stands alone on its line is a 44 px target (a link inside running text is not touched): on the museum
-   page, and the score summary's and the heading's links on the reviews page too. */
+   page, and the score summary's and the heading's links on the reviews page too; a review card's museum (P3j). */
 .visit-actions a,
+.review-card > h3 > a,
 .score-summary p > a,
 .page h1 > a,
 .museum-page > section > p > a,
@@ -2065,5 +2060,196 @@ html:not([data-member]) .my-review-slot {
   }
   .passport-page .last-stamps__list {
     grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+/* P3j: states, legal, over */
+.empty-stamp {
+  width: 6rem;
+  height: 6rem;
+  flex: none;
+}
+.empty-stamp circle {
+  fill: none;
+  stroke: var(--color-border-strong);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+.empty-stamp__mark {
+  fill: var(--color-border-strong);
+  font-size: 34px;
+  font-weight: 700;
+}
+.state-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 36rem;
+  margin-inline: auto;
+  padding-block: var(--space-6);
+  text-align: center;
+}
+.state-page > * {
+  margin-block: 0;
+}
+.state-page--list {
+  padding-block: var(--space-5);
+}
+.state-page__icon {
+  width: 3rem;
+  height: 3rem;
+  color: var(--color-text-muted);
+}
+.state-page .cluster {
+  justify-content: center;
+}
+.state-page a:not(.button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+.state-page .button {
+  min-height: var(--tap);
+}
+/* The privacy, terms and Over texts keep the page's left edge, in a reading measure. */
+.page:has(.legal-contents) > *,
+.page:has(#sources) > * {
+  max-width: 65ch;
+}
+.legal-contents {
+  margin-block: var(--space-4) var(--space-5);
+}
+.legal-contents ul {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-1);
+}
+.legal-contents a {
+  display: inline-block;
+  padding-block: var(--space-2);
+  min-height: var(--tap);
+  box-sizing: border-box;
+}
+.page:has(.legal-contents) section[id],
+.page:has(#sources) section[id] {
+  scroll-margin-top: var(--space-5);
+}
+
+/* P3j: sign-in */
+.signin-page {
+  max-width: 28rem;
+  margin-inline: auto;
+}
+.signin-card {
+  height: auto;
+}
+.signin-card > .button,
+.signin-card form > .button[type="submit"] {
+  width: 100%;
+}
+.signin-card form > .link-button {
+  display: block;
+  min-width: var(--tap);
+  margin-inline: auto;
+}
+.signin-passkey > .button {
+  width: 100%;
+}
+.signin-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--color-text-muted);
+}
+.signin-divider::before,
+.signin-divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--color-border-strong);
+}
+.beta-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius);
+}
+
+/* P3j: home */
+.home-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+html[data-member] .home-pitch {
+  display: none;
+}
+/* The member's block mounts after hydration, in one step once its reads have settled: until then its empty slot
+   keeps the room of a typical block (four or more stamps and a wishlist; measured in e2e: 1,226 to 1,236 px at
+   390 px, 1,036 to 1,045 px at 1280), so the reviews below do not jump. The room goes as soon as anything mounts
+   (:empty), and after 8 s regardless: a failed /me/marks keeps the hint but never mounts the block. The release is
+   no motion (0 s) and more specific than the reduced-motion reset. passport-layout.spec.ts fails when a typical
+   block gets shorter than the reserved room. A visitor's slot has no height. */
+html[data-member] .home-member-slot:empty {
+  min-height: 76rem;
+  animation: home-member-slot-release 0s 8s forwards;
+}
+@keyframes home-member-slot-release {
+  to {
+    min-height: 0;
+  }
+}
+/* Near me sits in the actions row; its status and results take a full line under it (P3j code review M1). */
+.home-actions > #near-me {
+  display: contents;
+}
+.home-actions #near-me-status,
+.home-actions #near-me-results {
+  order: 1;
+  flex-basis: 100%;
+}
+/* An empty live region stays in the accessibility tree but takes no line of its own. */
+.home-actions #near-me-status:empty {
+  position: absolute;
+}
+.home-pitch__stamps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-4);
+}
+.home-reviews__list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.home-reviews .review-body {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
+.home-provinces {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1) var(--space-4);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+@media (min-width: 64rem) {
+  html[data-member] .home-member-slot:empty {
+    min-height: 64rem;
+  }
+  .home-reviews__list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .home-provinces {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }

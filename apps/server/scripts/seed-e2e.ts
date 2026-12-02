@@ -130,6 +130,8 @@ async function seedReviews(owner: pg.Client): Promise<void> {
   await review('seed_reviewer_2', r2.id, 4, 4, 'Goed te doen met kinderen.');
   await review('seed_reviewer_3', r2.id, 5, 4, null);
   await review('seed_reviewer_4', r3.id, 4, null, 'Leuk voor een middag.');
+  // P3j: the home page shows a review a day after it was written; the table's owner backdates the seed's two days.
+  await owner.query(`UPDATE review SET created_at = created_at - interval '2 days'`);
   for (const engine of ['chromium', 'webkit'] as const) {
     const fold = await user(`fold_${engine}`, `fold-${engine}@mjk.test`, `E2E Fold ${engine}`, {
       hide_ratings_until_visited: true,

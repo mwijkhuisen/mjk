@@ -25,16 +25,13 @@ export function PasskeySignInView({
   onClick: () => void;
 }) {
   return (
-    <section className="stack" aria-labelledby="signin-passkey">
-      <h2 id="signin-passkey">{m.auth_passkey_heading()}</h2>
-      <p>{m.auth_passkey_intro()}</p>
+    <div className="stack signin-passkey">
       <FormError failure={failure} />
-      <div>
-        <button type="button" className="button" disabled={busy} onClick={onClick}>
-          {m.action_signin_passkey()}
-        </button>
-      </div>
-    </section>
+      <button type="button" className="button" disabled={busy} onClick={onClick}>
+        {m.action_signin_passkey()}
+      </button>
+      <p className="signin-divider">{m.auth_or_email()}</p>
+    </div>
   );
 }
 

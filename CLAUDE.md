@@ -65,6 +65,12 @@ P3i (the map in the new design; issue #69) built:
 - **Controls:** the attribution sits top-left at 44 px. Near me is one hook (`useNearMe`) behind two buttons: the page's and the map's control (`addControlSlot` in `createMap.ts` plus a React portal).
 - **Page:** `.map-page` puts the list left and the map right from 64rem, and the filters stay collapsed on this page.
 
+P3j (home, sign-in, empty and error states, legal pages, "Over"; issue #70) built:
+- `pub_recent_reviews()` (`db/migrations/20261208000001_recent_reviews.sql`: no parameters, `SECURITY DEFINER`, the three newest visible reviews of active, unrestricted members, each at least 24 hours past its writing or last edit; owner Q1, Q2b, P3j security review L1) and `GET /api/v1/reviews/recent` (before `/reviews/:id`, no parameters, without photos, `CACHE_PUBLIC`);
+- the home page: h1, search and the actions for everyone, the member's block (`HomeMember`: greeting, progress, last stamps, next on the wishlist) only after hydration with the hint, the visitor's passport preview hidden under `html[data-member]`, three recent reviews and the provinces; home's `mjk-state` holds `provinces`, `mk-list` and `reviews/recent`;
+- the one-card sign-in (passkey first; one email field with the only `webauthn` token; "Gebruik een wachtwoord" reveals the password), the beta notice (`components/ui/BetaNotice.tsx`) on sign-in and sign-up, every sign-in landing on `/paspoort` (owner Q4; no return parameter), and `signInWithCode` in `apps/web/e2e/helpers.ts`, the one code sign-in of the specs;
+- `EmptyStamp`, the 404 and 400 pages with a GET search form (no script), the error page's retry link from the parsed route, the no-results state, the Over page (`/over`, `/en/about`: what, not affiliated, the passport, sources and licences, the PDOK credit moved there; an agent draft until the owner approves it, Q3) in the footer and the sitemap, and the contents list on the privacy and terms pages.
+
 Later commands below arrive with their phases. An added passkey sends a fixed notice to the account's address (`mail_notice` with `notice: passkey_added`, owner 2026-11-27). The "confirm it's you" panel offers re-authentication with one of the member's own passkeys (`POST /auth/passkey/reauth/options|verify`: the member's credentials only, a session-bound challenge, a new session for the same member).
 
 ## Commands
@@ -348,3 +354,12 @@ Proven in P3i (the map):
 - **`map.panBy([0, +d])` moves the content up by d:** a positive y lifts the marker. That is how a `?museum=` marker clears the card on a phone; `map.spec.ts` asserts it lies above the card's top. Never use the map's persistent `padding` for this, which shifts every later `easeTo` (near me).
 - **`targetsIn` skips a link whose parent also holds other text** (the card's "Bekijk het museum" beside its heading): `map-layout.spec.ts` measures that link's box itself.
 - **A subset of e2e specs ends `stack.sh` with "the mail sink holds no code":** the auth-log check needs a sign-in code that only the full spec set mails. Judge a subset by its Playwright summary and the near-me log line, and the phase by a full run.
+
+Proven in P3j (home, sign-in, states):
+
+- **A mode switch that unmounts the ALTCHA mid-challenge is a WebKit console error** (the cut challenge fetch): a spec that switches the sign-in card's mode, or leaves it, waits for the solve first (the send button enabled).
+- **`targetsIn` skips a control off-screen to the left** (`r.right <= 0`): the sign-up's honeypot (`.hp`) is never a tap target.
+- **A review card's museum heading link is a 44 px target** (`.review-card > h3 > a` in the stand-alone link list of `styles.css`): it is all of its block's text, so `expectFits` counts it.
+- **Signed out, `/me/marks` answers 200 `{ marks: null }`, not 401,** so a stale `mjk-member` hint clears without a console error (the home page's pitch returns; `p3j-layout.spec.ts`).
+- **A component that is not ours to edit can still be laid out by its parent:** `display: contents` on `#near-me` inside the home page's `.cluster` lets its button stay in the actions row while its status and results take `order: 1; flex-basis: 100%`; the empty live region is `position: absolute`, so it stays in the accessibility tree and adds no line.
+- **Room for a client-only block without a hole:** the home page's slot reserves its `min-height` only while it is `:empty` under `html[data-member]`, the block renders once all its reads have settled, and a 0 s animation with an 8 s delay drops the room if nothing ever mounts (a failed `/me/marks` keeps the hint). The global reduced-motion reset (`* { animation: none }`) is not `!important`, so the more specific rule keeps its release.

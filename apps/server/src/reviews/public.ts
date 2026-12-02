@@ -1,10 +1,11 @@
-import type { PublicPhoto, PublicReview, ReviewList } from '@mjk/contracts';
+import type { PublicPhoto, PublicReview, RecentReviews, ReviewList } from '@mjk/contracts';
 import { sql } from 'kysely';
 import type { Db } from '../db/kysely.ts';
 import { photosOfReviews } from '../media/public.ts';
 import { decodeCursor, encodeCursor } from '../museums/cursor.ts';
 
-// The public reads of reviews (A§8, A§14, P3a): only the three `pub_review*` functions, which return visible
+// The public reads of reviews (A§8, A§14, P3a): only the three `pub_review*` functions and P3j's
+// `pub_recent_reviews` (a strict subset: active, unrestricted authors, a day old), which return visible
 // reviews of non-hidden museums, no author who is deleted, and never a user id, a visit id, a note, a revision
 // or a state. They run as mjk_api and as mjk_ssr (the ssr's in-process app).
 
@@ -98,6 +99,15 @@ export async function reviewsOfMuseum(db: Db, museumId: string, p: Page): Promis
   const { rows } =
     await sql<Row>`SELECT * FROM pub_reviews_of_museum(${museumId}::uuid, ${before}::uuid, ${p.limit + 1})`.execute(db);
   return pageOf(db, rows, p.limit);
+}
+
+/**
+ * The home page's recent reviews (P3j): pub_recent_reviews' three, without photos (the review's own page has them;
+ * the front door loads no member photo and one query less).
+ */
+export async function recentReviews(db: Db): Promise<RecentReviews> {
+  const { rows } = await sql<Row>`SELECT * FROM pub_recent_reviews()`.execute(db);
+  return { items: rows.map((r) => toPublic(r, [])) };
 }
 
 /** One page of an active member's reviews, newest first. The caller has checked the handle (HANDLE_RE). */

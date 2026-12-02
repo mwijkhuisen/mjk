@@ -229,7 +229,7 @@ describe('sitemap.xml', () => {
     const urls = [...(await r.text()).matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1] as string);
     // The hostile museum (visible) was added after the seed.
     const visible = cat.visibleCount + 1;
-    expect(urls).toHaveLength(2 * (1 + 1 + 12 + visible + 1)); // the one opted-in member
+    expect(urls).toHaveLength(2 * (1 + 1 + 12 + visible + 1 + 1)); // the one opted-in member, the Over page (P3j)
     // Only the member who opted in is listed; the default, the banned and the deleted are not (Q2).
     expect(urls.filter((u) => /\/u\//.test(u))).toEqual([
       'https://mjk.test/u/opted_in',
@@ -240,6 +240,8 @@ describe('sitemap.xml', () => {
     expect(set.has(`https://mjk.test/musea/${cat.named.rijksmuseum.slug}`)).toBe(true);
     expect(set.has(`https://mjk.test/en/museums/${cat.named.rijksmuseum.slug}`)).toBe(true);
     expect(set.has(`https://mjk.test/musea/${HOSTILE_SLUG}`)).toBe(true);
+    expect(set.has('https://mjk.test/over')).toBe(true);
+    expect(set.has('https://mjk.test/en/about')).toBe(true);
     for (const slug of cat.hiddenSlugs) {
       expect(set.has(`https://mjk.test/musea/${slug}`)).toBe(false);
       expect(set.has(`https://mjk.test/en/museums/${slug}`)).toBe(false);

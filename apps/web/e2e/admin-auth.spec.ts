@@ -1,6 +1,6 @@
 import { request as pwRequest } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { mailbox, t } from './helpers.ts';
+import { signInWithCode, t } from './helpers.ts';
 
 // P2a: the admin host (invariant 3). Cloudflare Access adds the JWT in front of the real thing; here the spec sends
 // it itself (access-stub.mjs minted one per owner; stack.sh made owner_chromium `admin` and owner_webkit `moderator`
@@ -23,17 +23,10 @@ test('the owner signs in by code on the admin host', async ({ page, request, bro
   const owner = OWNERS[browserName as keyof typeof OWNERS];
   if (!owner?.jwt) throw new Error('E2E_ACCESS_JWT_CHROMIUM and _WEBKIT are required: run deploy/e2e/stack.sh');
   const email = `owner-${browserName}@mjk.test`;
-  const mail = mailbox(request, email);
   await page.setExtraHTTPHeaders({ 'cf-access-jwt-assertion': owner.jwt });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: t('admin_title'), level: 1 })).toBeVisible();
-  const byCode = page.getByRole('region', { name: t('auth_code_heading') });
-  await byCode.getByLabel(t('field_email')).fill(email);
-  const send = byCode.getByRole('button', { name: t('action_send_code') });
-  await expect(send).toBeEnabled({ timeout: 30_000 }); // the ALTCHA proof of work has solved
-  await send.click();
-  await page.getByLabel(t('field_code')).fill(await mail.code());
-  await page.getByRole('button', { name: t('action_verify'), exact: true }).click();
+  await signInWithCode(page, request, email, null); // the page is already on the admin host's sign-in
   const signedIn = t('admin_signed_in').replace('{handle}', `owner_${browserName}`).replace('{role}', t(owner.role));
   await expect(page.getByText(signedIn)).toBeVisible();
 });

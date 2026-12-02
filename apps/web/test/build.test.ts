@@ -149,6 +149,7 @@ const fake =
     if (path === '/api/v1/mk-list') return answer(200, mkList);
     if (path === '/api/v1/users/anna_b') return answer(200, profile);
     if (/\/reviews(\?limit=2)?$/.test(path)) return answer(200, reviewList());
+    if (path === '/api/v1/reviews/recent') return answer(200, { items: [review()] });
     if (path.startsWith('/api/v1/reviews/')) return answer(200, review());
     if (/^\/api\/v1\/museums\/[^/?]+$/.test(path)) return answer(200, detail);
     return answer(200, list);
@@ -163,6 +164,7 @@ const KINDS: Kind[] = [
   ['search', '/zoeken?q=haarlem', '/en/search?q=haarlem'],
   ['map', '/kaart?province=NL-NH', '/en/map'],
   ['legal', '/privacy', '/en/privacy'],
+  ['about', '/over', '/en/about'],
   ['shell', '/paspoort', '/en/passport'],
   ['signin', '/inloggen', '/en/sign-in'],
   ['account', '/account', '/en/account'],
@@ -365,6 +367,27 @@ describe('the prefs script (P3a: the rating fold, src/prefs.ts)', () => {
         bySrc.map((t) => t.attrs.trim()).filter((a) => /^src="\/assets\/prefs-[\w-]+\.js"$/.test(a)),
         name,
       ).toHaveLength(1);
+    }
+  });
+});
+
+describe('the error documents offer a next step without script', () => {
+  const doc = (name: string) => htmls.find((h) => h.name === name)?.html ?? '';
+
+  it('has a GET search form on the 404 and the 400 page', () => {
+    expect(doc('404 nl')).toContain('<form class="cluster" action="/zoeken" method="get">');
+    expect(doc('404 en')).toContain('<form class="cluster" action="/en/search" method="get">');
+    expect(doc('400 nl')).toContain('<form class="cluster" action="/zoeken" method="get">');
+  });
+
+  it('has the retry link on the 5xx page, from the parsed route', () => {
+    expect(doc('5xx nl')).toMatch(/<a href="\/musea" class="button">/);
+    expect(doc('5xx en')).toMatch(/<a href="\/en\/museums" class="button">/);
+  });
+
+  it('has the footer link to the Over page in every document', () => {
+    for (const { name, html } of htmls) {
+      expect(html, name).toContain(name.endsWith(' en') ? 'href="/en/about"' : 'href="/over"');
     }
   });
 });

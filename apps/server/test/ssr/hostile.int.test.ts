@@ -42,6 +42,8 @@ beforeAll(async () => {
     rating: 4,
     body: HOSTILE_REVIEW,
   });
+  // P3j: a day old, so the home page's recent reviews show it too.
+  await p.owner.query(`UPDATE review SET created_at = now() - interval '25 hours' WHERE id = $1`, [reviewId]);
   await recomputeStats(p.worker);
   const bundle = await loadBundle();
   if (typeof bundle === 'string') throw new Error(`the web build is ${bundle}`);
@@ -167,6 +169,9 @@ describe.each([
   ['single review nl', () => `/reviews/${reviewId}`, false],
   ['single review en', () => `/en/reviews/${reviewId}`, false],
   ['profile', '/u/hostile_rev', false],
+  // P3j: the home page's recent reviews (the review is a day old).
+  ['home nl', '/', false],
+  ['home en', '/en/', false],
 ] as const)('the hostile review on the %s page (P3a)', (_name, path, ld) => {
   let html: string;
   beforeAll(async () => {

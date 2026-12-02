@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { SignInMethods } from '../components/auth/SignInMethods.tsx';
 import { SignUpForm } from '../components/auth/SignUpForm.tsx';
 import { Loading } from '../components/layout/Layout.tsx';
+import { BetaNotice } from '../components/ui/BetaNotice.tsx';
 import { useMe } from '../lib/me.ts';
 import { Link, useRouter } from '../lib/router.tsx';
 import { pathOf, type Route } from '../lib/routes.ts';
@@ -44,14 +45,15 @@ export function SignIn({ route }: { route: Extract<Route, { page: 'shell' }> }) 
     history.replaceState(null, '', location.pathname + location.search);
   }, []);
 
-  const account = pathOf({ page: 'shell', locale, app: 'account' });
-  // A sign-in goes to the account page; a new member goes on to the onboarding (A§10).
+  const passport = pathOf({ page: 'shell', locale, app: 'passport' });
+  // Every sign-in lands on the passport, a fixed route (never a return parameter); a new member goes on to the onboarding (A§10).
   const signedIn = (to: string) => (value: Me) => {
     setMe(value);
     navigate(to);
   };
 
   let body: ReactNode;
+  let heading = m.page_signin();
   if (failed) {
     body = (
       <>
@@ -70,45 +72,47 @@ export function SignIn({ route }: { route: Extract<Route, { page: 'shell' }> }) 
       <>
         <p>{m.auth_signed_in()}</p>
         <p>
-          <Link className="button" href={account}>
-            {m.auth_to_account()}
+          <Link className="button" href={passport}>
+            {m.welcome_to_passport()}
           </Link>
         </p>
       </>
     );
   } else if (signUp) {
+    heading = m.auth_signup_h();
     body = (
-      <section className="stack" aria-labelledby="signup-heading">
-        <h2 id="signup-heading">{m.auth_signup_heading()}</h2>
-        <p>{m.auth_signup_intro()}</p>
-        <SignUpForm
-          locale={locale}
-          initialInvite={invite}
-          onSignedIn={signedIn(pathOf({ page: 'shell', locale, app: 'welcome' }))}
-        />
+      <section className="stack signin-card">
         <p>
           <button type="button" className="link-button" onClick={() => setSignUp(false)}>
             {m.auth_have_account()}
           </button>
         </p>
+        <BetaNotice />
+        <SignUpForm
+          locale={locale}
+          initialInvite={invite}
+          onSignedIn={signedIn(pathOf({ page: 'shell', locale, app: 'welcome' }))}
+        />
       </section>
     );
   } else {
     body = (
       <>
-        <SignInMethods locale={locale} onSignedIn={signedIn(account)} />
-        <p>
-          <button type="button" className="link-button" onClick={() => setSignUp(true)}>
-            {m.auth_invite_toggle()}
+        <SignInMethods locale={locale} onSignedIn={signedIn(passport)} />
+        <section className="card stack signin-card" aria-labelledby="signin-invite">
+          <h2 id="signin-invite">{m.auth_invite_h()}</h2>
+          <BetaNotice />
+          <button type="button" className="button button--quiet" onClick={() => setSignUp(true)}>
+            {m.auth_signup_heading()}
           </button>
-        </p>
+        </section>
       </>
     );
   }
 
   return (
-    <div className="stack">
-      <h1>{m.page_signin()}</h1>
+    <div className="stack signin-page">
+      <h1>{heading}</h1>
       {body}
     </div>
   );

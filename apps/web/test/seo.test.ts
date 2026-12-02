@@ -98,6 +98,7 @@ const ROUTES = (locale: Locale): Route[] => [
   { page: 'search', locale, query: 'q=rijks' },
   { page: 'map', locale, query: '' },
   { page: 'legal', locale, doc: 'privacy' },
+  { page: 'legal', locale, doc: 'about' },
   { page: 'shell', locale, app: 'passport' },
 ];
 
@@ -326,7 +327,7 @@ describe('sitemapXml', () => {
 
   it('lists both languages of the home page, the list, 12 provinces and every museum', () => {
     const urls = locs(sitemapXml(slugs, [], CONFIG));
-    expect(urls).toHaveLength(2 * (1 + 1 + 12 + slugs.length));
+    expect(urls).toHaveLength(2 * (1 + 1 + 12 + slugs.length + 1));
     expect(new Set(urls).size).toBe(urls.length);
     expect(urls).toContain('https://mjk.test/');
     expect(urls).toContain('https://mjk.test/en/');
@@ -335,6 +336,8 @@ describe('sitemapXml', () => {
     expect(urls).toContain('https://mjk.test/provincie/fryslan');
     expect(urls).toContain('https://mjk.test/en/province/zuid-holland');
     expect(urls).toContain('https://mjk.test/musea/b-museum');
+    expect(urls).toContain('https://mjk.test/over');
+    expect(urls).toContain('https://mjk.test/en/about');
     expect(urls).toContain('https://mjk.test/en/museums/b-museum');
     expect(urls.some((u) => /kaart|map|zoeken|search|privacy|paspoort|passport/.test(u))).toBe(false);
   });
@@ -351,13 +354,14 @@ describe('sitemapXml', () => {
       'https://mjk.test/musea/b-museum',
       'https://mjk.test/musea/c-museum',
     ]);
-    expect(urls[17]).toBe('https://mjk.test/en/');
+    expect(urls[18]).toBe('https://mjk.test/en/');
+    expect(urls[17]).toBe('https://mjk.test/over');
     expect(sitemapXml(slugs, [], CONFIG)).toBe(sitemapXml(slugs, [], CONFIG));
   });
 
   it('lists the opted-in profiles after the museums, in both languages', () => {
     const urls = locs(sitemapXml(slugs, ['anna_b', 'bob'], CONFIG));
-    expect(urls).toHaveLength(2 * (1 + 1 + 12 + slugs.length + 2));
+    expect(urls).toHaveLength(2 * (1 + 1 + 12 + slugs.length + 2 + 1));
     expect(urls.slice(17, 19)).toEqual(['https://mjk.test/u/anna_b', 'https://mjk.test/u/bob']);
     expect(urls).toContain('https://mjk.test/en/u/anna_b');
     expect(urls).toContain('https://mjk.test/en/u/bob');
@@ -365,7 +369,7 @@ describe('sitemapXml', () => {
 
   it('lists the review pages of the rated museums after the museums, in both languages', () => {
     const urls = locs(sitemapXml(slugs, ['anna_b'], CONFIG, ['b-museum']));
-    expect(urls).toHaveLength(2 * (1 + 1 + 12 + slugs.length + 1 + 1));
+    expect(urls).toHaveLength(2 * (1 + 1 + 12 + slugs.length + 1 + 1 + 1));
     expect(urls.slice(17, 19)).toEqual(['https://mjk.test/musea/b-museum/reviews', 'https://mjk.test/u/anna_b']);
     expect(urls).toContain('https://mjk.test/en/museums/b-museum/reviews');
     expect(urls.some((u) => u.includes('/reviews/'))).toBe(false); // no single review page

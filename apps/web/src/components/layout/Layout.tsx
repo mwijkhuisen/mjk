@@ -201,6 +201,9 @@ export function Layout({ route, children }: { route: Route; children: ReactNode 
           <nav aria-label={m.nav_footer()}>
             <ul className="site-footer__links">
               <li>
+                <Link href={legal('about')}>{m.page_about({ brand })}</Link>
+              </li>
+              <li>
                 <Link href={legal('contact')}>{m.page_contact()}</Link>
               </li>
               <li>

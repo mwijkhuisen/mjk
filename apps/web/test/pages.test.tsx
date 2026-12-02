@@ -105,6 +105,7 @@ function seed(
     else if (path.endsWith('/reviews?limit=2'))
       data.set(path, latest); // the museum page's two newest
     else if (path.endsWith('/reviews')) data.set(path, path.startsWith('/api/v1/users/') ? userReviews : reviewList());
+    else if (path === apiPath.recentReviews) data.set(path, { items: [review()] });
     else if (path.startsWith('/api/v1/reviews/')) data.set(path, review());
     else if (path.startsWith('/api/v1/museums/')) data.set(path, museum);
     else if (path.startsWith('/api/v1/users/')) data.set(path, profile);
@@ -154,6 +155,7 @@ const PATHS = [
   '/voorwaarden',
   '/contact',
   '/hoe-wij-reviews-controleren',
+  '/over',
   '/paspoort',
   '/inloggen',
   '/account',
@@ -176,6 +178,7 @@ const EN_PATHS = [
   '/en/terms',
   '/en/contact',
   '/en/how-we-check-reviews',
+  '/en/about',
   '/en/passport',
   '/en/sign-in',
   '/en/account',
@@ -618,11 +621,6 @@ describe('the list page', () => {
       ),
     ).toContain('Geen musea gevonden');
   });
-
-  it('shows the Museumkaart list line on the home page', () => {
-    expect(render('/')).toContain('Museumkaart-lijst van november 2026: 512 musea');
-    expect(render('/en/')).toContain('Museumkaart list of November 2026: 512 museums');
-  });
 });
 
 describe('the map page (server-rendered: the filters and the list, never the map)', () => {
@@ -989,14 +987,11 @@ describe('the catalogue filters, chips, results line and pager (P3f WP4b)', () =
     expect(past).not.toContain('21–20');
   });
 
-  it('credits the outlines only when a card draws one', () => {
-    const credit = 'Provinciegrenzen: CBS, PDOK (vereenvoudigd)';
-    expect(render('/musea')).toContain(
-      `${credit} · <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener noreferrer">CC BY 4.0</a>`,
-    );
-    const plain = renderList('/musea', page({}, { province_code: null, lat: null, lon: null }));
-    expect(plain).not.toContain(credit);
-    expect(render('/en/museums')).toContain('Province boundaries: CBS, PDOK (simplified)');
+  it('shows an empty list with a next step, and no outlines credit under the cards', () => {
+    expect(render('/musea')).not.toContain('Provinciegrenzen: CBS');
+    const empty = renderList('/zoeken?q=zzz', page({ items: [], total: 0, next_cursor: null }));
+    expect(empty).toContain('Niets gevonden voor “zzz”');
+    expect(empty).toContain('href="/musea">Alle musea bekijken');
   });
 
   it('renders the outlines once, and the cards at the right heading level', () => {

@@ -6,24 +6,20 @@ import { m } from '../../paraglide/messages.js';
 import { Altcha } from './Altcha.tsx';
 import { CodeStep } from './CodeStep.tsx';
 import { fieldsOf, useAction } from './errors.ts';
-import { Field, FormError } from './fields.tsx';
+import { FormError } from './fields.tsx';
 
-// Sign-in by email code (A§9): the address and an ALTCHA solution, then the 6 digits. `email` is
-// given when the member is already known (the "confirm it's you" step): nothing to type then.
+// A code to the member's own address (A§9): an ALTCHA solution, then the 6 digits. Only the "confirm
+// it's you" step uses it, so the address is always known and no email field (or autofill token) exists here.
 
 export function EmailCodeSignIn({
   locale,
-  email: known,
-  webauthn = false,
+  email,
   onSignedIn,
 }: {
   locale: Locale;
-  email?: string;
-  /** Lets the browser offer passkeys in this field (the autofill UI); only `SignInMethods` sets it, never `Reauth`. */
-  webauthn?: boolean;
+  email: string;
   onSignedIn: (me: Me) => void;
 }) {
-  const [typed, setTyped] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [payload, setPayload] = useState<string | null>(null);
   const [round, setRound] = useState(0);
@@ -43,12 +39,7 @@ export function EmailCodeSignIn({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const parsed = CodeRequest.safeParse({
-      email: known ?? typed,
-      purpose: 'signin',
-      altcha: payload ?? '',
-      locale,
-    });
+    const parsed = CodeRequest.safeParse({ email, purpose: 'signin', altcha: payload ?? '', locale });
     if (!parsed.success) {
       setFailure({ text: m.auth_err_bad_request(), fields: fieldsOf(parsed.error) });
       return;
@@ -64,22 +55,7 @@ export function EmailCodeSignIn({
 
   return (
     <form method="post" className="stack" onSubmit={submit} noValidate>
-      {known === undefined ? (
-        <Field
-          label={m.field_email()}
-          error={failure?.fields.email}
-          name="email"
-          type="email"
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-          autoComplete={webauthn ? 'email webauthn' : 'email'}
-          autoCapitalize="none"
-          spellCheck={false}
-          required
-        />
-      ) : (
-        <p>{m.reauth_code_to({ email: known })}</p>
-      )}
+      <p>{m.reauth_code_to({ email })}</p>
       <Altcha key={round} locale={locale} onPayload={setPayload} />
       <FormError failure={failure} />
       <button type="submit" className="button" disabled={busy || payload === null}>

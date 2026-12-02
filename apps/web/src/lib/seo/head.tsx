@@ -73,6 +73,7 @@ export function titleOf(route: Route, data: PageData, brand: string): string {
     case 'map':
       return pageTitle(m.page_map(), brand);
     case 'legal':
+      if (route.doc === 'about') return m.page_about({ brand }); // "Over {brand}" already names the brand
       return pageTitle(
         { privacy: m.page_privacy, terms: m.page_terms, contact: m.page_contact, reviews: m.page_reviews }[route.doc](),
         brand,

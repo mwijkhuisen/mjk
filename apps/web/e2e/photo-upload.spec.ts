@@ -1,7 +1,7 @@
 import { crc32, createDeflate, deflateSync } from 'node:zlib';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { mailbox, museumPath, t } from './helpers.ts';
+import { museumPath, openAccount, signInWithCode, t } from './helpers.ts';
 
 // P3b WP7 (the photo screens), end to end in each engine with its own seeded members (seed-e2e.ts, the P3b block;
 // each has a dated visit to both museums below and no review). One member per test, so no address signs in twice:
@@ -73,14 +73,8 @@ const bomb = async (): Promise<Buffer> => {
 };
 
 async function signIn(page: Page, request: APIRequestContext, email: string, name: string, handle: string) {
-  await page.goto('/inloggen');
-  const byCode = page.getByRole('region', { name: t('auth_code_heading') });
-  await byCode.getByLabel(t('field_email')).fill(email);
-  const send = byCode.getByRole('button', { name: t('action_send_code') });
-  await expect(send).toBeEnabled({ timeout: 30_000 }); // the ALTCHA proof of work has solved
-  await send.click();
-  await page.getByLabel(t('field_code')).fill(await mailbox(request, email).code());
-  await page.getByRole('button', { name: t('action_verify'), exact: true }).click();
+  await signInWithCode(page, request, email);
+  await openAccount(page);
   await expect(
     page.getByText(t('account_signed_in_as').replace('{name}', name).replace('{handle}', handle)),
   ).toBeVisible();

@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures.ts';
-import { mailbox, publicContext, t, watchPublic } from './helpers.ts';
+import { openAccount, publicContext, signInWithCode, t, watchPublic } from './helpers.ts';
 
 // P2c: the museum passport end to end, in each engine with its own seeded member (seed-e2e.ts: `passport_<engine>`,
 // two dated visits logged three days ago). Sign in through the mail sink, tick three museums on /welkom, see them on
@@ -32,14 +32,8 @@ test('tick three museums, see the passport, publish the log, see the profile sig
   const signedInAs = t('account_signed_in_as').replace('{name}', name).replace('{handle}', handle);
 
   // 1. Sign in by code.
-  await page.goto('/inloggen');
-  const byCode = page.getByRole('region', { name: t('auth_code_heading') });
-  await byCode.getByLabel(t('field_email')).fill(email);
-  const send = byCode.getByRole('button', { name: t('action_send_code') });
-  await expect(send).toBeEnabled({ timeout: 30_000 }); // the ALTCHA proof of work has solved
-  await send.click();
-  await page.getByLabel(t('field_code')).fill(await mailbox(request, email).code());
-  await page.getByRole('button', { name: t('action_verify'), exact: true }).click();
+  await signInWithCode(page, request, email);
+  await openAccount(page);
   await expect(page.getByText(signedInAs)).toBeVisible();
 
   // 2. /welkom: tick the first three museums (never the hostile one) and save in one go. In-page navigation, not

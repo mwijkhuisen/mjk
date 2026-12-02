@@ -317,7 +317,7 @@ describe('the catalog', () => {
     expect(await columnGrants('mjk_worker', 'museum', 'UPDATE')).not.toContain('search');
   });
 
-  it('EXECUTE on the public functions: pub_search, pub_visit_log, pub_wishlist_of and the three pub_review functions for mjk_api and mjk_ssr, the definer triggers for nobody', async () => {
+  it('EXECUTE on the public functions: pub_search, pub_visit_log, pub_wishlist_of, the three pub_review functions and pub_recent_reviews for mjk_api and mjk_ssr, the definer triggers for nobody', async () => {
     const EXECUTE: Record<string, readonly string[]> = {
       'public.pub_search(text)': ['mjk_api', 'mjk_ssr'],
       'public.pub_visit_log(text)': ['mjk_api', 'mjk_ssr'],
@@ -326,6 +326,7 @@ describe('the catalog', () => {
       'public.pub_reviews_of_museum(uuid, uuid, integer)': ['mjk_api', 'mjk_ssr'],
       'public.pub_reviews_of_user(text, uuid, integer)': ['mjk_api', 'mjk_ssr'],
       'public.pub_savings_of(text)': ['mjk_api', 'mjk_ssr'], // P3h
+      'public.pub_recent_reviews()': ['mjk_api', 'mjk_ssr'], // P3j
       'public.mjk_card_price_cents(integer, text)': [], // P3h: pub_savings_of's own
       'public.museum_slug_keep()': [],
       'public.museum_alias_search_touch()': [],

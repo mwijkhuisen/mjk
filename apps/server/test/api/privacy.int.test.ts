@@ -93,6 +93,7 @@ async function functionsText(handle: string): Promise<{ text: string; log: unkno
     )
   ).rows.map((r) => r.proname);
   expect(names).toEqual([
+    'pub_recent_reviews',
     'pub_review',
     'pub_reviews_of_museum',
     'pub_reviews_of_user',
@@ -105,7 +106,8 @@ async function functionsText(handle: string): Promise<{ text: string; log: unkno
   const wishlist = (await p.pools.ssr.query('SELECT * FROM pub_wishlist_of($1)', [handle])).rows;
   const search = (await p.pools.ssr.query('SELECT * FROM pub_search($1)', [MARKER])).rows;
   const savings = (await p.pools.ssr.query('SELECT * FROM pub_savings_of($1)', [handle])).rows;
-  return { text: JSON.stringify([log, wishlist, search, savings]), log, wishlist };
+  const recent = (await p.pools.ssr.query('SELECT * FROM pub_recent_reviews()')).rows;
+  return { text: JSON.stringify([log, wishlist, search, savings, recent]), log, wishlist };
 }
 
 const sitemap = () => html('/sitemap.xml');
