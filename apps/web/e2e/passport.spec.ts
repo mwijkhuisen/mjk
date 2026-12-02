@@ -1,11 +1,14 @@
 import { expect, test } from './fixtures.ts';
-import { mailbox, t } from './helpers.ts';
+import { mailbox, publicContext, t, watchPublic } from './helpers.ts';
 
 // P2c: the museum passport end to end, in each engine with its own seeded member (seed-e2e.ts: `passport_<engine>`,
 // two dated visits logged three days ago). Sign in through the mail sink, tick three museums on /welkom, see them on
 // /paspoort with the Museumkaart list's date, make the visit log public in /account, then look at /u/<handle> without
-// a session. The three new visits are under 24 hours old, so the public profile shows the two seeded months and not
-// them (A§10, criterion 7). The guard of fixtures.ts covers the CSP, the hosts and the console on every page.
+// a session. The three new visits are under 24 hours old, so the public profile shows the three seeded months and not
+// them (A§10, criterion 7). P3h: the member also turns the public net saving on (the seed gives them a 2026-11-14 visit
+// to a museum with an adult price of 8000, so the net is above zero), a signed-out visitor sees it on the profile and in
+// the API with the year and the net only, and after the member turns it off both are gone. The guard of fixtures.ts
+// covers the CSP, the hosts and the console on every page.
 
 /** A message with `{name}` placeholders as a regular expression; `values` gives the pattern for each one. */
 const pattern = (key: string, values: Record<string, string>): RegExp =>
@@ -17,6 +20,7 @@ const pattern = (key: string, values: Record<string, string>): RegExp =>
 
 test('tick three museums, see the passport, publish the log, see the profile signed out', async ({
   page,
+  browser,
   context,
   request,
   browserName,
@@ -71,10 +75,14 @@ test('tick three museums, see the passport, publish the log, see the profile sig
   await expect(page).toHaveURL(/\/paspoort$/);
   const visits = page.getByRole('region', { name: t('passport_h_visits') });
   for (const museum of ticked) await expect(visits.getByRole('link', { name: museum, exact: true })).toBeVisible();
-  await expect(page.locator('.progress__headline')).toHaveText(
-    pattern('profile_progress_of_list', { visited: '\\d+', n: '[\\d.]+', date: '\\S+ \\d{4}' }),
+  await expect(page.locator('.progress-card__big')).toHaveText(/^\d+$/);
+  await expect(page.getByText(pattern('progress_of_n', { n: '[\\d.]+' }))).toBeVisible();
+  await expect(page.getByText(pattern('progress_list_date', { month: '\\S+ \\d{4}' })).first()).toBeVisible();
+  // Two seeded visits, the saving's museum and the three just ticked.
+  await expect(page.locator('.progress-figures > div').filter({ hasText: t('progress_all_time') })).toHaveText(
+    /ooit bezocht\s*6/,
   );
-  await expect(page.getByText(t('profile_progress_all_time').replace('{n}', '5'))).toBeVisible();
+  await expect(page.getByRole('region', { name: t('savings_h'), exact: true })).toBeVisible();
 
   // 4. /account: the visit log public, saved.
   const exportsLoaded = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/me/exports');
@@ -88,6 +96,7 @@ test('tick three museums, see the passport, publish the log, see the profile sig
     .getByRole('group', { name: t('settings_visits') })
     .getByLabel(t('settings_public'))
     .check();
+  await settings.getByLabel(t('settings_savings_public')).check();
   await settings.getByRole('button', { name: t('action_save'), exact: true }).click();
   await expect(settings.getByText(t('settings_saved'))).toBeVisible();
   // Settled before step 5's full load, so it aborts nothing: every section has loaded (the sessions and passkeys
@@ -95,26 +104,55 @@ test('tick three museums, see the passport, publish the log, see the profile sig
   await exportsLoaded;
   await expect(page.getByText(t('loading'))).toHaveCount(0);
 
-  // 5. Signed out. A client with no cookie gets the server-rendered page: two months, none of the new museums, no day.
+  // 5. Signed out. A client with no cookie gets the server-rendered page: three months, none of the new museums, no day.
   const anonymous = await request.get(`/u/${handle}`);
   expect(anonymous.status()).toBe(200);
   const markup = await anonymous.text();
-  for (const month of ['oktober 2026', 'september 2026']) expect(markup).toContain(month);
-  expect(markup).not.toMatch(/\b(12|3) (september|oktober)\b/);
-  const list = (await (await request.get(`/api/v1/users/${handle}`)).json()) as {
+  for (const month of ['november 2026', 'oktober 2026', 'september 2026']) expect(markup).toContain(month);
+  expect(markup).not.toMatch(/\b(12|3|14) (september|oktober|november)\b/);
+  type Profile = {
     visits: { items: { museum: { name: string }; visited_month: string | null }[] };
+    savings?: { year: number; net_cents: number }[];
   };
-  expect(list.visits.items.map((i) => i.visited_month)).toEqual(['2026-10', '2026-09']);
+  const list = (await (await request.get(`/api/v1/users/${handle}`)).json()) as Profile;
+  expect(list.visits.items.map((i) => i.visited_month)).toEqual(['2026-11', '2026-10', '2026-09']);
   for (const museum of ticked) expect(list.visits.items.map((i) => i.museum.name)).not.toContain(museum);
+  // P3h: the net saving, shown because the member turned it on: the year and the net, nothing else (the card's price
+  // and the museums stay private). The seed's 8000 against the card's 7500 leaves 500 at the least; the three new
+  // visits are under 24 hours old and do not count.
+  expect(list.savings?.map((y) => Object.keys(y).sort())).toEqual([['net_cents', 'year']]);
+  expect(list.savings?.[0]?.year).toBe(2026);
+  expect(list.savings?.[0]?.net_cents).toBeGreaterThanOrEqual(500);
+  expect(markup).toContain('id="profile-savings"');
+  const seen = await publicContext(browser);
+  try {
+    const reader = await seen.newPage();
+    const watch = await watchPublic(reader, browserName);
+    await reader.goto(`/u/${handle}`);
+    const saving = reader.getByRole('region', { name: t('profile_savings_h') });
+    await expect(saving).toBeVisible();
+    await expect(saving.getByText(pattern('profile_savings_year', { year: '2026', amount: '.+' }))).toBeVisible();
+    watch.check();
+  } finally {
+    await seen.close();
+  }
+
+  // 6. The member turns it off again: the block and the key are gone for everyone (no edge cache in the stack).
+  await settings.getByLabel(t('settings_savings_public')).uncheck();
+  await settings.getByRole('button', { name: t('action_save'), exact: true }).click();
+  await expect(settings.getByText(t('settings_saved'))).toBeVisible();
+  const off = (await (await request.get(`/api/v1/users/${handle}`)).json()) as Profile;
+  expect('savings' in off).toBe(false);
+  expect(await (await request.get(`/u/${handle}`)).text()).not.toContain('profile-savings');
 
   // The browser too, once the session cookie is gone: the page, its hydration and its client requests.
   await context.clearCookies();
   await page.goto(`/u/${handle}`);
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
   const log = page.getByRole('region', { name: t('profile_visits_h') });
-  await expect(log.getByRole('heading', { level: 3 })).toHaveText(['oktober 2026', 'september 2026']);
+  await expect(log.getByRole('heading', { level: 3 })).toHaveText(['november 2026', 'oktober 2026', 'september 2026']);
+  await expect(page.locator('#profile-savings')).toHaveCount(0);
   for (const museum of ticked) await expect(page.getByRole('link', { name: museum, exact: true })).toHaveCount(0);
-  await expect(
-    page.getByText(pattern('profile_progress_of_list', { visited: '\\d+', n: '[\\d.]+', date: '.+' })),
-  ).toBeVisible();
+  await expect(page.getByText(pattern('progress_of_n', { n: '[\\d.]+' }))).toBeVisible();
+  await expect(page.getByText(pattern('progress_list_date', { month: '.+' })).first()).toBeVisible();
 });

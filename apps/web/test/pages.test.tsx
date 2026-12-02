@@ -758,6 +758,46 @@ describe('the profile page', () => {
     expect(none).not.toContain('profile-reviews');
   });
 
+  it('keeps the design order: progress, saving, badges, stamps, then the log and the wishlist', () => {
+    const html = render('/u/anna_b', detail(), profile({ savings: [{ year: 2026, net_cents: 11150 }] }));
+    const at = (needle: string) => {
+      const i = html.indexOf(needle);
+      expect(i, needle).toBeGreaterThan(-1);
+      return i;
+    };
+    const order = [
+      'id="profile-progress"',
+      'id="profile-savings"',
+      'id="badges-h"',
+      'id="stamps-h"',
+      'id="profile-visits"',
+      'id="profile-wishlist"',
+    ].map(at);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(html).toMatch(/2026: €\s111,50 netto/);
+    expect(html).toContain('href="#profile-visits"'); // the first page has a next page
+    expect(html).not.toContain('style=');
+  });
+
+  it('has no saving block and no word of it while the switch is off', () => {
+    const html = render('/u/anna_b', detail(), profile());
+    expect(html).not.toContain('profile-savings');
+    expect(html).not.toContain('netto');
+    expect(render('/u/anna_b', detail(), profile({ savings: [] }))).not.toContain('profile-savings');
+  });
+
+  it('counts a saving as something shared, and leaves badges and stamps out of a private progress and log', () => {
+    const only = render(
+      '/u/anna_b',
+      detail(),
+      profile({ progress: null, visits: null, wishlist: null, savings: [{ year: 2026, net_cents: 500 }] }),
+    );
+    expect(only).toContain('id="profile-savings"');
+    expect(only).not.toContain('deelt nog niets');
+    expect(only).not.toContain('badges-h');
+    expect(only).not.toContain('stamps-h');
+  });
+
   it('escapes a hostile name', () => {
     const html = render('/u/anna_b', detail(), profile({ display_name: '<img src=x onerror=alert(1)>' }));
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');

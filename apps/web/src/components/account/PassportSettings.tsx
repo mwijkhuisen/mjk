@@ -69,6 +69,7 @@ export function PassportSettings({
         profile_indexable: s.profile_indexable,
         hide_ratings_until_visited: s.hide_ratings_until_visited,
         card_type: s.card_type,
+        savings_public: s.savings_public,
       },
     });
     if (!parsed.success) {
@@ -118,6 +119,13 @@ export function PassportSettings({
           onChange={(e) => set({ hide_ratings_until_visited: e.target.checked })}
         />
         <p className="field__hint">{m.settings_hide_ratings_hint()}</p>
+        <CheckField
+          label={m.settings_savings_public()}
+          name="savings_public"
+          checked={s.savings_public}
+          onChange={(e) => set({ savings_public: e.target.checked })}
+        />
+        <p className="field__hint">{m.settings_savings_public_hint()}</p>
         <Choice
           legend={m.settings_card_type()}
           name="card_type"
