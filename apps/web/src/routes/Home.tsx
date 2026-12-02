@@ -102,7 +102,10 @@ export function Home({ route }: { route: Extract<Route, { page: 'home' }> }) {
           </Link>
         )}
       </div>
-      <Member locale={locale} />
+      {/* The same empty slot for everyone; under html[data-member] it keeps the block's room until it mounts (A§15.1). */}
+      <div className="home-member-slot">
+        <Member locale={locale} />
+      </div>
       <section className="home-pitch stack" aria-labelledby="home-pitch-h">
         <h2 id="home-pitch-h">{m.home_pitch_h()}</h2>
         <div className="home-pitch__stamps" aria-hidden="true">

@@ -1945,8 +1945,9 @@ html:not([data-member]) .my-review-slot {
 .state-page .button {
   min-height: var(--tap);
 }
-.page:has(.legal-contents),
-.page:has(#sources) {
+/* The privacy, terms and Over texts keep the page's left edge, in a reading measure. */
+.page:has(.legal-contents) > *,
+.page:has(#sources) > * {
   max-width: 65ch;
 }
 .legal-contents {
@@ -1964,7 +1965,8 @@ html:not([data-member]) .my-review-slot {
   min-height: var(--tap);
   box-sizing: border-box;
 }
-[id][aria-labelledby] {
+.page:has(.legal-contents) section[id],
+.page:has(#sources) section[id] {
   scroll-margin-top: var(--space-5);
 }
 
@@ -2019,6 +2021,26 @@ html:not([data-member]) .my-review-slot {
 html[data-member] .home-pitch {
   display: none;
 }
+/* The member's block mounts after hydration: its slot keeps the room of a typical block (four or more stamps and
+   a wishlist; measured in e2e: 1,226 to 1,236 px at 390 px, 1,036 to 1,045 px at 1280), so the reviews below do
+   not jump. passport-layout.spec.ts fails when the block gets shorter than this. A visitor's empty slot has no
+   height and its margins collapse. */
+html[data-member] .home-member-slot {
+  min-height: 76rem;
+}
+/* Near me sits in the actions row; its status and results take a full line under it (P3j code review M1). */
+.home-actions > #near-me {
+  display: contents;
+}
+.home-actions #near-me-status,
+.home-actions #near-me-results {
+  order: 1;
+  flex-basis: 100%;
+}
+/* An empty live region stays in the accessibility tree but takes no line of its own. */
+.home-actions #near-me-status:empty {
+  position: absolute;
+}
 .home-pitch__stamps {
   display: flex;
   flex-wrap: wrap;
@@ -2046,6 +2068,9 @@ html[data-member] .home-pitch {
   padding: 0;
 }
 @media (min-width: 64rem) {
+  html[data-member] .home-member-slot {
+    min-height: 64rem;
+  }
   .home-reviews__list {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

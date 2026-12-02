@@ -114,6 +114,17 @@ test('@passport-layout the passport, the wishlist and the profile fit at 390 and
   await expect(member.locator('.museum-card')).toHaveCount(1);
   await expect(page.locator('.home-pitch')).toBeHidden();
   await expectFits(page, 'main', 'the home page, signed in');
+  // The slot keeps the room of a typical block until it mounts (A§15.1): never more than this block, which has four
+  // stamps and a wishlist, so a member sees no gap; re-measure styles.css's min-height when this fails.
+  for (const size of [PHONE, LAPTOP]) {
+    await page.setViewportSize(size);
+    const room = await page.evaluate(() => ({
+      block: document.querySelector('.home-member')?.getBoundingClientRect().height ?? 0,
+      reserved: Number.parseFloat(getComputedStyle(document.querySelector('.home-member-slot') as Element).minHeight),
+    }));
+    expect(room.reserved, `the reserved room at ${size.width}`).toBeGreaterThan(0);
+    expect(room.reserved, `the reserved room at ${size.width}`).toBeLessThanOrEqual(room.block);
+  }
 
   // The profile, signed out: the saving, the badges and the stamps after the progress; the log and the wishlist last.
   await context.clearCookies();

@@ -425,7 +425,7 @@
   "about_hobby": "It is an independent hobby project. There are no ads, no trackers and no paid features, and we never sell or license data. The operator pays the costs.",
   "about_not_affiliated_h": "Not affiliated with the Museumkaart",
   "about_not_affiliated": "{brand} is not affiliated with the Museumvereniging or the Museumkaart. “Museumkaart valid” on a museum is a description we keep ourselves, from the museum’s own website and members’ reports. For the card itself, opening hours and exhibitions, see museum.nl or the museum’s own website.",
-  "about_passport": "You tick the museums you have been to, with or without a date, and every visit gets a stamp. You see how many museums on the Museumkaart list you have visited, per province and per year, and how much the card has saved you. A visit is your own statement: nobody checks it. Your passport is private unless you make it public in your account, and you can export or delete everything at any time.",
+  "about_passport": "You tick the museums you have been to, with or without a date, and every visit gets a stamp. You see how many museums on the Museumkaart list you have visited, per province and per year, and how much the card has saved you. A visit is your own statement: nobody checks it. Your passport is private unless you make it public in your account; a review is always public, with the month of the visit. You can export or delete everything at any time.",
   "about_sources_h": "Sources and licences",
   "about_sources_intro": "The museum data comes from open sources. We copy nothing from museum.nl.",
   "about_source_wikidata": "Wikidata: names, places, coordinates, websites and kinds of museum (CC0).",

@@ -22,17 +22,74 @@ test("the home page fits, with three recent reviews and the visitor's passport p
   await expectFits(page, 'main', 'the home page');
 });
 
+test("a left-over member hint without a session gets the visitor's home page back", async ({ page }) => {
+  // Signed out, /me/marks answers `{ marks: null }` and the hint is cleared (lib/member.ts), so the pitch returns.
+  await page.addInitScript(() => localStorage.setItem('mjk-member', '1'));
+  const marks = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/me/marks');
+  await page.goto('/');
+  expect(await (await marks).json()).toEqual({ marks: null });
+  await expect(page.locator('html')).not.toHaveAttribute('data-member');
+  await expect(page.getByRole('region', { name: t('home_pitch_h') })).toBeVisible();
+  await expect(page.locator('.home-member')).toHaveCount(0);
+});
+
+test.describe('near me on the home page', () => {
+  // The position of near-me.spec.ts: deploy/e2e/stack.sh greps the logs for it (raw and rounded).
+  test.use({ geolocation: { latitude: 52.37312, longitude: 4.89351 }, permissions: ['geolocation'] });
+  test('the results take their own line under the actions, and the page still fits', async ({ page }) => {
+    const near: string[] = [];
+    page.on('request', (req) => {
+      const url = new URL(req.url());
+      if (url.pathname === '/api/v1/museums/near') near.push(`${url.pathname}${url.search}`);
+    });
+    await page.goto('/');
+    await page.locator('#near-me-button').click();
+    await expect(page.locator('#near-me-results li').first()).toBeVisible();
+    expect(near).toEqual(['/api/v1/museums/near?lat=52.373&lon=4.894']);
+    for (const size of [PHONE, LAPTOP]) {
+      await page.setViewportSize(size);
+      const layout = await page.evaluate(() => {
+        const box = (el: Element | null) => el?.getBoundingClientRect();
+        const list = box(document.getElementById('near-me-results'));
+        const status = box(document.getElementById('near-me-status'));
+        const row = box(document.querySelector('.home-actions'));
+        const actions = [...document.querySelectorAll('#near-me-button, .home-actions > .home-link')].map(
+          (el) => el.getBoundingClientRect().bottom,
+        );
+        if (!list || !status || !row) return null;
+        return {
+          // The status and the list start under the button and the links, and take the row's full width.
+          under: Math.min(list.top, status.top) >= Math.max(...actions) - 0.5,
+          full: Math.abs(list.width - row.width) < 1 && Math.abs(status.width - row.width) < 1,
+        };
+      });
+      expect(layout, `near me at ${size.width}`).toEqual({ under: true, full: true });
+    }
+    await expectFits(page, 'main', 'the home page with near me');
+  });
+});
+
 test('the sign-in card and the sign-up fit at 390 and 1280', async ({ page }) => {
   await page.goto('/inloggen');
   await expect(page.getByRole('heading', { level: 1, name: t('page_signin') })).toBeVisible();
   // The ALTCHA has solved first: a mode switch unmounts it, and a cut challenge fetch is a WebKit console error.
   await expect(page.getByRole('button', { name: t('action_send_code') })).toBeEnabled({ timeout: 30_000 });
+  await expect(page.locator('altcha-widget')).toHaveCount(1);
   await expectFits(page, 'main', 'the sign-in');
-  // "Gebruik een wachtwoord" shows the password field and no ALTCHA; the way back is one button.
+  // "Gebruik een wachtwoord" shows the password field and no ALTCHA; the way back is one button. Focus goes to the
+  // first field still to fill: the empty address first, the password once the address is there.
   await page.getByRole('button', { name: t('auth_use_password') }).click();
-  await expect(page.getByLabel(t('field_password'), { exact: true })).toBeFocused();
+  await expect(page.getByLabel(t('field_password'), { exact: true })).toBeVisible();
+  await expect(page.getByLabel(t('field_email'))).toBeFocused();
+  await expect(page.locator('altcha-widget')).toHaveCount(0);
   await expect(page.getByRole('button', { name: t('action_signin'), exact: true })).toBeVisible();
   await expectFits(page, 'main', 'the sign-in by password');
+  await page.getByLabel(t('field_email')).fill('focus@example.test');
+  await page.getByRole('button', { name: t('auth_use_code') }).click();
+  await expect(page.locator('altcha-widget')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: t('action_send_code') })).toBeEnabled({ timeout: 30_000 });
+  await page.getByRole('button', { name: t('auth_use_password') }).click();
+  await expect(page.getByLabel(t('field_password'), { exact: true })).toBeFocused();
   await page.getByRole('button', { name: t('auth_use_code') }).click();
   await expect(page.getByRole('button', { name: t('action_send_code') })).toBeEnabled({ timeout: 30_000 });
 
@@ -50,6 +107,7 @@ test.describe('a missing page', () => {
     expect(response?.status()).toBe(404);
     await expect(page.getByRole('heading', { level: 1, name: t('not_found_h') })).toBeVisible();
     await expect(page.locator('script')).toHaveCount(0);
+    await expect(page.locator('main .empty-stamp')).toBeVisible();
     await expect(page.getByRole('link', { name: t('back_home') })).toHaveAttribute('href', '/');
     await expectFits(page, 'main', 'the 404 page');
     // The GET form leads to the search page with the query.

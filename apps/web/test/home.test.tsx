@@ -68,7 +68,9 @@ describe('the home page (server render: one document for everyone)', () => {
     expect(pitch.slice(0, pitch.indexOf('</section>')).match(/class="visit-stamp /g)).toHaveLength(3);
     expect(html).toContain('Testmerk is in bèta');
     expect(html).toContain('href="/over#passport"');
-    expect(html).not.toContain('home-member');
+    // The member's block mounts after hydration into an empty slot that every document has.
+    expect(html).toContain('<div class="home-member-slot"></div>');
+    expect(html).not.toContain('class="home-member ');
     expect(html).not.toContain('Hallo ');
     expect(html).not.toMatch(/style=/);
   });

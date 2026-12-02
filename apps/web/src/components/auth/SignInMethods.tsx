@@ -26,8 +26,13 @@ export function SignInMethods({ locale, onSignedIn }: { locale: Locale; onSigned
   const passwordAction = useAction('password');
   const form = useRef<HTMLFormElement>(null);
 
+  // The reveal moves focus to the first field still to fill: the address when it is empty, else the password.
   useEffect(() => {
-    if (mode === 'password') form.current?.querySelector<HTMLInputElement>('input[name="password"]')?.focus();
+    if (mode !== 'password') return;
+    const address = form.current?.querySelector<HTMLInputElement>('input[name="email"]');
+    const target =
+      address?.value === '' ? address : form.current?.querySelector<HTMLInputElement>('input[name="password"]');
+    target?.focus();
   }, [mode]);
 
   const switchTo = (next: 'code' | 'password') => {
