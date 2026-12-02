@@ -5,7 +5,17 @@ import { describe, expect, it } from 'vitest';
 import '../src/lib/zod.ts';
 import { formatDistance } from '../src/lib/format.ts';
 import { isFatalBasemapError, MapError } from '../src/lib/map/errors.ts';
-import { markerImage, markOf, parseHex, pointsGeoJson, selectedOf } from '../src/lib/map/museumLayer.ts';
+import {
+  CLUSTER_RADII,
+  clusterRadius,
+  clusterRadiusExpression,
+  markerImage,
+  markOf,
+  parseHex,
+  pickHit,
+  pointsGeoJson,
+  selectedOf,
+} from '../src/lib/map/museumLayer.ts';
 import { resolveStyle } from '../src/lib/map/resolveStyle.ts';
 import { mediaOrigin, parseTilesPointer } from '../src/lib/map/tiles.ts';
 import { roundPosition } from '../src/lib/near.ts';
@@ -171,6 +181,53 @@ describe('formatDistance', () => {
     [150_000, 'nl', '150 km'],
   ])('%s m in %s', (metres, locale, expected) => {
     expect(formatDistance(metres, locale)).toBe(expected);
+  });
+});
+
+describe('the 22 px hit rule (pickHit)', () => {
+  const tap = { x: 100, y: 100 };
+  const marker = (dx: number, dy = 0) => ({ x: 100 + dx, y: 100 + dy, cluster: false });
+  const cluster = (dx: number, count: number) => ({ x: 100 + dx, y: 100, cluster: true, count });
+
+  it('hits a marker 20 px and exactly 22 px away, not 30 px', () => {
+    const near = marker(20);
+    const edge = marker(22);
+    expect(pickHit(tap, [near])).toBe(near);
+    expect(pickHit(tap, [edge])).toBe(edge);
+    expect(pickHit(tap, [marker(30)])).toBeNull();
+    expect(pickHit(tap, [marker(22.01)])).toBeNull();
+    expect(pickHit(tap, [])).toBeNull();
+  });
+
+  it('hits a cluster within max(its radius, 22 px)', () => {
+    const big = cluster(24, 60); // radius 25
+    expect(pickHit(tap, [big])).toBe(big);
+    expect(pickHit(tap, [cluster(26, 60)])).toBeNull();
+    expect(pickHit(tap, [cluster(23, 3)])).toBeNull(); // radius 16: the 22 px floor applies
+    const small = cluster(22, 3);
+    expect(pickHit(tap, [small])).toBe(small);
+    const huge = cluster(30, 500); // radius 30
+    expect(pickHit(tap, [huge])).toBe(huge);
+  });
+
+  it('gives the nearest centre of two hits', () => {
+    const far = marker(15);
+    const near = marker(0, 8);
+    const big = cluster(20, 60);
+    expect(pickHit(tap, [far, near])).toBe(near);
+    expect(pickHit(tap, [big, far])).toBe(far);
+    expect(pickHit(tap, [near, big, far])).toBe(near);
+  });
+
+  it('builds the cluster paint step from the one radius table', () => {
+    expect(CLUSTER_RADII).toEqual([
+      [0, 16],
+      [10, 20],
+      [50, 25],
+      [200, 30],
+    ]);
+    expect(clusterRadiusExpression()).toEqual(['step', ['get', 'point_count'], 16, 10, 20, 50, 25, 200, 30]);
+    expect([2, 9, 10, 49, 50, 199, 200, 5000].map(clusterRadius)).toEqual([16, 16, 20, 20, 25, 25, 30, 30]);
   });
 });
 

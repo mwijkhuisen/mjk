@@ -238,6 +238,16 @@ describe('the museum page', () => {
     expect(html).toContain('Noord-Holland');
     expect(html).toContain('href="https://example.org/" rel="noopener noreferrer"');
     expect(html).toContain('Bekijk op de kaart');
+    expect(html).toContain('href="/kaart?museum=voorbeeld-museum"');
+  });
+
+  it('links the map in English and not for a museum without a point', () => {
+    expect(render('/en/museums/voorbeeld-museum')).toContain('href="/en/map?museum=voorbeeld-museum"');
+    expect(render('/musea/voorbeeld-museum', detail({ lat: null, lon: null }))).not.toContain('Bekijk op de kaart');
+  });
+
+  it('keeps the museum entry out of the map filter form action', () => {
+    expect(render('/kaart?museum=voorbeeld-museum')).toContain('<form class="filters" action="/kaart" method="get">');
   });
 
   it('uses the English name, labels and the Dutch description as a fallback (EN)', () => {

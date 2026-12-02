@@ -14,8 +14,8 @@
  *            .filters-panel__heading .filters-panel__checks .filters-panel__actions .filters-panel__clear) .catalogue (.catalogue__results)
  *            .chips .results-line (.results-line__total) .sort (.sort__label) .pager (.pager__position .pager__next) .outlines-credit (P3f)
  *   account  .session-list .badge--current .reauth .notice (and altcha-widget's tokens)
- *   map      .map-region .map-region__canvas .map-card .near-me__list
- *   marks    .marks-slot .marks-filter-slot .marks-legend .badge--visited .marks-filter (a member's own marks on public pages, P2c)
+ *   map      .map-region .map-region__canvas .map-frame .map-card (__head __close __status __view) .map-legend (__list __swatch--mk|other|visited|wishlist|cluster) .near-me__list
+ *   marks    .marks-slot .marks-filter-slot .badge--visited .marks-filter (a member's own marks on public pages, P2c)
  *            .museum-page .museum-hero .fact-line .visit-actions .visit-panel (.visit-panel__status .visit-panel__stamp) .visit-form (the museum page, P3g)
  *   curation .report-change .status--attention .status--ok (P3c)
  *   imagery  .thumb .ink--art|history|natural_history|science_technology|ethnology|other .place (.place__other .place__own
@@ -82,6 +82,7 @@
   --color-map-wishlist: #7a2e8e;
   --color-map-cluster: #1f3a6e;
   --color-map-outline: #ffffff;
+  --color-map-ink: #1c1b19; /* the legend's text: its panel stays light in dark mode, like the map */
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -891,20 +892,16 @@ html:not([data-member]) .nav-member {
   gap: var(--space-2);
   min-height: var(--tap);
 }
-/* The filters', the map legend's and the visit form's slots: sized for their filled state, but only when this
+/* The filters' and the visit form's slots: sized for their filled state, but only when this
    browser holds the signed-in hint (<html data-member>, set by src/prefs.ts before the first paint); a visitor's
    slots collapse, so an anonymous page holds no empty box. For a member the server and the first client render
    show the same empty box, so nothing shifts when the marks arrive (A§15.1). On a phone the filters wrap to
-   three rows of tap targets under their legend, the legend line to three lines. */
+   three rows of tap targets under their legend. */
 .marks-filter-slot {
   min-height: calc(1.6rem + 3 * var(--tap) + 2 * var(--space-2));
   margin-bottom: var(--space-4);
 }
-.marks-legend {
-  min-height: calc(3 * var(--line-height) * 1em);
-}
-html:not([data-member]) .marks-filter-slot,
-html:not([data-member]) .marks-legend {
+html:not([data-member]) .marks-filter-slot {
   min-height: 0;
   margin-bottom: 0;
 }
@@ -974,9 +971,7 @@ altcha-widget {
 }
 .map-region__canvas {
   width: 100%;
-  height: 60vh;
-  min-height: 20rem;
-  max-height: 40rem;
+  height: 20rem;
   border: 2px solid var(--color-border-strong);
   border-radius: var(--radius);
   overflow: hidden;
@@ -985,14 +980,163 @@ altcha-widget {
   width: var(--tap);
   height: var(--tap);
 }
+/* Near me while it locates: MapLibre dims only its own `.maplibregl-ctrl-icon`, ours is an `svg.icon`. The button
+   is transparent in its white group, so its opacity dims only the icon (no `.icon` selector: Biome's specificity order). */
+.map-region #near-me-map-button:disabled {
+  cursor: progress;
+  opacity: 0.55;
+}
+/* The compact attribution (top-left) reaches a 44 px tap target: MapLibre draws the button at 24 px in a box with
+   min-height 20px; these selectors out-rank its own (loaded later, with the map chunk). */
+.map-region .maplibregl-ctrl-top-left > .maplibregl-ctrl-attrib.maplibregl-compact {
+  min-height: var(--tap);
+  padding: 0 0 0 var(--tap);
+  border-radius: calc(var(--tap) / 2);
+}
+.map-region .maplibregl-ctrl-top-left > .maplibregl-ctrl-attrib.maplibregl-compact-show {
+  padding: calc((var(--tap) - 20px) / 2) var(--space-2) calc((var(--tap) - 20px) / 2) calc(var(--tap) + var(--space-1));
+}
+.map-region .maplibregl-ctrl-top-left .maplibregl-ctrl-attrib-button {
+  width: var(--tap);
+  height: var(--tap);
+  border-radius: calc(var(--tap) / 2);
+}
+/* The map and its card are one box: the card overlays the map's bottom edge (8 px in from three sides). */
+.map-frame {
+  position: relative;
+}
 .map-card {
-  margin-top: var(--space-3);
+  position: absolute;
+  z-index: 3;
+  left: var(--space-2);
+  right: var(--space-2);
+  bottom: var(--space-2);
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-overlay);
+}
+.map-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.map-card__head h3 {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.map-card__close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: var(--tap);
+  margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) 0 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.map-card__status {
+  margin: 0;
+}
+.map-card__view {
+  display: flex;
+  width: 100%;
+}
+/* The legend: below the map on a phone, over its bottom-right corner from 64rem. Its panel stays light in dark mode,
+   like the map. The swatches follow museumLayer.ts's marker shapes; their colours are the map's tokens. */
+.map-legend {
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-map-outline);
+  color: var(--color-map-ink);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  font-size: var(--font-size-sm);
+}
+.map-legend__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.map-legend__list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.map-legend__swatch {
+  flex: none;
+  stroke: var(--color-map-outline);
+  stroke-width: 1.5;
+}
+.map-legend__swatch--mk {
+  fill: var(--color-map-mk);
+}
+.map-legend__swatch--other {
+  fill: var(--color-map-other);
+}
+.map-legend__swatch--visited {
+  fill: var(--color-map-visited);
+}
+.map-legend__swatch--wishlist {
+  fill: var(--color-map-wishlist);
+}
+.map-legend__swatch--cluster {
+  fill: var(--color-map-cluster);
+}
+.map-legend__swatch--cluster text {
+  fill: var(--color-map-outline);
+  stroke: none;
+  font: 700 12px var(--font-sans);
+}
+@media (min-width: 64rem) {
+  .map-region {
+    --map-legend-width: 11rem;
+    position: relative;
+  }
+  /* The card ends left of the legend (both sit on the bottom edge): the legend's widest box, its offset and a gap. */
+  .map-card {
+    right: auto;
+    width: min(24rem, calc(100% - 3 * var(--space-2) - 2px - var(--map-legend-width)));
+  }
+  /* Over the map's bottom-right corner (its 2 px border and 8 px more): the zoom and near-me controls are top
+     right and the attribution top left, so nothing is covered. A longer word wraps inside its width. */
+  .map-legend {
+    position: absolute;
+    z-index: 2;
+    right: calc(var(--space-2) + 2px);
+    bottom: calc(var(--space-2) + 2px);
+    max-width: var(--map-legend-width);
+    margin-top: 0;
+  }
+  .map-legend__list {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: var(--space-1);
+  }
 }
 .near-me__list {
   margin: 0 0 var(--space-4);
 }
 .near-me__list li {
   padding: var(--space-1) 0;
+  border-top: 1px solid var(--color-border);
+}
+.near-me__list li:first-child {
+  border-top: 0;
 }
 .near-me__list a {
   display: inline-block;
@@ -1122,9 +1266,6 @@ altcha-widget {
   .marks-filter-slot {
     min-height: calc(1.6rem + 2 * var(--tap) + var(--space-2));
   }
-  .marks-legend {
-    min-height: calc(2 * var(--line-height) * 1em);
-  }
 }
 
 @media (min-width: 64rem) {
@@ -1139,10 +1280,10 @@ altcha-widget {
   }
   /* The panel is always open: the summary goes and the content is forced visible. */
   @supports selector(::details-content) {
-    .filters-panel__button {
+    .filters-panel__button:not(.map-page *) {
       display: none;
     }
-    .filters-panel::details-content {
+    .filters-panel:not(.map-page *)::details-content {
       content-visibility: visible;
       display: block;
     }
@@ -1166,6 +1307,32 @@ altcha-widget {
   }
   .catalogue .card-list {
     grid-template-columns: repeat(2, 1fr);
+  }
+  /* The map page: the filters and the list left, the map right (P3i). */
+  .map-page {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-areas:
+      "filters map"
+      "list map";
+    gap: var(--space-4) var(--space-5);
+    align-items: start;
+  }
+  .map-page__filters {
+    grid-area: filters;
+  }
+  .map-page__map {
+    grid-area: map;
+  }
+  .map-page__list {
+    grid-area: list;
+  }
+  .map-page .card-list,
+  .map-page .filters-panel__body {
+    grid-template-columns: 1fr;
+  }
+  .map-page .map-region__canvas {
+    height: min(42.5rem, calc(100dvh - var(--header-height) - var(--space-5) - var(--space-4)));
   }
 }
 

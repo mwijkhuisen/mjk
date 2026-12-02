@@ -4,7 +4,16 @@
 // origins: the worker is a same-origin module URL (no blob:, Waterheight ADR-0016), glyphs and
 // sprites are under /map/, the tiles come from media.<domain> through the pmtiles protocol.
 import { NL_BOX } from '@mjk/contracts';
-import { addProtocol, Map as MapLibreMap, type MapOptions, NavigationControl, setWorkerUrl } from 'maplibre-gl';
+import {
+  AttributionControl,
+  addProtocol,
+  type ControlPosition,
+  type IControl,
+  Map as MapLibreMap,
+  type MapOptions,
+  NavigationControl,
+  setWorkerUrl,
+} from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { Protocol } from 'pmtiles';
@@ -43,11 +52,22 @@ export interface CreatedMap {
 /**
  * A map in `container` with the basemap loaded (the `load` event). `labels` are MapLibre's own UI
  * strings in the page language. Rejects with a `MapError` when `current.json`, the style or the
- * basemap's tiles are unusable, and with an AbortError after `signal` aborts.
+ * basemap's tiles are unusable, and with an AbortError after `signal` aborts. `view` opens the map
+ * there instead of on the whole Netherlands.
  */
 export async function createMap(
   container: HTMLElement,
-  { lang, labels, signal }: { lang: Locale; labels: Record<string, string>; signal: AbortSignal },
+  {
+    lang,
+    labels,
+    signal,
+    view,
+  }: {
+    lang: Locale;
+    labels: Record<string, string>;
+    signal: AbortSignal;
+    view?: { center: [number, number]; zoom: number };
+  },
 ): Promise<CreatedMap> {
   setWorkerUrl(workerUrl);
   const media = mediaOrigin(location.hostname);
@@ -68,12 +88,13 @@ export async function createMap(
     map = new MapLibreMap({
       container,
       style: resolveStyle(style, pointer.file, location.origin, media) as unknown as Style,
-      bounds: NL_BOUNDS,
-      fitBoundsOptions: { padding: 16 },
+      ...(view === undefined
+        ? { bounds: NL_BOUNDS, fitBoundsOptions: { padding: 16 } }
+        : { center: view.center, zoom: view.zoom }),
       maxBounds: MAX_BOUNDS,
       maxPitch: 0,
       dragRotate: false,
-      attributionControl: { compact: true },
+      attributionControl: false,
       locale: labels,
       ...(prefersReducedMotion() ? { fadeDuration: 0 } : {}),
     });
@@ -83,12 +104,26 @@ export async function createMap(
     map.on('error', () => {});
     map.touchZoomRotate.disableRotation();
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
+    // Top-left: the bottom corners belong to the museum card and the legend.
+    map.addControl(new AttributionControl({ compact: true }), 'top-left');
     await loaded(map, signal);
     return { map, dispose };
   } catch (err) {
     dispose();
     throw err;
   }
+}
+
+/**
+ * An empty control group in a corner of the map (the zoom buttons' look) for the page to fill, with React's
+ * portal (near me's button). Lives here because the entry's own chunks never name the library's classes.
+ */
+export function addControlSlot(map: MapLibreMap, position: ControlPosition): { element: HTMLElement; remove(): void } {
+  const element = document.createElement('div');
+  element.className = 'maplibregl-ctrl maplibregl-ctrl-group';
+  const control: IControl = { onAdd: () => element, onRemove: () => element.remove() };
+  map.addControl(control, position);
+  return { element, remove: () => map.removeControl(control) };
 }
 
 /** Resolves on `load`; rejects when the basemap's source (not one tile) fails first, or on abort. */

@@ -52,6 +52,19 @@ P3h (the passport, wishlist and profile in the new design; issue #68) built:
 - the progress card and `ProvinceGrid`, the saving per year with its breakdown and note (`Savings`, `signedMoney`: U+2212, never a negative into `Intl`) and `PublicSavings`;
 - the passport, wishlist (`GET /me/museums?wishlist=yes&sort=name`, P3f's cards, "Ik ben hier geweest" through `logVisit`), empty passport and profile pages in the boards' order.
 
+P3i (the map in the new design; issue #69) built:
+- **`museum=<slug>` on the map route:**
+  - `Route.museum`: kept only when slug-shaped, never sent to the API, left out of the canonical and hreflang URLs;
+  - dropped by every list link, the filter form's `action` included (`MuseumFilters.tsx`);
+  - linked from the museum page's "Bekijk op de kaart" when the museum has coordinates.
+- **The museum view:** the map opens at zoom 13 on that museum with its card open (`createMap`'s `view` option), with no focus move, panned once above the card.
+- **`pickHit`:** a marker within 22 px of its centre, a cluster within max(radius, 22 px), the nearest wins; `CLUSTER_RADII` feeds both the paint and the hit rule.
+- **`MapCard` and `MapLegend`** (`components/map/MuseumMap.tsx`):
+  - the card overlays the map's bottom edge in `.map-frame`;
+  - the legend is always shown, five SVG shapes in `--color-map-*` through classes, with the new `--color-map-ink` for its text.
+- **Controls:** the attribution sits top-left at 44 px. Near me is one hook (`useNearMe`) behind two buttons: the page's and the map's control (`addControlSlot` in `createMap.ts` plus a React portal).
+- **Page:** `.map-page` puts the list left and the map right from 64rem, and the filters stay collapsed on this page.
+
 Later commands below arrive with their phases. An added passkey sends a fixed notice to the account's address (`mail_notice` with `notice: passkey_added`, owner 2026-11-27). The "confirm it's you" panel offers re-authentication with one of the member's own passkeys (`POST /auth/passkey/reauth/options|verify`: the member's credentials only, a session-bound challenge, a new session for the same member).
 
 ## Commands
@@ -328,3 +341,10 @@ Proven in P3h (the passport):
 - **A new key in `app_user.settings` breaks an image rollback:** `settingsOf` parses the stored jsonb with a `strictObject`, so an older image reads every member who saved settings after the key arrived as all-defaults (the UI shows "private" while `pub_visit_log` still publishes, and the next save overwrites the real values), and a rollback never runs `down`. A new setting is a column on `app_user` (`savings_public`), merged into `Settings` by `settingsOf(stored, column)`, and `PATCH /me` writes it to the column (`storedSettings` drops it from the jsonb).
 - **A public money figure is computed in SQL:** `GET /users/:handle` runs in-process as `mjk_ssr`, which reads only `pub_*` objects, so the TypeScript `savingsOf` cannot serve the profile. `pub_savings_of` repeats its rules (an explicit `sum(…) FILTER`, the Amsterdam dates, the 18-month clamp of `date - interval`, which matches Temporal's), and `public-savings.int.test.ts` pins the two together on named cases. A change to `savingsOf` or `CARD_PRICE_CENTS` is a new migration.
 - **The Edit tool trims trailing whitespace of `new_string`:** an `old_string` that ends in a space loses it in the file (`'….sql':'…'` in `test/migrations.test.ts`); Biome's diff shows it.
+
+Proven in P3i (the map):
+
+- **No entry chunk may name the library's classes:** `build.test.ts` fails when a chunk the entry imports contains "maplibre", `maplibregl-ctrl` included. So the near-me control's container (`addControlSlot`) is made in `createMap.ts`; `MuseumMap` reaches it through the same dynamic import and fills it with a React portal.
+- **`map.panBy([0, +d])` moves the content up by d:** a positive y lifts the marker. That is how a `?museum=` marker clears the card on a phone; `map.spec.ts` asserts it lies above the card's top. Never use the map's persistent `padding` for this, which shifts every later `easeTo` (near me).
+- **`targetsIn` skips a link whose parent also holds other text** (the card's "Bekijk het museum" beside its heading): `map-layout.spec.ts` measures that link's box itself.
+- **A subset of e2e specs ends `stack.sh` with "the mail sink holds no code":** the auth-log check needs a sign-in code that only the full spec set mails. Judge a subset by its Playwright summary and the near-me log line, and the phase by a full run.

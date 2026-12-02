@@ -101,6 +101,21 @@ const ROUTES = (locale: Locale): Route[] => [
   { page: 'shell', locale, app: 'passport' },
 ];
 
+describe('the map with a museum entry (P3i)', () => {
+  it.each([
+    ['', ''],
+    ['mk=participating', 'mk=participating'],
+  ])('has the canonical and alternates of the map without it (%j)', (query) => {
+    const plain: Route = { page: 'map', locale: 'nl', query };
+    const entry: Route = { ...plain, museum: 'x' } as Route;
+    const a = inLocaleOf('nl', () => headOf(plain, dataFor(FULL), CONFIG));
+    const b = inLocaleOf('nl', () => headOf(entry, dataFor(FULL), CONFIG));
+    expect(b.canonical).toBe(a.canonical);
+    expect(b.alternates).toEqual(a.alternates);
+    expect(b.canonical).not.toContain('museum=');
+  });
+});
+
 describe('headOf', () => {
   for (const locale of ['nl', 'en'] as const) {
     it.each(ROUTES(locale))(`$page in ${locale}: canonical, alternates, description`, (route) => {
