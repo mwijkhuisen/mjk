@@ -100,6 +100,21 @@ test('@passport-layout the passport, the wishlist and the profile fit at 390 and
   await expect(cards.first().getByRole('link', { name: t('marks_visit_review') })).toBeVisible();
   await expect(page.getByRole('button', { name: t('marks_visit_one') })).toHaveCount(2);
 
+  // P3j: the home page, in-page: the member's block after hydration (four visits now, three on the wishlist), the
+  // visitor's passport preview hidden by html[data-member].
+  await page.locator('.masthead__home').click();
+  await expect(page).toHaveURL(/^https:\/\/mjk\.test\/$/);
+  const member = page.locator('.home-member');
+  await expect(
+    member.getByRole('heading', { name: t('home_greeting').replace('{name}', `E2E Layout ${browserName}`) }),
+  ).toBeVisible();
+  await expect(member.locator('.progress-card')).toBeVisible();
+  await expect(member.locator('.last-stamps__item')).toHaveCount(4);
+  await expect(member.getByRole('link', { name: t('home_wishlist_all').replace('{n}', '3') })).toBeVisible();
+  await expect(member.locator('.museum-card')).toHaveCount(1);
+  await expect(page.locator('.home-pitch')).toBeHidden();
+  await expectFits(page, 'main', 'the home page, signed in');
+
   // The profile, signed out: the saving, the badges and the stamps after the progress; the log and the wishlist last.
   await context.clearCookies();
   await page.goto(`/u/${handle}`);

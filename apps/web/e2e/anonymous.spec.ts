@@ -5,7 +5,7 @@ import { normalMuseum } from './helpers.ts';
 // needs no banner. A request to any host but <domain> and media.<domain> fails every spec (fixtures.ts).
 test('an anonymous visit sets no cookie and no local storage', async ({ page, request }) => {
   const museum = await normalMuseum(request);
-  for (const path of ['/', '/musea', `/musea/${museum.slug}`, '/privacy', '/en/terms', '/inloggen']) {
+  for (const path of ['/', '/musea', `/musea/${museum.slug}`, '/privacy', '/en/terms', '/over', '/inloggen']) {
     await page.goto(path);
     await expect(page.locator('main')).toBeVisible();
   }
@@ -36,4 +36,20 @@ test('a page is the same for an anonymous and a credentialed request', async ({ 
     }
     expect(compared, `${path}: an anonymous answer that held still for one credentialed request`).toBe(true);
   }
+});
+
+// P3j (A§15.1): the home page is one document for everyone, and a visitor without the member hint makes no api
+// request from it: the public data comes in the page's mjk-state, and the member's block never starts.
+test('the home page asks the api nothing without the member hint', async ({ page }) => {
+  const api: string[] = [];
+  page.on('request', (req) => {
+    if (new URL(req.url()).pathname.startsWith('/api/')) api.push(req.url());
+  });
+  await page.goto('/');
+  await page.waitForFunction(() =>
+    Object.keys(document.getElementById('app') ?? {}).some((k) => k.startsWith('__reactContainer')),
+  );
+  await page.waitForLoadState('networkidle');
+  expect(api).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.hasAttribute('data-member'))).toBe(false);
 });

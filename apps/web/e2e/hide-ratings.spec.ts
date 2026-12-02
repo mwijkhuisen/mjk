@@ -116,6 +116,7 @@ test('every page folds an unvisited museum (the first paint included), unfolds a
     `/reviews/${r3Review}`,
     '/musea?min_rating=1',
     '/u/seed_reviewer_4', // reviewed R3 only
+    '/', // P3j: the recent reviews, R3's and two of R2's
   ];
   const visited = [`/musea/${R2}`, `/musea/${R2}/reviews`, `/reviews/${r2Review}`];
 
@@ -160,6 +161,18 @@ test('every page folds an unvisited museum (the first paint included), unfolds a
   await page.goto(`/musea/${R3}`);
   await expect(page.locator('.score-summary .fold-show')).toBeVisible();
   await expect(page.locator('.score-summary .fold-body')).toBeHidden();
+
+  // The home page's recent reviews (P3j): R2's two open, R3's folded. The member's block has loaded before the next
+  // full load (a cut fetch is a WebKit console error).
+  await page.goto('/');
+  await expect(page.locator('.home-member')).toBeVisible();
+  const homeCard = (slug: string) =>
+    page.locator('.home-reviews .review-card').filter({ has: page.locator(`a[href="/musea/${slug}"]`) });
+  await expect(homeCard(R2)).toHaveCount(2);
+  for (const body of await homeCard(R2).locator('.fold-body').all()) await expect(body).toBeVisible();
+  await expect(homeCard(R3).locator('.fold-body')).toBeHidden();
+  await expect(homeCard(R3).locator('.fold-show')).toBeVisible();
+  await page.waitForLoadState('networkidle');
 
   // The profile list spans museums: each card has its own fold (seed_reviewer_1 reviewed R1 and R2).
   await page.goto('/u/seed_reviewer_1');
