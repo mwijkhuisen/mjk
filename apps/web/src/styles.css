@@ -1856,6 +1856,18 @@ html:not([data-member]) .my-review-slot {
 .passport-page .progress-card {
   height: auto;
 }
+.passport-page a:not(.button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+.profile-report a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+}
 .passport-empty > :last-child {
   margin-bottom: 0;
 }

@@ -48,10 +48,12 @@ export function PassportView({
         <section className="passport-empty stack" aria-labelledby="passport-empty-h">
           <h2 id="passport-empty-h">{m.passport_empty_h()}</h2>
           <p>{m.passport_empty_text()}</p>
-          <p className="cluster">
+          <p>
             <Link className="button" href={welcome}>
               {m.passport_empty_tick()}
             </Link>
+          </p>
+          <p>
             <Link href={`${welcome}#import`}>{m.passport_empty_import()}</Link>
           </p>
         </section>

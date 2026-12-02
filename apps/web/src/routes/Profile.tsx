@@ -112,7 +112,7 @@ export function Profile({ route }: { route: Extract<Route, { page: 'profile' }> 
           <p className="muted">
             @{profile.handle} · {m.profile_member_since({ month: formatMonth(`${profile.member_since}-01`, locale) })}
           </p>
-          <p>
+          <p className="profile-report">
             <ReportLink kind="profile" id={profile.handle} locale={locale} />
           </p>
         </div>
