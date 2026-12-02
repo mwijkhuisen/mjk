@@ -1553,6 +1553,93 @@ html[data-hide-ratings] .fold:not([data-open]) > .fold-show {
 .visit-stamp .visit-stamp__date--undated {
   fill: var(--color-text-muted);
 }
+/* the badge seal and the last stamps (P3h WP2): ink in currentcolor, earned = filled, open = dashed outline */
+.badge-ink--blue {
+  color: var(--color-ink-blue);
+}
+.badge-ink--red {
+  color: var(--color-ink-red);
+}
+.badge-ink--plum {
+  color: var(--color-ink-plum);
+}
+.badge-ink--ochre {
+  color: var(--color-ink-ochre);
+}
+.badge-ink--teal {
+  color: var(--color-ink-teal);
+}
+.badge-ink--violet {
+  color: var(--color-ink-violet);
+}
+.badge-seal {
+  display: block;
+  flex: none;
+  height: 76px;
+  width: 76px;
+}
+.badge-seal .badge-seal__shape {
+  fill: currentcolor;
+  stroke: none;
+}
+.badge-seal .badge-seal__ring {
+  fill: none;
+  stroke: var(--color-bg);
+}
+.badge-seal .badge-seal__outline {
+  fill: none;
+  stroke: var(--color-border-strong);
+}
+.badge-seal .badge-seal__text {
+  fill: var(--color-bg);
+  font-family: inherit;
+}
+.badge-seal--open .badge-seal__text {
+  fill: var(--color-border-strong);
+}
+.badges__list,
+.last-stamps__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4, 1rem);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.badges__item {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  text-align: center;
+  width: 7rem;
+}
+.badges__state,
+.badges__date,
+.last-stamps__meta {
+  color: var(--color-text-muted);
+}
+.badges__name {
+  font-weight: 700;
+}
+.last-stamps__list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.last-stamps__item {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  text-align: center;
+}
+.last-stamps__name a,
+.last-stamps__all {
+  align-items: center;
+  display: inline-flex;
+  min-height: var(--tap);
+}
 .place__other {
   fill: none;
   fill-rule: evenodd;
