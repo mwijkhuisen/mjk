@@ -150,6 +150,13 @@ function DateNoteForm({
   );
 }
 
+/** The one-step visit (P3g, shared with the wishlist): one `POST /me/visits` with no date, then the museum counts as visited. */
+export async function logVisit(museumId: string): Promise<Visit> {
+  const visit = await sendJson('POST', '/api/v1/me/visits', { museum_id: museumId, visited_on: null }, Visit);
+  markVisited(museumId);
+  return visit;
+}
+
 /** What the panel shows of the visit that was just logged. */
 type Panel = { id: string; visitedOn: string | null; note: string | null };
 
@@ -182,7 +189,6 @@ export function VisitActions({ museum, locale }: { museum: MuseumDetail; locale:
   }, [back]);
 
   const logged = (visit: Visit) => {
-    markVisited(museum.id);
     offerReview(visit.id);
     setPanel({ id: visit.id, visitedOn: visit.visited_on, note: visit.note });
     setForm('none');
@@ -193,7 +199,7 @@ export function VisitActions({ museum, locale }: { museum: MuseumDetail; locale:
     setBusy(true);
     setFailed(null);
     try {
-      logged(await sendJson('POST', '/api/v1/me/visits', { museum_id: museum.id, visited_on: null }, Visit));
+      logged(await logVisit(museum.id));
     } catch (error) {
       // The marks were stale (another tab logged an undated visit): the date-and-note form takes over.
       if (error instanceof ApiError && error.status === 409) {
@@ -206,7 +212,9 @@ export function VisitActions({ museum, locale }: { museum: MuseumDetail; locale:
   };
   const logAgain = async (date: string | null, note: string | null) => {
     const body = VisitCreate.parse({ museum_id: museum.id, visited_on: date, note });
-    logged(await sendJson('POST', '/api/v1/me/visits', body, Visit));
+    const visit = await sendJson('POST', '/api/v1/me/visits', body, Visit);
+    markVisited(museum.id);
+    logged(visit);
   };
   const change = async (date: string | null, note: string | null) => {
     if (panel === null) return;

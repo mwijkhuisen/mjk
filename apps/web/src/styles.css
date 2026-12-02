@@ -1843,3 +1843,57 @@ html:not([data-member]) .my-review-slot {
 .visit-form {
   max-width: 32rem;
 }
+
+/* the passport and the wishlist in the new design (P3h) */
+.passport-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+.passport-page > :last-child {
+  margin-bottom: 0;
+}
+.passport-page .progress-card {
+  height: auto;
+}
+.passport-empty > :last-child {
+  margin-bottom: 0;
+}
+.wishlist-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.wishlist-item > .card {
+  flex: 1;
+}
+.wishlist-visit {
+  min-height: var(--tap);
+}
+.wishlist-visit > [role="status"] {
+  max-width: var(--measure);
+}
+@media (min-width: 64rem) {
+  .passport-page {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-5);
+    align-items: start;
+  }
+  .passport-page > * {
+    grid-column: 1 / -1;
+  }
+  .passport-page > .passport-page__progress {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .passport-page > .passport-page__savings {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .passport-page .province-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .passport-page .last-stamps__list {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
