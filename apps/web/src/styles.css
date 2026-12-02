@@ -2008,3 +2008,47 @@ html:not([data-member]) .my-review-slot {
   background: var(--color-surface-sunken);
   border-radius: var(--radius);
 }
+
+/* P3j: home */
+.home-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+html[data-member] .home-pitch {
+  display: none;
+}
+.home-pitch__stamps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-4);
+}
+.home-reviews__list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.home-reviews .review-body {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
+.home-provinces {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1) var(--space-4);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+@media (min-width: 64rem) {
+  .home-reviews__list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .home-provinces {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

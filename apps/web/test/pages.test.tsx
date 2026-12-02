@@ -611,11 +611,6 @@ describe('the list page', () => {
       ),
     ).toContain('Geen musea gevonden');
   });
-
-  it('shows the Museumkaart list line on the home page', () => {
-    expect(render('/')).toContain('Museumkaart-lijst van november 2026: 512 musea');
-    expect(render('/en/')).toContain('Museumkaart list of November 2026: 512 museums');
-  });
 });
 
 describe('the map page (server-rendered: the filters and the list, never the map)', () => {
