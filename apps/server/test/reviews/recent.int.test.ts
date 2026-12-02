@@ -6,9 +6,9 @@ import { openMuseum, reviewsApp } from './app.ts';
 import { memberWithReview } from './fixtures.ts';
 
 // P3j WP1 (criterion 1): GET /reviews/recent and pub_recent_reviews(). The three newest visible reviews of active,
-// unrestricted members on a visible museum, each at least 24 hours old (owner Q1, Q2b), the same bytes from the api
-// and from the ssr's in-process app. This file owns its database, so "the newest three" counts only its own rows;
-// the cases run in order and build on each other.
+// unrestricted members on a visible museum, each at least 24 hours past its writing or last edit (owner Q1, Q2b),
+// the same bytes from the api and from the ssr's in-process app. This file owns its database, so "the newest three"
+// counts only its own rows; the cases run in order and build on each other.
 
 let p: PassportDb;
 let t: ReturnType<typeof reviewsApp>;
@@ -103,6 +103,21 @@ describe('pub_recent_reviews', () => {
       const list = ReviewList.parse(await (await t.call(`/museums/${item.museum.slug}/reviews`)).json());
       expect(list.items.find((r) => r.id === item.id)).toEqual(item);
     }
+  });
+
+  it('counts the 24 hours from the last edit: edited an hour ago it is absent, 25 hours ago it is back', async () => {
+    const before = await recentIds();
+    const r = await eligible();
+    await age(r.reviewId, 30);
+    const edited = (hours: number) =>
+      p.owner.query(`UPDATE review SET edited_at = now() - make_interval(hours => $2) WHERE id = $1`, [
+        r.reviewId,
+        hours,
+      ]);
+    await edited(1);
+    expect(await recentIds()).toEqual(before);
+    await edited(25);
+    expect(await recentIds()).toEqual([r.reviewId, ...before.slice(0, 2)]);
   });
 });
 
