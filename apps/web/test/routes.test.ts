@@ -51,6 +51,7 @@ describe('routeOf: the A§15.2 table', () => {
     ['/voorwaarden', '/en/terms', { page: 'legal', doc: 'terms' }],
     ['/contact', '/en/contact', { page: 'legal', doc: 'contact' }],
     ['/hoe-wij-reviews-controleren', '/en/how-we-check-reviews', { page: 'legal', doc: 'reviews' }],
+    ['/over', '/en/about', { page: 'legal', doc: 'about' }],
     ['/paspoort', '/en/passport', { page: 'shell', app: 'passport' }],
     ['/verlanglijst', '/en/wishlist', { page: 'shell', app: 'wishlist' }],
     ['/account', '/en/account', { page: 'shell', app: 'account' }],
@@ -276,7 +277,7 @@ describe('the report and appeal pages (P3c)', () => {
 
 describe('apiPathsOf', () => {
   it.each<[string, string[]]>([
-    ['/', ['/api/v1/provinces', '/api/v1/mk-list']],
+    ['/', ['/api/v1/provinces', '/api/v1/mk-list', '/api/v1/reviews/recent']],
     ['/musea', ['/api/v1/museums', '/api/v1/provinces']],
     ['/musea?province=NL-NH&q=x', ['/api/v1/museums?q=x&province=NL-NH', '/api/v1/provinces']],
     [
@@ -303,6 +304,7 @@ describe('apiPathsOf', () => {
     ],
     ['/en/map?q=x&cursor=abc&utm=1', ['/api/v1/museums?q=x&cursor=abc', '/api/v1/provinces']],
     ['/privacy', []],
+    ['/en/about', []],
     ['/inloggen', []],
   ])('%s needs %j', (path, expected) => {
     expect(apiPathsOf(route(path))).toEqual(expected);

@@ -61,6 +61,7 @@ export const pageKinds = (locale: Locale, slug: string): Record<string, string> 
     search: `${p('zoeken', 'search')}?q=museum`,
     map: p('kaart', 'map'),
     legal: p('privacy', 'privacy'),
+    about: p('over', 'about'),
     shell: p('paspoort', 'passport'),
   };
 };
@@ -276,6 +277,23 @@ export const publicContext = (browser: Browser) => browser.newContext({ baseURL:
 /** The guard's checks (fixtures.ts `watchPage`) on a page of a `publicContext`; call `check()` at the end of the test. */
 export const watchPublic = (page: Page, browserName: string, allowedConsole: RegExp[] = []) =>
   watchPage(page, { baseURL: PUBLIC_URL, webkit: browserName === 'webkit', allowedConsole });
+
+/**
+ * Signs in by email code on the sign-in card (P3j: one email field, found by its label): fills the address, waits for
+ * the ALTCHA, sends, reads the mailed code and verifies. `url` is the sign-in page (the admin host's root for an admin);
+ * the caller checks where it lands. Mails the address already had count as seen, so a second sign-in reads its own code.
+ */
+export async function signInWithCode(page: Page, request: APIRequestContext, email: string, url = '/inloggen') {
+  const mail = mailbox(request, email);
+  await page.goto(url);
+  await page.getByLabel(t('field_email'), { exact: true }).fill(email);
+  const send = page.getByRole('button', { name: t('action_send_code') });
+  await expect(send).toBeEnabled({ timeout: 30_000 }); // the ALTCHA proof of work has solved
+  await mail.reset();
+  await send.click();
+  await page.getByLabel(t('field_code')).fill(await mail.code());
+  await page.getByRole('button', { name: t('action_verify'), exact: true }).click();
+}
 
 /**
  * A new member through the invite (E2E_INVITE; 10 uses a stack): signs up with its own address, so no spec that

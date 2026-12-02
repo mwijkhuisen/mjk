@@ -149,6 +149,7 @@ const fake =
     if (path === '/api/v1/mk-list') return answer(200, mkList);
     if (path === '/api/v1/users/anna_b') return answer(200, profile);
     if (/\/reviews(\?limit=2)?$/.test(path)) return answer(200, reviewList());
+    if (path === '/api/v1/reviews/recent') return answer(200, { items: [review()] });
     if (path.startsWith('/api/v1/reviews/')) return answer(200, review());
     if (/^\/api\/v1\/museums\/[^/?]+$/.test(path)) return answer(200, detail);
     return answer(200, list);
@@ -163,6 +164,7 @@ const KINDS: Kind[] = [
   ['search', '/zoeken?q=haarlem', '/en/search?q=haarlem'],
   ['map', '/kaart?province=NL-NH', '/en/map'],
   ['legal', '/privacy', '/en/privacy'],
+  ['about', '/over', '/en/about'],
   ['shell', '/paspoort', '/en/passport'],
   ['signin', '/inloggen', '/en/sign-in'],
   ['account', '/account', '/en/account'],

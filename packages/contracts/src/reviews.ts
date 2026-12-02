@@ -139,3 +139,8 @@ export type PublicReview = z.infer<typeof PublicReview>;
 
 export const ReviewList = z.strictObject({ items: z.array(PublicReview).max(50), next_cursor: Cursor.nullable() });
 export type ReviewList = z.infer<typeof ReviewList>;
+
+/** The home page's recent reviews (P3j): active members only, each at least a day old, without photos. */
+export const RECENT_REVIEWS = 3;
+export const RecentReviews = z.strictObject({ items: z.array(PublicReview).max(RECENT_REVIEWS) });
+export type RecentReviews = z.infer<typeof RecentReviews>;

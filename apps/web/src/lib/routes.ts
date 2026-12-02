@@ -5,7 +5,7 @@ import { HANDLE_RE, type ProvinceCode, parseReportItem, SLUG_MAX, SLUG_RE } from
 // URL only (ADR-0013).
 
 export type Locale = 'nl' | 'en';
-export type LegalDoc = 'privacy' | 'terms' | 'contact' | 'reviews';
+export type LegalDoc = 'privacy' | 'terms' | 'contact' | 'reviews' | 'about';
 export type ShellApp = 'passport' | 'wishlist' | 'account' | 'signin' | 'welcome';
 
 /** Province slugs from the Dutch name in both languages (owner, Q4). */
@@ -67,6 +67,7 @@ const LEGAL: Record<LegalDoc, Record<Locale, string>> = {
   terms: { nl: 'voorwaarden', en: 'terms' },
   contact: { nl: 'contact', en: 'contact' },
   reviews: { nl: 'hoe-wij-reviews-controleren', en: 'how-we-check-reviews' },
+  about: { nl: 'over', en: 'about' },
 };
 
 const SHELL: Record<ShellApp, Record<Locale, string>> = {
@@ -247,6 +248,8 @@ export const apiPath = {
   review: (id: string) => `/api/v1/reviews/${id}`,
   /** A member's public reviews, newest first (P3a). */
   userReviews: (handle: string) => `/api/v1/users/${handle}/reviews`,
+  /** The home page's three newest reviews of active members, each at least a day old (P3j). */
+  recentReviews: '/api/v1/reviews/recent',
 };
 
 /** The province list query: the province first, then the kept parameters. */
@@ -260,7 +263,7 @@ export function provinceQuery(route: Extract<Route, { page: 'province' }>): stri
 export function apiPathsOf(route: Route): readonly string[] {
   switch (route.page) {
     case 'home':
-      return [apiPath.provinces, apiPath.mkList];
+      return [apiPath.provinces, apiPath.mkList, apiPath.recentReviews];
     case 'museums':
     case 'map':
       return [apiPath.museums(route.query), apiPath.provinces];

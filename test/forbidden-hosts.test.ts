@@ -52,14 +52,14 @@ const ALLOWED: readonly Allowed[] = [
   {
     path: 'apps/web/messages/nl.json',
     pattern: 'museum.nl',
-    count: 1,
-    why: 'the label of the link-out row on the museum page',
+    count: 3,
+    why: 'the label of the link-out row on the museum page, and two plain-text mentions on the Over page (P3j: we copy nothing from it; the card, hours and exhibitions live there)',
   },
   {
     path: 'apps/web/messages/en.json',
     pattern: 'museum.nl',
-    count: 1,
-    why: 'the label of the link-out row on the museum page',
+    count: 3,
+    why: 'the label of the link-out row on the museum page, and two plain-text mentions on the Over page (P3j: we copy nothing from it; the card, hours and exhibitions live there)',
   },
   {
     path: 'apps/server/test/passport/import/csv.test.ts',

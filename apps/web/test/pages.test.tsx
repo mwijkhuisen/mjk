@@ -105,6 +105,7 @@ function seed(
     else if (path.endsWith('/reviews?limit=2'))
       data.set(path, latest); // the museum page's two newest
     else if (path.endsWith('/reviews')) data.set(path, path.startsWith('/api/v1/users/') ? userReviews : reviewList());
+    else if (path === apiPath.recentReviews) data.set(path, { items: [review()] });
     else if (path.startsWith('/api/v1/reviews/')) data.set(path, review());
     else if (path.startsWith('/api/v1/museums/')) data.set(path, museum);
     else if (path.startsWith('/api/v1/users/')) data.set(path, profile);
@@ -154,6 +155,7 @@ const PATHS = [
   '/voorwaarden',
   '/contact',
   '/hoe-wij-reviews-controleren',
+  '/over',
   '/paspoort',
   '/inloggen',
   '/account',
@@ -176,6 +178,7 @@ const EN_PATHS = [
   '/en/terms',
   '/en/contact',
   '/en/how-we-check-reviews',
+  '/en/about',
   '/en/passport',
   '/en/sign-in',
   '/en/account',

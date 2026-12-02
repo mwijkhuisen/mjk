@@ -98,6 +98,7 @@ const ROUTES = (locale: Locale): Route[] => [
   { page: 'search', locale, query: 'q=rijks' },
   { page: 'map', locale, query: '' },
   { page: 'legal', locale, doc: 'privacy' },
+  { page: 'legal', locale, doc: 'about' },
   { page: 'shell', locale, app: 'passport' },
 ];
 
