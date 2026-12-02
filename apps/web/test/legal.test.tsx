@@ -112,8 +112,15 @@ describe.each([
   it('names the opt-in public net saving (P3h): off by default, the net only, and what it can give away', () => {
     const section = html.match(/<section id="purposes".*?<\/section>/)?.[0] ?? '';
     const words = {
-      nl: ['netto besparing', 'standaard uit', 'boven nul', '24 uur', 'kaart tot 19 jaar'],
-      en: ['net saving', 'off by default', 'above zero', '24 hours', 'under-19 card'],
+      nl: [
+        'netto besparing',
+        'standaard uit',
+        'ook je bezoekenlijst openbaar',
+        'boven nul',
+        '24 uur',
+        'kaart tot 19 jaar',
+      ],
+      en: ['net saving', 'off by default', 'visit list is public too', 'above zero', '24 hours', 'under-19 card'],
     }[locale];
     for (const w of words) expect(section, w).toContain(w);
   });

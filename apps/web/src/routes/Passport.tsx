@@ -1,4 +1,4 @@
-import { MeProgress } from '@mjk/contracts';
+import { MeProgress, type MeUser } from '@mjk/contracts';
 import { Loading } from '../components/layout/Layout.tsx';
 import { BadgeSection } from '../components/passport/Badge.tsx';
 import { LastStamps, stampsOfMe } from '../components/passport/LastStamps.tsx';
@@ -6,7 +6,6 @@ import { LoadFailed, MemberPage, useJson } from '../components/passport/MemberPa
 import { ProgressSummary, ProvinceGrid } from '../components/passport/ProgressSummary.tsx';
 import { Savings } from '../components/passport/Savings.tsx';
 import { VisitLog } from '../components/passport/VisitLog.tsx';
-import { useMe } from '../lib/me.ts';
 import { Link } from '../lib/router.tsx';
 import { type Locale, pathOf, type Route } from '../lib/routes.ts';
 import { m } from '../paraglide/messages.js';
@@ -18,7 +17,7 @@ import { m } from '../paraglide/messages.js';
 export function Passport({ route }: { route: Extract<Route, { page: 'shell' }> }) {
   return (
     <MemberPage route={route} title={m.page_passport()}>
-      <PassportBody route={route} />
+      {(user) => <PassportBody route={route} user={user} />}
     </MemberPage>
   );
 }
@@ -32,7 +31,7 @@ export function PassportView({
 }: {
   data: MeProgress;
   locale: Locale;
-  /** The member's profile shows the net saving (`settings.savings_public`). */
+  /** The member's profile shows the net saving: `settings.savings_public` with a public visit log. */
   shared: boolean;
   onChanged: () => void;
 }) {
@@ -86,14 +85,12 @@ export function PassportView({
   );
 }
 
-function PassportBody({ route }: { route: Extract<Route, { page: 'shell' }> }) {
+function PassportBody({ route, user }: { route: Extract<Route, { page: 'shell' }>; user: MeUser }) {
   const { locale } = route;
   const { data, failed, reload } = useJson('/api/v1/me/progress', MeProgress);
-  // The saving's note depends on the member's switch: wait for it so the page never says "only you" for a moment.
-  const { me, failed: meFailed } = useMe();
   if (failed) return <LoadFailed onRetry={reload} />;
-  if (data === undefined || (me === undefined && !meFailed)) return <Loading />;
-  return (
-    <PassportView data={data} locale={locale} shared={me?.user?.settings.savings_public === true} onChanged={reload} />
-  );
+  if (data === undefined) return <Loading />;
+  // The profile shows the saving only while the visit log is public too (pub_savings_of).
+  const shared = user.settings.savings_public && user.settings.visits_visibility === 'public';
+  return <PassportView data={data} locale={locale} shared={shared} onChanged={reload} />;
 }

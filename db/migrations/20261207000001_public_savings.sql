@@ -27,8 +27,10 @@ REVOKE ALL ON FUNCTION public.mjk_card_price_cents(integer, text) FROM PUBLIC;
 
 -- The public net saving per year (owner Q1): only for an active, unrestricted member who turned it on, only the
 -- years whose net is above zero (a negative net would show the card price, and so the card type), never the gross,
--- a price or a museum. The rules are savingsOf's (apps/server/src/passport/savings.ts), on the visits the public
--- log shows (logged at least 24 hours ago, P2c; a visible museum):
+-- a price or a museum; and only while the member's visit log is public too: the figure moves with every public
+-- price, status or date change of a museum, so with a private log its changes over time would tell which museums
+-- were visited. The rules are savingsOf's (apps/server/src/passport/savings.ts), on the visits the public log shows
+-- (logged at least 24 hours ago, P2c; a visible museum):
 --  - a dated visit counts when its museum is `participating` or `left` and the visit lies in [mk_since, mk_until]
 --    (a null end is open), its adult price is known and was verified within 18 months of today, both dates in
 --    Europe/Amsterdam (Q8);
@@ -52,6 +54,7 @@ WITH member AS (
      AND u.status = 'active'
      AND u.profile_restricted_at IS NULL
      AND u.savings_public
+     AND u.settings -> 'visits_visibility' = '"public"'::pg_catalog.jsonb
 ),
 per_year AS (
   SELECT pg_catalog.date_part('year', v.visited_on)::integer AS year,

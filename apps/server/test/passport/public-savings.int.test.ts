@@ -81,8 +81,13 @@ const museum = async (c: Curated) => {
   await curate(m.id, c);
   return m.id;
 };
+/** The switch, with a public visit log: pub_savings_of answers only while both are on (the review's S-M1). */
 const setFlag = (userId: string, on: boolean) =>
-  p.owner.query('UPDATE app_user SET savings_public = $2 WHERE id = $1', [userId, on]);
+  p.owner.query(
+    `UPDATE app_user SET savings_public = $2, settings = settings || '{"visits_visibility": "public"}'::jsonb
+      WHERE id = $1`,
+    [userId, on],
+  );
 /** pub_savings_of as both logins: they must agree. */
 async function pub(handle: string): Promise<unknown[]> {
   const [a, s] = [
@@ -193,6 +198,26 @@ describe('pub_savings_of (owner Q1)', () => {
     expect(await pub('nobody_here')).toEqual([]);
   });
 
+  it('answers nothing while the visit log is private, the switch on: no function row, no key, no state', async () => {
+    const u = await p.newMember();
+    await setFlag(u.id, true);
+    await p.addVisit(u.id, await museum({ cents: 9000, verified: FRESH }), { on: '2026-05-01', ageHours: 48 });
+    expect(await pub(u.handle)).toEqual([{ year: 2026, net_cents: 1500 }]);
+    await p.owner.query(
+      `UPDATE app_user SET settings = settings || '{"visits_visibility": "private"}'::jsonb WHERE id = $1`,
+      [u.id],
+    );
+    expect((await p.owner.query('SELECT savings_public FROM app_user WHERE id = $1', [u.id])).rows).toEqual([
+      { savings_public: true },
+    ]);
+    expect(await pub(u.handle)).toEqual([]);
+    const got = await profile(u.handle);
+    expect('savings' in got.body).toBe(false);
+    expect(got.text).not.toContain('savings');
+    const shown = await page(u.handle);
+    expect('savings' in shown.state).toBe(false);
+  });
+
   it('counts a visit only 24 hours after it was logged (P2c), and a visible museum only', async () => {
     const u = await p.newMember();
     await setFlag(u.id, true);
@@ -284,6 +309,14 @@ describe('parity with savingsOf (the named cases)', () => {
     // savingsOf itself has the 2025 year (no card price) and the negative one: the function leaves both out
     expect((await memberSavings(p.db, adult.id, 'adult', TODAY)).map((y) => y.year)).toEqual([2026, 2025]);
     expect((await memberSavings(p.db, only.id, 'adult', TODAY))[0]?.net_cents).toBe(-7500);
+  });
+
+  it('clamps a month end the same way: 2027-08-31 minus 18 months is 2026-02-28 in SQL and in Temporal', async () => {
+    const { rows } = await p.owner.query<{ d: string }>(
+      "SELECT to_char(('2027-08-31'::date - interval '18 months')::date, 'YYYY-MM-DD') AS d",
+    );
+    expect(rows[0]?.d).toBe('2026-02-28');
+    expect(monthsBefore('2027-08-31', 18)).toBe('2026-02-28');
   });
 });
 

@@ -153,8 +153,9 @@ export function mountUsers(v1: ApiApp, deps: ApiDeps): void {
         progress: p.visits_public ? await publicProgress(db, handle) : null,
         visits: p.visits_public ? await visitPage(db, handle, first) : null,
         wishlist: p.wishlist_public ? await wishlistPage(db, handle, first) : null,
-        // The key is absent while the switch is off (never null), so the answer says nothing about it.
-        ...(p.savings_public ? { savings: await savingsOf(db, handle) } : {}),
+        // The key is absent while the switch is off or the visit log is private (never null), so the answer says
+        // nothing about either; pub_savings_of applies the same two conditions.
+        ...(p.savings_public && p.visits_public ? { savings: await savingsOf(db, handle) } : {}),
       },
       CACHE_PUBLIC,
     );
