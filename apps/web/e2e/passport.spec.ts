@@ -80,17 +80,20 @@ test('tick three museums, see the passport, publish the log, see the profile sig
   await expect(page.getByText(pattern('progress_list_date', { month: '\\S+ \\d{4}' })).first()).toBeVisible();
   // Two seeded visits, the saving's museum and the three just ticked.
   await expect(page.locator('.progress-figures > div').filter({ hasText: t('progress_all_time') })).toHaveText(
-    /ooit bezocht\s*6/,
+    new RegExp(`${t('progress_all_time').replace(/[.*+?^$()|[\]\\]/g, '\\$&')}\\s*6`),
   );
   await expect(page.getByRole('region', { name: t('savings_h'), exact: true })).toBeVisible();
 
-  // 4. /account: the visit log public, saved.
+  // 4. /account through the saving's share link, which lands on its section once the page has mounted it (the
+  // router waits for the hash's element): the visit log public, saved.
   const exportsLoaded = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/me/exports');
   await page
-    .getByRole('banner')
-    .getByRole('link', { name: t('nav_account') })
+    .getByRole('region', { name: t('savings_h'), exact: true })
+    .getByRole('link', { name: t('savings_share_link') })
     .click();
-  await expect(page).toHaveURL(/\/account$/);
+  await expect(page).toHaveURL(/\/account#account-passport$/);
+  await expect(page.getByRole('heading', { level: 2, name: t('settings_h') })).toBeInViewport();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
   const settings = page.getByRole('region', { name: t('settings_h') });
   await settings
     .getByRole('group', { name: t('settings_visits') })
