@@ -9,8 +9,10 @@ import { apiPath, type Locale, pathOf } from '../../lib/routes.ts';
 import { m } from '../../paraglide/messages.js';
 import { IconMapPin } from '../ui/icons.tsx';
 
-// Near me (A§15.3). Rendered only after hydration and only when the browser has a Geolocation API.
-// Nothing happens until the button is pressed. The position is rounded to 3 decimals before the
+// Near me (A§15.3). One hook, two buttons: `useNearMe` is the one code path, called once by the map page;
+// the page's button (`NearMe`) and the map's control (`MuseumMap`'s `locate`) both call its `press`.
+// Rendered only after hydration and only when the browser has a Geolocation API.
+// Nothing happens until a button is pressed. The position is rounded to 3 decimals before the
 // request, kept in no URL, history, storage, log or console, and dropped once the request is sent
 // (only the rounded values go to `onLocated`, which centres the map).
 //
@@ -29,14 +31,9 @@ type State =
   | { status: 'done'; items: NearList['items'] }
   | { status: 'error'; message: string };
 
-export function NearMe({
-  locale,
-  onLocated,
-}: {
-  locale: Locale;
-  /** The rounded position, to centre the map on when it is ready. */
-  onLocated: (lat: number, lon: number) => void;
-}) {
+export type NearMeValue = { available: boolean; state: State; press: () => void };
+
+export function useNearMe(onLocated: (lat: number, lon: number) => void): NearMeValue {
   const [available, setAvailable] = useState(false);
   const [state, setState] = useState<State>({ status: 'idle' });
   const abort = useRef<AbortController | null>(null);
@@ -48,8 +45,6 @@ export function NearMe({
     setAvailable('geolocation' in navigator);
     return () => abort.current?.abort();
   }, []);
-
-  if (!available) return null;
 
   const failed = (message: string) => setState({ status: 'error', message });
 
@@ -84,6 +79,13 @@ export function NearMe({
     );
   };
 
+  return { available, state, press };
+}
+
+export function NearMe({ near, locale }: { near: NearMeValue; locale: Locale }) {
+  const { available, state, press } = near;
+  if (!available) return null;
+
   const message =
     state.status === 'locating'
       ? m.near_locating()
@@ -92,7 +94,9 @@ export function NearMe({
         : state.status === 'done'
           ? state.items.length === 0
             ? m.near_empty()
-            : m.near_found({ count: formatCount(state.items.length, locale) })
+            : state.items.length === 1
+              ? m.near_found_one()
+              : m.near_found({ count: formatCount(state.items.length, locale) })
           : '';
 
   return (

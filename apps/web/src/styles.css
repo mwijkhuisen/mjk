@@ -971,9 +971,7 @@ altcha-widget {
 }
 .map-region__canvas {
   width: 100%;
-  height: 60vh;
-  min-height: 20rem;
-  max-height: 40rem;
+  height: 20rem;
   border: 2px solid var(--color-border-strong);
   border-radius: var(--radius);
   overflow: hidden;
@@ -1126,6 +1124,10 @@ altcha-widget {
 }
 .near-me__list li {
   padding: var(--space-1) 0;
+  border-top: 1px solid var(--color-border);
+}
+.near-me__list li:first-child {
+  border-top: 0;
 }
 .near-me__list a {
   display: inline-block;
@@ -1269,10 +1271,10 @@ altcha-widget {
   }
   /* The panel is always open: the summary goes and the content is forced visible. */
   @supports selector(::details-content) {
-    .filters-panel__button {
+    .filters-panel__button:not(.map-page *) {
       display: none;
     }
-    .filters-panel::details-content {
+    .filters-panel:not(.map-page *)::details-content {
       content-visibility: visible;
       display: block;
     }
@@ -1296,6 +1298,32 @@ altcha-widget {
   }
   .catalogue .card-list {
     grid-template-columns: repeat(2, 1fr);
+  }
+  /* The map page: the filters and the list left, the map right (P3i). */
+  .map-page {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-areas:
+      "filters map"
+      "list map";
+    gap: var(--space-4) var(--space-5);
+    align-items: start;
+  }
+  .map-page__filters {
+    grid-area: filters;
+  }
+  .map-page__map {
+    grid-area: map;
+  }
+  .map-page__list {
+    grid-area: list;
+  }
+  .map-page .card-list,
+  .map-page .filters-panel__body {
+    grid-template-columns: 1fr;
+  }
+  .map-page .map-region__canvas {
+    height: min(42.5rem, calc(100dvh - var(--header-height) - var(--space-5) - var(--space-4)));
   }
 }
 
