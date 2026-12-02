@@ -3,6 +3,7 @@ import {
   PhotoList,
   PhotoListQuery,
   PublicReview,
+  RecentReviews,
   ReviewIdParam,
   ReviewList,
   ReviewListQuery,
@@ -12,7 +13,7 @@ import type { Context } from 'hono';
 import { sql } from 'kysely';
 import { InvalidPhotoCursor, photosOfMuseum } from '../../media/public.ts';
 import { findRedirect } from '../../museums/detail.ts';
-import { InvalidReviewCursor, reviewById, reviewsOfMuseum } from '../../reviews/public.ts';
+import { InvalidReviewCursor, recentReviews, reviewById, reviewsOfMuseum } from '../../reviews/public.ts';
 import type { ApiApp, ApiDeps } from '../app.ts';
 import { CACHE_PUBLIC, CACHE_REDIRECT } from '../cache.ts';
 import { ApiError } from '../errors.ts';
@@ -20,14 +21,20 @@ import type { ApiEnv } from '../middleware/request.ts';
 import { parseParam, parseQuery } from '../query.ts';
 import { sendJson } from '../respond.ts';
 
-// The public review reads (A§14, P3a): one review and a museum's reviews, newest first, and (P3b) a museum's
-// published photos. The user's list is in
+// The public review reads (A§14, P3a): one review and a museum's reviews, newest first, (P3b) a museum's
+// published photos and (P3j) the home page's recent reviews. The user's list is in
 // users.ts, next to the rest of the profile. No session is read (the paths are outside the session
 // middleware's for a GET) and every query is one of the `pub_review*` functions, so the routes also run as
 // `mjk_ssr` on the ssr role's in-process app. A malformed id is a 404 before SQL (the 22P02 gotcha).
 
 export function mountReviewsPublic(v1: ApiApp, deps: ApiDeps): void {
   const { db } = deps;
+
+  // P3j: the home page's recent reviews. Before /reviews/:id, which would answer it a 404 (Hono's first match).
+  v1.get('/reviews/recent', async (c) => {
+    parseQuery(c, EmptyQuery);
+    return sendJson(c, RecentReviews, await recentReviews(db), CACHE_PUBLIC);
+  });
 
   v1.get('/reviews/:id', async (c) => {
     const id = ReviewIdParam.safeParse(c.req.param('id'));

@@ -42,6 +42,8 @@ beforeAll(async () => {
     rating: 4,
     body: HOSTILE_REVIEW,
   });
+  // P3j: a day old, so the home page's recent reviews show it too.
+  await p.owner.query(`UPDATE review SET created_at = now() - interval '25 hours' WHERE id = $1`, [reviewId]);
   await recomputeStats(p.worker);
   const bundle = await loadBundle();
   if (typeof bundle === 'string') throw new Error(`the web build is ${bundle}`);
