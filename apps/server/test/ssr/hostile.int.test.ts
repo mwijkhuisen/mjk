@@ -169,6 +169,9 @@ describe.each([
   ['single review nl', () => `/reviews/${reviewId}`, false],
   ['single review en', () => `/en/reviews/${reviewId}`, false],
   ['profile', '/u/hostile_rev', false],
+  // P3j: the home page's recent reviews (the review is a day old).
+  ['home nl', '/', false],
+  ['home en', '/en/', false],
 ] as const)('the hostile review on the %s page (P3a)', (_name, path, ld) => {
   let html: string;
   beforeAll(async () => {
