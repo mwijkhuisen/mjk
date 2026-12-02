@@ -2021,12 +2021,20 @@ html:not([data-member]) .my-review-slot {
 html[data-member] .home-pitch {
   display: none;
 }
-/* The member's block mounts after hydration: its slot keeps the room of a typical block (four or more stamps and
-   a wishlist; measured in e2e: 1,226 to 1,236 px at 390 px, 1,036 to 1,045 px at 1280), so the reviews below do
-   not jump. passport-layout.spec.ts fails when the block gets shorter than this. A visitor's empty slot has no
-   height and its margins collapse. */
-html[data-member] .home-member-slot {
+/* The member's block mounts after hydration, in one step once its reads have settled: until then its empty slot
+   keeps the room of a typical block (four or more stamps and a wishlist; measured in e2e: 1,226 to 1,236 px at
+   390 px, 1,036 to 1,045 px at 1280), so the reviews below do not jump. The room goes as soon as anything mounts
+   (:empty), and after 8 s regardless: a failed /me/marks keeps the hint but never mounts the block. The release is
+   no motion (0 s) and more specific than the reduced-motion reset. passport-layout.spec.ts fails when a typical
+   block gets shorter than the reserved room. A visitor's slot has no height. */
+html[data-member] .home-member-slot:empty {
   min-height: 76rem;
+  animation: home-member-slot-release 0s 8s forwards;
+}
+@keyframes home-member-slot-release {
+  to {
+    min-height: 0;
+  }
 }
 /* Near me sits in the actions row; its status and results take a full line under it (P3j code review M1). */
 .home-actions > #near-me {
@@ -2068,7 +2076,7 @@ html[data-member] .home-member-slot {
   padding: 0;
 }
 @media (min-width: 64rem) {
-  html[data-member] .home-member-slot {
+  html[data-member] .home-member-slot:empty {
     min-height: 64rem;
   }
   .home-reviews__list {

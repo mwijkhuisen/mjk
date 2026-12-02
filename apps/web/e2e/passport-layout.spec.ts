@@ -114,16 +114,27 @@ test('@passport-layout the passport, the wishlist and the profile fit at 390 and
   await expect(member.locator('.museum-card')).toHaveCount(1);
   await expect(page.locator('.home-pitch')).toBeHidden();
   await expectFits(page, 'main', 'the home page, signed in');
-  // The slot keeps the room of a typical block until it mounts (A§15.1): never more than this block, which has four
-  // stamps and a wishlist, so a member sees no gap; re-measure styles.css's min-height when this fails.
+  // The empty slot keeps the room of a typical block until it mounts (A§15.1): never more than this block, which has
+  // four stamps and a wishlist, so a member sees no gap; re-measure styles.css's min-height when this fails. Once the
+  // block is in, the slot reserves nothing (:empty), so a shorter block leaves no hole. An empty probe slot reads the room.
   for (const size of [PHONE, LAPTOP]) {
     await page.setViewportSize(size);
-    const room = await page.evaluate(() => ({
-      block: document.querySelector('.home-member')?.getBoundingClientRect().height ?? 0,
-      reserved: Number.parseFloat(getComputedStyle(document.querySelector('.home-member-slot') as Element).minHeight),
-    }));
+    const room = await page.evaluate(() => {
+      const slot = document.querySelector('.home-member-slot') as Element;
+      const probe = document.createElement('div');
+      probe.className = 'home-member-slot';
+      slot.after(probe);
+      const reserved = Number.parseFloat(getComputedStyle(probe).minHeight);
+      probe.remove();
+      return {
+        block: document.querySelector('.home-member')?.getBoundingClientRect().height ?? 0,
+        reserved,
+        mounted: getComputedStyle(slot).minHeight,
+      };
+    });
     expect(room.reserved, `the reserved room at ${size.width}`).toBeGreaterThan(0);
     expect(room.reserved, `the reserved room at ${size.width}`).toBeLessThanOrEqual(room.block);
+    expect(room.mounted, `the mounted slot at ${size.width}`).toBe('0px');
   }
 
   // The profile, signed out: the saving, the badges and the stamps after the progress; the log and the wishlist last.

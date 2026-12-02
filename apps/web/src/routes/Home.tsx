@@ -30,13 +30,26 @@ const SAMPLE_STAMPS = [
   { id: '00000000-0000-4000-8000-000000000003', visitedOn: null, province: 'NL-GE', category: 'science_technology' },
 ] as const;
 
-/** The member's block: greeting, progress, newest stamps and the next museum on the wishlist. A failed read shows nothing. */
+/**
+ * The member's block: greeting, progress, newest stamps and the next museum on the wishlist. It renders once every
+ * read has settled, so it fills its reserved slot in one step (A§15.1); a failed read leaves its part out, and a failed
+ * /me leaves only the way to the passport (the slot is then not empty, so its reserved room goes).
+ */
 function HomeMember({ locale, marks }: { locale: Locale; marks: MarkSets }) {
-  const { me } = useMe();
-  const progress = useJson('/api/v1/me/progress', MeProgress).data;
-  const next = useJson('/api/v1/me/museums?wishlist=yes&sort=name&limit=1', MuseumList).data;
-  if (me === undefined || me.user === null) return null;
-  const first = next?.items[0];
+  const { me, failed } = useMe();
+  const progressRead = useJson('/api/v1/me/progress', MeProgress);
+  const nextRead = useJson('/api/v1/me/museums?wishlist=yes&sort=name&limit=1', MuseumList);
+  const settled = (read: { data: unknown; failed: boolean }) => read.data !== undefined || read.failed;
+  if ((me === undefined && !failed) || !settled(progressRead) || !settled(nextRead)) return null;
+  if (me?.user === null) return null; // signed out after all: that answer cleared the hint, so the slot reserves nothing
+  const toPassport = (
+    <Link className="home-link" href={pathOf({ page: 'shell', locale, app: 'passport' })}>
+      {m.welcome_to_passport()}
+    </Link>
+  );
+  if (me === undefined) return <p className="home-member-fallback">{toPassport}</p>;
+  const progress = progressRead.data;
+  const first = nextRead.data?.items[0];
   return (
     <section className="home-member stack" aria-labelledby="home-greeting">
       <h2 id="home-greeting">{m.home_greeting({ name: me.user.display_name })}</h2>
@@ -57,11 +70,7 @@ function HomeMember({ locale, marks }: { locale: Locale; marks: MarkSets }) {
           </p>
         </section>
       )}
-      <p>
-        <Link className="home-link" href={pathOf({ page: 'shell', locale, app: 'passport' })}>
-          {m.welcome_to_passport()}
-        </Link>
-      </p>
+      <p>{toPassport}</p>
     </section>
   );
 }
