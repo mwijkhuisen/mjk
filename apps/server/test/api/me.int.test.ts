@@ -71,7 +71,14 @@ describe('PATCH /me', () => {
       card_type: 'adult',
       profile_indexable: false,
       locale: 'en',
+      savings_public: false, // P3h: from the column app_user.savings_public
     });
+    // the jsonb never holds savings_public (an older image parses it strictly)
+    const { rows } = await a.admin.query<{ settings: Record<string, unknown> }>(
+      'SELECT settings FROM app_user WHERE id = $1',
+      [u.id],
+    );
+    expect(rows[0]?.settings).not.toHaveProperty('savings_public');
     expect(await ipRows(u.id)).toEqual([]);
   });
 

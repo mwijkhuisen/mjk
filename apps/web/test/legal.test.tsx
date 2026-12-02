@@ -64,7 +64,7 @@ describe.each(CASES)('%s', (path, anchors, locale) => {
 
   it('shows the concept line, the version date, the controller and the address', () => {
     expect(html).toContain(CONCEPT[locale]);
-    expect(html).toContain('2026-12-01');
+    expect(html).toContain('2026-12-02');
     expect(html).toContain('Test Beheerder');
     expect(html).toContain('href="mailto:info@mjk.test"');
   });
@@ -107,6 +107,15 @@ describe.each([
 
   it('names the cookie and both localStorage keys', () => {
     for (const k of ['__Host-mjk_sid', 'mjk-member', 'mjk-hide-ratings']) expect(html).toContain(k);
+  });
+
+  it('names the opt-in public net saving (P3h): off by default, the net only, and what it can give away', () => {
+    const section = html.match(/<section id="purposes".*?<\/section>/)?.[0] ?? '';
+    const words = {
+      nl: ['netto besparing', 'standaard uit', 'boven nul', '24 uur', 'kaart tot 19 jaar'],
+      en: ['net saving', 'off by default', 'above zero', '24 hours', 'under-19 card'],
+    }[locale];
+    for (const w of words) expect(section, w).toContain(w);
   });
 });
 

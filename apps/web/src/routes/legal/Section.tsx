@@ -10,4 +10,4 @@ export function Section({ id, title, children }: { id: string; title: string; ch
   );
 }
 
-export const LEGAL_DATE = '2026-12-01';
+export const LEGAL_DATE = '2026-12-02';
