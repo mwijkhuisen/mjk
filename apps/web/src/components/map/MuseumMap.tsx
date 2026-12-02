@@ -35,7 +35,8 @@ import { IconCross, IconLocate } from '../ui/icons.tsx';
 //                               lets only our own scripts run). The basemap has loaded and the
 //                               layers `museum-clusters`, `museum-cluster-count` and
 //                               `museum-points` (source `museums`) are on it.
-//   p#museum-map-status         role="status": the loading or error text, empty when ready
+//   p#museum-map-status         role="status": the loading or error text; when ready, "Gekozen museum: <name>"
+//                               while a card the URL opened is shown, else empty
 //   aside#museum-map-card       the card of the chosen museum (tabIndex -1): an h3 with the name, the
 //                               Museumkaart status, the button#museum-map-card-close (44 px icon) and a
 //                               full-width link "Bekijk het museum". A tap on a marker takes focus into the
@@ -183,6 +184,8 @@ export function MuseumMap({
   const card = useRef<HTMLElement>(null);
   const [state, setState] = useState<State>({ status: 'loading' });
   const [selected, setSelected] = useState<SelectedMuseum | null>(null);
+  // A card the URL opened takes no focus, so the status line names it instead.
+  const [fromUrl, setFromUrl] = useState(false);
   const [locateSlot, setLocateSlot] = useState<HTMLElement | null>(null);
   const marks = useMarks();
   const drawn = useRef<{ map: MapLibreMap; points: MuseumPoints } | null>(null);
@@ -224,6 +227,7 @@ export function MuseumMap({
     let unwire: (() => void) | undefined;
     setState({ status: 'loading' });
     setSelected(null);
+    setFromUrl(false);
     const run = async () => {
       if (!hasWebGL2()) throw new MapError('no_webgl');
       const colours = readColours(document.documentElement);
@@ -232,12 +236,15 @@ export function MuseumMap({
       pointsRequest.catch(() => undefined);
       const chunk = import('../../lib/map/createMap.ts');
       chunk.catch(() => undefined);
-      const data = await pointsRequest;
-      const { createMap } = await chunk;
       // The card and the labels show the page language's name, as the list cards do.
-      const named = { items: data.items.map((p) => ({ ...p, name: museumName(p, locale) })) };
+      const nameAll = (data: MuseumPoints) => ({
+        items: data.items.map((p) => ({ ...p, name: museumName(p, locale) })),
+      });
+      // Only a `?museum=` view needs the points before the map (its centre); otherwise both load at once.
+      const early = museumSlug === undefined ? undefined : nameAll(await pointsRequest);
       // A slug that is not among these points (unknown, moved, hidden, filtered out): the national view, no card.
-      const target = museumSlug === undefined ? undefined : named.items.find((p) => p.slug === museumSlug);
+      const target = early?.items.find((p) => p.slug === museumSlug);
+      const { createMap } = await chunk;
       const made = await createMap(el, {
         lang: locale,
         labels: mapLabels(),
@@ -246,16 +253,20 @@ export function MuseumMap({
       });
       created = made;
       if (signal.aborted) return made.dispose();
+      const named = early ?? nameAll(await pointsRequest);
+      if (signal.aborted) return;
       addMuseumLayers(made.map, named, colours);
       drawn.current = { map: made.map, points: named };
       unwire = wireMuseums(made.map, (museum) => {
         onOpen.current = { focus: true, pan: false };
+        setFromUrl(false);
         setSelected(museum);
       });
       el.mjkMap = made.map;
       onView(made.map);
       if (target !== undefined) {
         onOpen.current = { focus: false, pan: true };
+        setFromUrl(true);
         setSelected({ slug: target.slug, name: target.name, status: target.museumkaart_status });
       }
       setState({ status: 'ready' });
@@ -303,12 +314,19 @@ export function MuseumMap({
 
   const close = () => {
     setSelected(null);
+    setFromUrl(false);
     drawn.current?.map.getCanvas().focus();
   };
 
   const error = state.status === 'error';
   const text =
-    state.status === 'loading' ? m.map_loading() : error ? (CODES[state.code]?.() ?? m.map_unavailable()) : '';
+    state.status === 'loading'
+      ? m.map_loading()
+      : error
+        ? (CODES[state.code]?.() ?? m.map_unavailable())
+        : fromUrl && selected !== null
+          ? m.map_card_announce({ name: selected.name })
+          : '';
   return (
     <section id="museum-map-region" className="map-region" aria-labelledby="museum-map-heading">
       <h2 id="museum-map-heading" className="visually-hidden">

@@ -980,6 +980,13 @@ altcha-widget {
   width: var(--tap);
   height: var(--tap);
 }
+/* Near me while it locates: MapLibre dims only its own `.maplibregl-ctrl-icon`, ours is an `svg.icon`. */
+.map-region #near-me-map-button:disabled {
+  cursor: progress;
+}
+.map-region #near-me-map-button:disabled .icon {
+  opacity: 0.55;
+}
 /* The compact attribution (top-left) reaches a 44 px tap target: MapLibre draws the button at 24 px in a box with
    min-height 20px; these selectors out-rank its own (loaded later, with the map chunk). */
 .map-region .maplibregl-ctrl-top-left > .maplibregl-ctrl-attrib.maplibregl-compact {
@@ -1098,19 +1105,22 @@ altcha-widget {
 }
 @media (min-width: 64rem) {
   .map-region {
+    --map-legend-width: 11rem;
     position: relative;
   }
+  /* The card ends left of the legend (both sit on the bottom edge): the legend's widest box, its offset and a gap. */
   .map-card {
     right: auto;
-    width: min(24rem, calc(100% - 2 * var(--space-2)));
+    width: min(24rem, calc(100% - 3 * var(--space-2) - 2px - var(--map-legend-width)));
   }
   /* Over the map's bottom-right corner (its 2 px border and 8 px more): the zoom and near-me controls are top
-     right and the attribution top left, so nothing is covered. */
+     right and the attribution top left, so nothing is covered. A longer word wraps inside its width. */
   .map-legend {
     position: absolute;
     z-index: 2;
     right: calc(var(--space-2) + 2px);
     bottom: calc(var(--space-2) + 2px);
+    max-width: var(--map-legend-width);
     margin-top: 0;
   }
   .map-legend__list {

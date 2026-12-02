@@ -130,6 +130,7 @@
   "map_card_label": "Selected museum",
   "map_card_view": "View the museum",
   "map_card_close": "Close",
+  "map_card_announce": "Selected museum: {name}",
   "near_heading": "Museums near me",
   "near_button": "Museums near me",
   "near_locating": "Finding your location…",

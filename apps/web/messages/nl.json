@@ -130,6 +130,7 @@
   "map_card_label": "Gekozen museum",
   "map_card_view": "Bekijk het museum",
   "map_card_close": "Sluiten",
+  "map_card_announce": "Gekozen museum: {name}",
   "near_heading": "Musea bij mij in de buurt",
   "near_button": "Musea bij mij in de buurt",
   "near_locating": "Je locatie wordt bepaald…",
