@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures.ts';
-import { LOCALES, mapPath, messages, museumPath } from './helpers.ts';
+import { LOCALES, mapPath, messages, museumPath, openMap } from './helpers.ts';
 
 // P1d criterion: near me lists the museums in the API's order, rounds the position to 3 decimals before the request,
 // never puts it in a URL, and a denied permission gives a message with the list still there (A§15.3). That the position
@@ -47,6 +47,39 @@ test.describe('with the permission granted', () => {
       );
       await expect(page.locator('#near-me-results .near-me__distance').first()).not.toBeEmpty();
       await expect(page.locator('#near-me-status')).toContainText(String(expected.length));
+    });
+  }
+
+  for (const locale of LOCALES) {
+    test(`${locale}: a press on the map's own control sends the same one request and lists the answer`, async ({
+      page,
+      request,
+    }) => {
+      const near: string[] = [];
+      page.on('request', (req) => {
+        if (new URL(req.url()).pathname === '/api/v1/museums/near') near.push(req.url());
+      });
+      await openMap(page, mapPath(locale));
+      const control = page.locator('#near-me-map-button');
+      await expect(control).toBeVisible();
+      expect(near, 'nothing before the press').toEqual([]);
+      const pageUrl = page.url();
+
+      await control.click();
+      await expect(page.locator('#near-me-results')).toBeVisible();
+
+      expect(near, 'one request').toHaveLength(1);
+      const url = new URL(near[0] as string);
+      expect(`${url.pathname}${url.search}`).toBe(NEAR);
+      expect(page.url(), 'the position is in no page URL').toBe(pageUrl);
+
+      const expected = ((await (await request.get(NEAR)).json()) as Near).items;
+      expect(expected.length).toBeGreaterThan(0);
+      const links = page.locator('#near-me-results li a');
+      await expect(links).toHaveCount(expected.length);
+      expect(await links.evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(
+        expected.map((m) => museumPath(locale, m.slug)),
+      );
     });
   }
 });
