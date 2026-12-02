@@ -52,6 +52,12 @@ P3h (the passport, wishlist and profile in the new design; issue #68) built:
 - the progress card and `ProvinceGrid`, the saving per year with its breakdown and note (`Savings`, `signedMoney`: U+2212, never a negative into `Intl`) and `PublicSavings`;
 - the passport, wishlist (`GET /me/museums?wishlist=yes&sort=name`, P3f's cards, "Ik ben hier geweest" through `logVisit`), empty passport and profile pages in the boards' order.
 
+P3j (home, sign-in, empty and error states, legal pages, "Over"; issue #70) built:
+- `pub_recent_reviews()` (`db/migrations/20261208000001_recent_reviews.sql`: no parameters, `SECURITY DEFINER`, the three newest visible reviews of active, unrestricted members, each at least 24 hours old; owner Q1, Q2b) and `GET /api/v1/reviews/recent` (before `/reviews/:id`, no parameters, without photos, `CACHE_PUBLIC`);
+- the home page: h1, search and the actions for everyone, the member's block (`HomeMember`: greeting, progress, last stamps, next on the wishlist) only after hydration with the hint, the visitor's passport preview hidden under `html[data-member]`, three recent reviews and the provinces; home's `mjk-state` holds `provinces`, `mk-list` and `reviews/recent`;
+- the one-card sign-in (passkey first; one email field with the only `webauthn` token; "Gebruik een wachtwoord" reveals the password), the beta notice (`components/ui/BetaNotice.tsx`) on sign-in and sign-up, every sign-in landing on `/paspoort` (owner Q4; no return parameter), and `signInWithCode` in `apps/web/e2e/helpers.ts`, the one code sign-in of the specs;
+- `EmptyStamp`, the 404 and 400 pages with a GET search form (no script), the error page's retry link from the parsed route, the no-results state, the Over page (`/over`, `/en/about`: what, not affiliated, the passport, sources and licences, the PDOK credit moved there; an agent draft until the owner approves it, Q3) in the footer and the sitemap, and the contents list on the privacy and terms pages.
+
 Later commands below arrive with their phases. An added passkey sends a fixed notice to the account's address (`mail_notice` with `notice: passkey_added`, owner 2026-11-27). The "confirm it's you" panel offers re-authentication with one of the member's own passkeys (`POST /auth/passkey/reauth/options|verify`: the member's credentials only, a session-bound challenge, a new session for the same member).
 
 ## Commands
