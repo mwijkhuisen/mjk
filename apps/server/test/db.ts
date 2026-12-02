@@ -30,6 +30,16 @@ export async function createTestDb(): Promise<TestDb> {
     const c = new pg.Client({ connectionString: server });
     await c.connect();
     try {
+      // pg-pool's end() resolves before each client's socket has closed: a forced drop would then terminate a
+      // backend whose client is still ending (an uncaught 57P01). Wait up to 5 s for the database to empty first.
+      for (let i = 0; i < 50; i += 1) {
+        const { rows } = await c.query<{ n: number }>(
+          'SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = $1',
+          [name],
+        );
+        if (rows[0]?.n === 0) break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
       await c.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
     } finally {
       await c.end();
