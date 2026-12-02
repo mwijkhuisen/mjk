@@ -26,7 +26,7 @@ test('@photos the admin host sends its headers on every response of the SPA, and
   // Signed out: the SPA's page, its assets, its 401 and the sign-in form.
   await page.goto('/');
   await expect(page.getByRole('heading', { name: t('admin_title'), level: 1 })).toBeVisible();
-  await expect(page.getByRole('region', { name: t('auth_code_heading') })).toBeVisible();
+  await expect(page.getByRole('button', { name: t('action_send_code') })).toBeVisible();
 
   // Signed in (another spec's session when it has made one, else our own): the queue, then another screen.
   await adminSignedIn(page, request, browserName, 120_000);

@@ -5,25 +5,16 @@ import { m } from '../../paraglide/messages.js';
 import { fieldsOf, useAction } from './errors.ts';
 import { Field, FormError } from './fields.tsx';
 
-// Sign-in by password (A§9). `email` is given when the member is already known (reauthentication).
+// Sign-in by password for a member who is already known (A§9: the "confirm it's you" step), so
+// there is no email field here. The sign-in page's own password form is in `SignInMethods`.
 
-export function PasswordSignIn({
-  email: known,
-  webauthn = false,
-  onSignedIn,
-}: {
-  email?: string;
-  /** Lets the browser offer passkeys in the email field (the autofill UI); only `SignInMethods` sets it, never `Reauth`. */
-  webauthn?: boolean;
-  onSignedIn: (me: Me) => void;
-}) {
-  const [typed, setTyped] = useState('');
+export function PasswordSignIn({ email, onSignedIn }: { email: string; onSignedIn: (me: Me) => void }) {
   const [password, setPassword] = useState('');
   const { busy, failure, setFailure, run } = useAction('password');
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const parsed = PasswordSignInRequest.safeParse({ email: known ?? typed, password });
+    const parsed = PasswordSignInRequest.safeParse({ email, password });
     if (!parsed.success) {
       setFailure({ text: m.auth_err_bad_request(), fields: fieldsOf(parsed.error) });
       return;
@@ -35,20 +26,6 @@ export function PasswordSignIn({
 
   return (
     <form method="post" className="stack" onSubmit={submit} noValidate>
-      {known === undefined ? (
-        <Field
-          label={m.field_email()}
-          error={failure?.fields.email}
-          name="email"
-          type="email"
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-          autoComplete={webauthn ? 'username webauthn' : 'username'}
-          autoCapitalize="none"
-          spellCheck={false}
-          required
-        />
-      ) : null}
       <Field
         label={m.field_password()}
         error={failure?.fields.password}

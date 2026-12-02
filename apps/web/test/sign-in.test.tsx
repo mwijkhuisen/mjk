@@ -12,6 +12,7 @@ import { SignInMethods } from '../src/components/auth/SignInMethods.tsx';
 import { SignUpForm } from '../src/components/auth/SignUpForm.tsx';
 import { ApiError, createQueryClient } from '../src/lib/api.ts';
 import type { Locale } from '../src/lib/routes.ts';
+import { m } from '../src/paraglide/messages.js';
 import { setLocale } from '../src/paraglide/runtime.js';
 
 // The screens of P2a (WP12): the server render of the app-shell pages, and the forms rendered
@@ -254,17 +255,28 @@ describe('the passkey screens (P2b)', () => {
     return renderToStaticMarkup(<SignInMethods locale={locale} onSignedIn={() => {}} />);
   };
 
-  it.each(['nl', 'en'] as const)('%s: both email fields of the sign-in carry the webauthn autofill token', (locale) => {
+  it.each(['nl', 'en'] as const)('%s: the sign-in card has one email field with the one webauthn token', (locale) => {
     const html = methods(locale);
     expect(html).not.toContain('style=');
     expectLabelled(html);
-    // The code form's field, then the password form's field; no other input has the token.
-    expect(html).toMatch(/<input\b[^>]*autoComplete="email webauthn"/i);
+    expect(html.match(/<input\b/g)).toHaveLength(1);
     expect(html).toMatch(/<input\b[^>]*autoComplete="username webauthn"/i);
-    expect(html.match(/webauthn/gi)).toHaveLength(2);
-    // A password field never autofills passkeys itself.
-    expect(html).toMatch(/<input\b[^>]*type="password"[^>]*autoComplete="current-password"/i);
+    expect(html.match(/webauthn/gi)).toHaveLength(1);
     for (const f of html.match(/<form\b[^>]*>/g) ?? []) expect(f).toContain('method="post"');
+    expect(html.match(/<form\b/g)).toHaveLength(1);
+  });
+
+  it.each(['nl', 'en'] as const)('%s: the card starts in code mode: no password field, a way to it', (locale) => {
+    const html = methods(locale);
+    expect(html).not.toMatch(/type="password"|current-password/);
+    expect(html).toContain(m.auth_use_password());
+    expect(html).toContain(m.action_send_code());
+    // The send button waits for the ALTCHA solution.
+    expect(html).toMatch(/<button type="submit" class="button" disabled="">/);
+  });
+
+  it.each(['nl', 'en'] as const)('%s: the sign-in card does not carry the lost-mailbox text', (locale) => {
+    expect(methods(locale)).not.toContain(m.auth_lost_mailbox());
   });
 
   it.each(['nl', 'en'] as const)(
@@ -288,12 +300,13 @@ describe('the passkey screens (P2b)', () => {
   );
 
   it.each(['nl', 'en'] as const)(
-    '%s: the passkey section is a labelled section with one button and no form',
+    '%s: the passkey part is one button and the divider, with no heading, section or form',
     (locale) => {
       setLocale(locale, { reload: false });
       const html = renderToStaticMarkup(<PasskeySignInView busy={false} failure={null} onClick={() => {}} />);
       expect(html).not.toContain('style=');
-      expect(html).toContain('aria-labelledby="signin-passkey"');
+      expect(html).not.toMatch(/<h2|<section|aria-labelledby/);
+      expect(html).toContain(m.auth_or_email());
       expect(html.match(/<button\b/g)).toHaveLength(1);
       expect(html).toContain('type="button"');
       expect(html).not.toMatch(/<form|<input/);
@@ -309,6 +322,7 @@ describe('the passkey screens (P2b)', () => {
   it('renders nothing for the passkey section on the server (it appears once the browser is known to support it)', () => {
     setLocale('nl', { reload: false });
     expect(methods('nl')).not.toContain('signin-passkey');
+    expect(methods('nl')).not.toContain(m.action_signin_passkey());
   });
 });
 

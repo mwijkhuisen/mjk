@@ -242,18 +242,10 @@ export async function adminSignedIn(
   }
   try {
     if (await loadState()) return; // the spec that held the lock has signed in
-    const mail = mailbox(request, o.email);
     const signedIn = t('admin_signed_in').replace('{handle}', o.handle).replace('{role}', t(o.role));
     for (let attempt = 1; ; attempt++) {
-      await page.goto(`${ADMIN_URL}/`);
-      const byCode = page.getByRole('region', { name: t('auth_code_heading') });
-      await byCode.getByLabel(t('field_email')).fill(o.email);
-      const send = byCode.getByRole('button', { name: t('action_send_code') });
-      await expect(send).toBeEnabled({ timeout: 30_000 }); // the ALTCHA proof of work has solved
-      await mail.reset(); // the owner signed in before (admin-auth.spec): never read its code
-      await send.click();
-      await page.getByLabel(t('field_code')).fill(await mail.code());
-      await page.getByRole('button', { name: t('action_verify'), exact: true }).click();
+      // The owner signed in before (admin-auth.spec): the helper never reads its old mails.
+      await signInWithCode(page, request, o.email, `${ADMIN_URL}/`);
       const ok = await page
         .getByText(signedIn)
         .waitFor({ timeout: 15_000 })
@@ -281,11 +273,17 @@ export const watchPublic = (page: Page, browserName: string, allowedConsole: Reg
 /**
  * Signs in by email code on the sign-in card (P3j: one email field, found by its label): fills the address, waits for
  * the ALTCHA, sends, reads the mailed code and verifies. `url` is the sign-in page (the admin host's root for an admin);
- * the caller checks where it lands. Mails the address already had count as seen, so a second sign-in reads its own code.
+ * null when the page is already on it (in-page navigation: a full load would abort a fetch, which WebKit logs). The
+ * caller checks where it lands. Mails the address already had count as seen, so a second sign-in reads its own code.
  */
-export async function signInWithCode(page: Page, request: APIRequestContext, email: string, url = '/inloggen') {
+export async function signInWithCode(
+  page: Page,
+  request: APIRequestContext,
+  email: string,
+  url: string | null = '/inloggen',
+) {
   const mail = mailbox(request, email);
-  await page.goto(url);
+  if (url !== null) await page.goto(url);
   await page.getByLabel(t('field_email'), { exact: true }).fill(email);
   const send = page.getByRole('button', { name: t('action_send_code') });
   await expect(send).toBeEnabled({ timeout: 30_000 }); // the ALTCHA proof of work has solved
@@ -293,6 +291,19 @@ export async function signInWithCode(page: Page, request: APIRequestContext, ema
   await send.click();
   await page.getByLabel(t('field_code')).fill(await mail.code());
   await page.getByRole('button', { name: t('action_verify'), exact: true }).click();
+}
+
+/**
+ * A public sign-in lands on the passport (P3j); this goes on to the account page through the header, in the page (a
+ * full load would abort the passport's fetches, which WebKit logs).
+ */
+export async function openAccount(page: Page) {
+  await expect(page).toHaveURL(/\/paspoort$/);
+  await page
+    .getByRole('banner')
+    .getByRole('link', { name: t('nav_account') })
+    .click();
+  await expect(page).toHaveURL(/\/account$/);
 }
 
 /**

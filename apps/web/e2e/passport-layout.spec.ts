@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { expectFits, LAPTOP, mailbox, PHONE, t } from './helpers.ts';
+import { expectFits, LAPTOP, openAccount, PHONE, signInWithCode, t } from './helpers.ts';
 
 // P3h WP4: the passport, the wishlist, the public profile and the empty passport in the new design, at a phone's and a
 // laptop's width in both engines: no sideways scroll, every tap target 44 px, the blocks in the board's order and the
@@ -14,14 +14,8 @@ import { expectFits, LAPTOP, mailbox, PHONE, t } from './helpers.ts';
 async function signIn(page: Page, request: APIRequestContext, handle: string, name: string): Promise<void> {
   const email = `${handle.replace('_', '-')}@mjk.test`;
   const signedInAs = t('account_signed_in_as').replace('{name}', name).replace('{handle}', handle);
-  await page.goto('/inloggen');
-  const byCode = page.getByRole('region', { name: t('auth_code_heading') });
-  await byCode.getByLabel(t('field_email')).fill(email);
-  const send = byCode.getByRole('button', { name: t('action_send_code') });
-  await expect(send).toBeEnabled({ timeout: 30_000 }); // the ALTCHA proof of work has solved
-  await send.click();
-  await page.getByLabel(t('field_code')).fill(await mailbox(request, email).code());
-  await page.getByRole('button', { name: t('action_verify'), exact: true }).click();
+  await signInWithCode(page, request, email);
+  await openAccount(page);
   await expect(page.getByText(signedInAs)).toBeVisible();
 }
 

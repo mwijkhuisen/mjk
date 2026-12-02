@@ -1966,3 +1966,45 @@ html:not([data-member]) .my-review-slot {
 [id][aria-labelledby] {
   scroll-margin-top: var(--space-5);
 }
+
+/* P3j: sign-in */
+.signin-page {
+  max-width: 28rem;
+  margin-inline: auto;
+}
+.signin-card {
+  height: auto;
+}
+.signin-card > .button,
+.signin-card form > .button[type="submit"] {
+  width: 100%;
+}
+.signin-card form > .link-button {
+  display: block;
+  min-width: var(--tap);
+  margin-inline: auto;
+}
+.signin-passkey > .button {
+  width: 100%;
+}
+.signin-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--color-text-muted);
+}
+.signin-divider::before,
+.signin-divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--color-border-strong);
+}
+.beta-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius);
+}

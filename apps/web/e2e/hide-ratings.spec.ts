@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { mailbox, t } from './helpers.ts';
+import { openAccount, signInWithCode, t } from './helpers.ts';
 
 // P3a WP5: the "hide ratings until I've visited" flag, end to end, in each engine with its own seeded fold member
 // (seed-e2e.ts: `fold_<engine>`, the setting on). The flag is one localStorage key and `<html data-hide-ratings>`,
@@ -27,14 +27,8 @@ test('the flag follows the setting, the sign-out and /me, and is on before any c
   const signedInAs = t('account_signed_in_as').replace('{name}', name).replace('{handle}', handle);
 
   // 1. Sign in by code: the account page answers /me with the setting on, which writes the key and the attribute.
-  await page.goto('/inloggen');
-  const byCode = page.getByRole('region', { name: t('auth_code_heading') });
-  await byCode.getByLabel(t('field_email')).fill(email);
-  const send = byCode.getByRole('button', { name: t('action_send_code') });
-  await expect(send).toBeEnabled({ timeout: 30_000 }); // the ALTCHA proof of work has solved
-  await send.click();
-  await page.getByLabel(t('field_code')).fill(await mailbox(request, email).code());
-  await page.getByRole('button', { name: t('action_verify'), exact: true }).click();
+  await signInWithCode(page, request, email);
+  await openAccount(page);
   await expect(page.getByText(signedInAs)).toBeVisible();
   await expect.poll(() => flag(page)).toEqual({ key: '1', attr: true });
 
@@ -104,25 +98,6 @@ const reviewIdOf = async (request: APIRequestContext, slug: string, text: string
   return list.items.find((r) => r.body === text)?.id as string;
 };
 
-const mailsTo = async (request: APIRequestContext, to: string): Promise<{ text: string }[]> =>
-  (await (await request.get(`${process.env.E2E_MAIL_URL}/messages`, { params: { to } })).json()) as { text: string }[];
-
-/** The code of the next mail to `to`: waits for one newer than those already in the sink (an earlier test mailed too). */
-async function nextCode(request: APIRequestContext, to: string, before: number): Promise<string> {
-  let code = '';
-  await expect
-    .poll(
-      async () => {
-        const list = await mailsTo(request, to);
-        code = list.length > before ? (/\b(\d{6})\b/.exec(list[0]?.text ?? '')?.[1] ?? '') : '';
-        return code;
-      },
-      { message: 'a new mail with a code', timeout: 30_000 },
-    )
-    .toMatch(/^\d{6}$/);
-  return code;
-}
-
 const cardOf = (page: Page, slug: string) =>
   page.locator('.card, .review-card').filter({ has: page.locator(`a[href="/musea/${slug}"]`) });
 
@@ -145,15 +120,8 @@ test('every page folds an unvisited museum (the first paint included), unfolds a
   const visited = [`/musea/${R2}`, `/musea/${R2}/reviews`, `/reviews/${r2Review}`];
 
   // Sign in as the fold member (a code by mail).
-  const before = (await mailsTo(request, email)).length;
-  await page.goto('/inloggen');
-  const byCode = page.getByRole('region', { name: t('auth_code_heading') });
-  await byCode.getByLabel(t('field_email')).fill(email);
-  const send = byCode.getByRole('button', { name: t('action_send_code') });
-  await expect(send).toBeEnabled({ timeout: 30_000 }); // the ALTCHA proof of work has solved
-  await send.click();
-  await page.getByLabel(t('field_code')).fill(await nextCode(request, email, before));
-  await page.getByRole('button', { name: t('action_verify'), exact: true }).click();
+  await signInWithCode(page, request, email);
+  await expect(page).toHaveURL(/\/paspoort$/);
   await expect.poll(() => flag(page)).toEqual({ key: '1', attr: true });
 
   // 1. The HTML is the same bytes for the fold member (cookie and all) and for an anonymous visitor.

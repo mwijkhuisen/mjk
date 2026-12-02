@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { expectFits, mailbox, museumPath, spareMuseums, t } from './helpers.ts';
+import { expectFits, museumPath, openAccount, signInWithCode, spareMuseums, t } from './helpers.ts';
 
 // P3a WP7 (criteria 5 and 9), redrawn in P3g: the member's one-step visit and review screens end to end, in each engine
 // with its own seeded reviewer (seed-e2e.ts: `reviewer_<engine>`, one dated visit to R4, no review). "Ik ben hier
@@ -23,16 +23,8 @@ async function signIn(page: Page, request: APIRequestContext, browserName: strin
   const name = `E2E Reviewer ${browserName}`;
   const handle = `reviewer_${browserName}`;
   const signedInAs = t('account_signed_in_as').replace('{name}', name).replace('{handle}', handle);
-  const box = mailbox(request, email);
-  await box.reset(); // the other test of this file mailed this address before
-  await page.goto('/inloggen');
-  const byCode = page.getByRole('region', { name: t('auth_code_heading') });
-  await byCode.getByLabel(t('field_email')).fill(email);
-  const send = byCode.getByRole('button', { name: t('action_send_code') });
-  await expect(send).toBeEnabled({ timeout: 30_000 }); // the ALTCHA proof of work has solved
-  await send.click();
-  await page.getByLabel(t('field_code')).fill(await box.code());
-  await page.getByRole('button', { name: t('action_verify'), exact: true }).click();
+  await signInWithCode(page, request, email);
+  await openAccount(page);
   await expect(page.getByText(signedInAs)).toBeVisible();
 }
 

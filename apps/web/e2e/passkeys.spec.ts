@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { mailbox, t } from './helpers.ts';
+import { mailbox, openAccount, t } from './helpers.ts';
 
 // P2b: passkeys (A§9, A§18). Chromium drives a CDP virtual authenticator (add a passkey, sign out, sign in with it,
 // remove it, be refused); WebKit has none in Playwright, so both engines also open the sign-in and account screens
@@ -104,23 +104,23 @@ test.describe('with a virtual authenticator', () => {
 
     step = 2;
     // 2. Out, and to the sign-in page. The page arms the autofill request too: with the virtual authenticator it may
-    // sign the member in by itself before the click. Either way the member ends on the account page. So the first
-    // check accepts the account page too: the autofill can finish before the sign-in heading is seen (CI, PR #79).
+    // sign the member in by itself before the click. Either way the member ends on the passport (P3j, a fixed
+    // landing), and the header's Account link leads on to the account page.
     await signOutToSignIn(page);
-    await expect(page.getByRole('heading', { name: t('auth_passkey_heading') }).or(signedIn)).toBeVisible();
     const button = page.getByRole('button', { name: t('action_signin_passkey') });
-    await expect(signedIn.or(button)).toBeVisible();
     // Give the autofill request a moment to finish by itself; if it does not, the button does the sign-in. A click that
     // finds the button gone (the autofill finished meanwhile) counts as the autofill.
-    let autofilled = await signedIn.waitFor({ timeout: 5_000 }).then(
+    let autofilled = await page.waitForURL(/\/paspoort$/, { timeout: 5_000 }).then(
       () => true,
       () => false,
     );
     if (!autofilled)
-      autofilled = !(await button.click({ timeout: 5_000 }).then(
+      autofilled = !(await button.click({ timeout: 10_000 }).then(
         () => true,
         () => false,
       ));
+    await expect(page).toHaveURL(/\/paspoort$/);
+    await openAccount(page);
     await expect(signedIn).toBeVisible();
     console.log(
       `passkey sign-in: the autofill ${autofilled ? 'signed in by itself before the click' : 'did not finish by itself; the button signed in'}`,
@@ -160,7 +160,6 @@ test.describe('with a virtual authenticator', () => {
     step = 5;
     // 5. Out again: the authenticator still holds the credential, the server refuses it.
     await signOutToSignIn(page);
-    await expect(page.getByRole('heading', { name: t('auth_passkey_heading') })).toBeVisible();
     await page.getByRole('button', { name: t('action_signin_passkey') }).click();
     await expect(page.getByText(t('auth_err_passkey_failed'))).toBeVisible();
     await expect(signedIn).toHaveCount(0);
@@ -178,20 +177,17 @@ test('the passkey screens on the sign-in and the account page', async ({ page, r
   await page.goto('/inloggen');
   const supported = await page.evaluate(() => typeof window.PublicKeyCredential === 'function');
   console.log(`${browserName}: PublicKeyCredential ${supported ? 'present' : 'absent'}`);
-  const signInHeading = page.getByRole('heading', { name: t('auth_passkey_heading') });
+  const signInPasskey = page.getByRole('button', { name: t('action_signin_passkey') });
   const accountHeading = page.getByRole('heading', { name: t('account_h_passkeys') });
   // The sign-in by code is the page's anchor (the sign-up form needs an invite); the lazy chunk and the autofill
   // arming settle behind it.
-  await expect(page.getByRole('heading', { name: t('auth_code_heading') })).toBeVisible();
+  await expect(page.getByLabel(t('field_email'), { exact: true })).toBeVisible();
   // Hydrated and settled: the ALTCHA proof of work has solved, so the page's effects (the passkey chunk too) have run.
-  await expect(
-    page.getByRole('region', { name: t('auth_code_heading') }).getByRole('button', { name: t('action_send_code') }),
-  ).toBeEnabled({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: t('action_send_code') })).toBeEnabled({ timeout: 30_000 });
   if (supported) {
-    await expect(signInHeading).toBeVisible();
-    await expect(page.getByRole('button', { name: t('action_signin_passkey') })).toBeVisible();
+    await expect(signInPasskey).toBeVisible();
   } else {
-    await expect(signInHeading).toHaveCount(0);
+    await expect(signInPasskey).toHaveCount(0);
   }
   // The same decision as the page makes: the section is absent only when WebAuthn is.
   const conditional = await page.evaluate(

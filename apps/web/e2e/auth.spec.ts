@@ -1,5 +1,6 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { mailbox, t } from './helpers.ts';
+import { mailbox, openAccount, signInWithCode, t } from './helpers.ts';
 
 // P2a: sign-up by invite, sign-in by code, a password set on the account page, sign-in by password (A§9), in each
 // engine with its own address. The invite and the mail sink come from stack.sh (E2E_INVITE, E2E_MAIL_URL); the codes
@@ -64,13 +65,8 @@ test('sign up by invite, sign in by code, set a password, sign in by password', 
     .getByRole('link', { name: t('page_signin') })
     .click();
   await expect(page).toHaveURL(/\/inloggen$/);
-  const byCode = page.getByRole('region', { name: t('auth_code_heading') });
-  await byCode.getByLabel(t('field_email')).fill(email);
-  const send = byCode.getByRole('button', { name: t('action_send_code') });
-  await expect(send).toBeEnabled({ timeout: 30_000 });
-  await send.click();
-  await page.getByLabel(t('field_code')).fill(await mail.code());
-  await page.getByRole('button', { name: t('action_verify'), exact: true }).click();
+  await signInWithCode(page, request, email, null); // the page is already on /inloggen
+  await openAccount(page);
   await expect(page.getByText(signedInAs)).toBeVisible();
 
   await page.getByLabel(t('field_new_password')).fill(PASSWORD);
@@ -86,9 +82,27 @@ test('sign up by invite, sign in by code, set a password, sign in by password', 
     .getByRole('link', { name: t('page_signin') })
     .click();
   await expect(page).toHaveURL(/\/inloggen$/);
-  const byPassword = page.getByRole('region', { name: t('auth_password_heading') });
-  await byPassword.getByLabel(t('field_email')).fill(email);
-  await byPassword.getByLabel(t('field_password'), { exact: true }).fill(PASSWORD);
-  await byPassword.getByRole('button', { name: t('action_signin') }).click();
+  await byPassword(page, email);
+  await openAccount(page);
   await expect(page.getByText(signedInAs)).toBeVisible();
+
+  // 5. Every sign-in lands on the passport, a fixed route: a return parameter or fragment never leads elsewhere. By
+  // password, so this pass mails no third code from the runner's address (code_prefix). The home page's data has
+  // arrived before the full load, so no fetch is aborted.
+  await signOut.click();
+  await expect(page).toHaveURL(/^https:\/\/mjk\.test\/$/);
+  await expect(page.getByRole('heading', { name: t('home_provinces') })).toBeVisible();
+  await page.goto('/inloggen?next=https://evil.example#next=//evil.example');
+  await byPassword(page, email);
+  await expect(page).toHaveURL('https://mjk.test/paspoort');
 });
+
+/** The sign-in card's password path: the address, "Gebruik een wachtwoord", the password. */
+async function byPassword(page: Page, email: string) {
+  await page.getByLabel(t('field_email'), { exact: true }).fill(email);
+  // The ALTCHA has solved first: switching modes unmounts it, and a cut challenge fetch is a WebKit console error.
+  await expect(page.getByRole('button', { name: t('action_send_code') })).toBeEnabled({ timeout: 30_000 });
+  await page.getByRole('button', { name: t('auth_use_password') }).click();
+  await page.getByLabel(t('field_password'), { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: t('action_signin'), exact: true }).click();
+}

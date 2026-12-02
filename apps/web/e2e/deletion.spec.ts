@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures.ts';
-import { mailbox, t } from './helpers.ts';
+import { mailbox, openAccount, signInWithCode, t } from './helpers.ts';
 
 // P3d WP3 (criterion 3): the member deletes the account on the account page: the choice "keep" with its warning, a
 // fresh code from the mail sink, the confirmation, the final message, and the session is gone. Each engine has its
@@ -14,17 +14,10 @@ test('@deletion delete the account with a fresh code and the "keep" choice', asy
   const email = `delete-${browserName}@mjk.test`;
   const name = `E2E Delete ${browserName}`;
   const handle = `delete_${browserName}`;
-  const mail = mailbox(request, email);
 
   // 1. Sign in by code.
-  await page.goto('/inloggen');
-  const byCode = page.getByRole('region', { name: t('auth_code_heading') });
-  await byCode.getByLabel(t('field_email')).fill(email);
-  const send = byCode.getByRole('button', { name: t('action_send_code') });
-  await expect(send).toBeEnabled({ timeout: 30_000 }); // the ALTCHA proof of work has solved
-  await send.click();
-  await page.getByLabel(t('field_code')).fill(await mail.code());
-  await page.getByRole('button', { name: t('action_verify'), exact: true }).click();
+  await signInWithCode(page, request, email);
+  await openAccount(page);
   await expect(
     page.getByText(t('account_signed_in_as').replace('{name}', name).replace('{handle}', handle)),
   ).toBeVisible();
@@ -37,6 +30,8 @@ test('@deletion delete the account with a fresh code and the "keep" choice', asy
   await expect(section.getByText(t('delete_keep_warning'))).toBeVisible();
 
   // 3. A fresh code, then the confirmation: the final message, with a link home.
+  const mail = mailbox(request, email);
+  await mail.reset(); // the sign-in's code is behind us: read the deletion's
   await section.getByRole('button', { name: t('action_send_code') }).click();
   await expect(section.getByText(t('delete_code_sent').replace('{email}', email))).toBeVisible();
   await section.getByLabel(t('field_code')).fill(await mail.code());
