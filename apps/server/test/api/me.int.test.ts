@@ -82,6 +82,28 @@ describe('PATCH /me', () => {
     expect(await ipRows(u.id)).toEqual([]);
   });
 
+  it('writes savings_public only when the body names it (P3h: no stale value from an overlapping PATCH)', async () => {
+    const { call, signIn } = meApp(a);
+    const u = await a.newUser();
+    const token = await signIn(u.id);
+    // A column trigger fires whenever the UPDATE names the column in its SET list, whatever the value.
+    await a.admin.query(`CREATE FUNCTION public.test_no_savings_write() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'savings_public_written'; END $$`);
+    await a.admin.query(`CREATE TRIGGER test_no_savings_write BEFORE UPDATE OF savings_public ON app_user
+      FOR EACH ROW WHEN (NEW.id = '${u.id}') EXECUTE FUNCTION public.test_no_savings_write()`);
+    try {
+      for (const body of [{ display_name: 'Ander' }, { settings: { locale: 'en' } }]) {
+        const r = await call('/me', { method: 'PATCH', token, body });
+        expect(r.status, JSON.stringify(body)).toBe(200);
+      }
+      const named = await call('/me', { method: 'PATCH', token, body: { settings: { savings_public: false } } });
+      expect(named.status).toBe(500); // the trigger works: naming the column writes it
+    } finally {
+      await a.admin.query('DROP TRIGGER test_no_savings_write ON app_user');
+      await a.admin.query('DROP FUNCTION public.test_no_savings_write()');
+    }
+  });
+
   it('refuses a display-name change without a client address (429) and writes nothing', async () => {
     const { call, signIn, state, lines } = meApp(a);
     const u = await a.newUser();

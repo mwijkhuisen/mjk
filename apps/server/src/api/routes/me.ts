@@ -60,7 +60,8 @@ export function mountMe(v1: ApiApp, deps: ApiDeps): void {
         .set({
           display_name: displayName,
           settings: JSON.stringify(storedSettings(settings)),
-          savings_public: settings.savings_public,
+          // Only when the body names it: an overlapping PATCH must not write back the value its session loaded.
+          ...(body.settings?.savings_public === undefined ? {} : { savings_public: body.settings.savings_public }),
         })
         .where('id', '=', user.id)
         .execute();
