@@ -569,7 +569,6 @@
   "marks_visited": "Bezocht",
   "marks_wishlist_for": "Verlanglijst: {name}",
   "marks_failed": "Dat lukte niet. Probeer het later opnieuw.",
-  "marks_legend": "Op de kaart: een vierkant is bezocht, een driehoek staat op je verlanglijst.",
   "marks_visit_date": "Datum (optioneel)",
   "marks_visit_date_hint": "Laat leeg als je de datum niet weet.",
   "marks_visit_note": "Notitie (optioneel, alleen voor jou)",
