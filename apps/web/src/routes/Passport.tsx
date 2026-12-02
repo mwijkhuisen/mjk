@@ -35,7 +35,12 @@ function PassportBody({ route }: { route: Extract<Route, { page: 'shell' }> }) {
       {data === undefined ? null : (
         <>
           <ProgressSummary progress={data.progress} locale={locale} />
-          <Savings savings={data.savings} locale={locale} />
+          <Savings
+            savings={data.savings}
+            locale={locale}
+            shared={false}
+            shareHref={`${pathOf({ page: 'shell', locale, app: 'account' })}#account-passport`}
+          />
         </>
       )}
       <VisitLog locale={locale} onChanged={reload} />
