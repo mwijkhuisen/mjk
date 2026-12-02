@@ -335,6 +335,86 @@ describe('the map page query and the points path', () => {
     expect(apiPath.points(query)).toBe(expected);
   });
 
+  it.each<[string, string]>([
+    ['/kaart?museum=rijksmuseum-amsterdam', 'nl'],
+    ['/en/map?museum=rijksmuseum-amsterdam', 'en'],
+  ])('keeps a slug-shaped museum on %s', (path, locale) => {
+    expect(route(path)).toStrictEqual({ page: 'map', locale, query: '', museum: 'rijksmuseum-amsterdam' });
+  });
+
+  it.each(['Rijksmuseum', '../x', 'a'.repeat(121), '', '%00', 'a%20b', '-a', 'a--b'])(
+    'drops the museum %j',
+    (value) => {
+      expect(route(`/kaart?museum=${value}`)).toStrictEqual({ page: 'map', locale: 'nl', query: '' });
+    },
+  );
+
+  it('takes the first museum value, ignores it on other pages, and keeps it out of the API paths', () => {
+    expect(route('/kaart?museum=a-b&museum=c-d')).toMatchObject({ museum: 'a-b' });
+    expect(route('/kaart?museum=Bad&museum=c-d')).not.toHaveProperty('museum');
+    expect(route('/musea?museum=a-b')).toStrictEqual({ page: 'museums', locale: 'nl', query: '' });
+    const r = route('/kaart?mk=participating&museum=a-b');
+    expect(apiPathsOf(r)).toEqual(apiPathsOf(route('/kaart?mk=participating')));
+  });
+
+  it('writes museum last, round-trips, and survives the trailing-slash redirect and the language link', () => {
+    const r = route('/kaart?museum=a-b&mk=participating');
+    expect(pathOf(r)).toBe('/kaart?mk=participating&museum=a-b');
+    expect(pathOf(route('/kaart?museum=a-b'))).toBe('/kaart?museum=a-b');
+    for (const path of ['/kaart', '/en/map?mk=participating', '/kaart?museum=a-b', '/en/map?q=x&museum=a-b']) {
+      expect(route(pathOf(route(path)))).toStrictEqual(route(path));
+    }
+    expect(routeOf('/kaart/?museum=a-b')).toEqual({ kind: 'redirect', location: '/kaart?museum=a-b' });
+    expect(pathOf(inLocale(r, 'en'))).toBe('/en/map?mk=participating&museum=a-b');
+  });
+
+  it('drops museum from every list link', () => {
+    const r = route('/kaart?province=NL-NH&sort=name&museum=a-b') as Extract<Route, { page: 'map' }>;
+    const hrefs = [
+      ...chipsOf(r).map((c) => c.href),
+      sortHrefs(r)?.rank,
+      sortHrefs(r)?.name,
+      clearHref(r),
+      pageHref(r, 'c'),
+      pageHref(r, null),
+    ];
+    expect(hrefs.length).toBe(6);
+    for (const href of hrefs) expect(href).not.toContain('museum');
+  });
+
+  it.each<[string, string, Resolved]>([
+    [
+      'dashes then !',
+      `/kaart?museum=${'a-'.repeat(8000)}!`,
+      { kind: 'route', route: { page: 'map', locale: 'nl', query: '' } },
+    ],
+    [
+      'one long run',
+      `/kaart?museum=${'a'.repeat(16000)}`,
+      { kind: 'route', route: { page: 'map', locale: 'nl', query: '' } },
+    ],
+    [
+      'dash run, EN',
+      `/en/map?museum=${'-'.repeat(16000)}`,
+      { kind: 'route', route: { page: 'map', locale: 'en', query: '' } },
+    ],
+    [
+      'repeated key',
+      `/kaart?${'museum=a&'.repeat(1800)}`,
+      { kind: 'route', route: { page: 'map', locale: 'nl', query: '', museum: 'a' } },
+    ],
+    [
+      'encoded slashes',
+      `/kaart?museum=${'%2F'.repeat(5000)}`,
+      { kind: 'route', route: { page: 'map', locale: 'nl', query: '' } },
+    ],
+    ['trailing slash', `/kaart/?museum=${'a-'.repeat(8000)}`, { kind: 'redirect', location: '/kaart' }],
+  ])('a hostile 16 KB map path (%s) resolves in linear time', (_n, path, expected) => {
+    const start = performance.now();
+    expect(routeOf(path)).toStrictEqual(expected);
+    expect(performance.now() - start).toBeLessThan(50);
+  });
+
   it('builds the near path from two rounded values', () => {
     expect(apiPath.near('52.373', '4.890')).toBe('/api/v1/museums/near?lat=52.373&lon=4.890');
   });

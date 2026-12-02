@@ -450,3 +450,98 @@ export async function expectFits(page: Page, scope: string, where: string): Prom
   }
   if (before) await page.setViewportSize(before);
 }
+
+// ---- P3i: the map's specs share these -----------------------------------------------------------------------------
+
+export type Point = {
+  slug: string;
+  name: string;
+  name_en: string | null;
+  lat: number;
+  lon: number;
+  museumkaart_status: 'participating' | 'left' | 'unknown';
+};
+
+export const mapPoints = async (request: APIRequestContext) =>
+  ((await (await request.get('/api/v1/museums/points')).json()) as { items: Point[] }).items;
+
+/** The rendered clusters and single museums, de-duplicated (a feature may come back once per tile), in canvas CSS px. */
+export const rendered = (page: Page) =>
+  page.evaluate(() => {
+    const map = (document.getElementById('museum-map') as { mjkMap?: import('maplibre-gl').Map }).mjkMap;
+    if (map === undefined) throw new Error('no map');
+    const out = new Map<string, { cluster: boolean; id: string | number; count: number; x: number; y: number }>();
+    for (const f of map.queryRenderedFeatures({ layers: ['museum-clusters', 'museum-points'] })) {
+      if (f.geometry.type !== 'Point') continue;
+      const props = f.properties as { cluster_id?: number; point_count?: number; slug?: string };
+      const cluster = typeof props.cluster_id === 'number';
+      const id = cluster ? (props.cluster_id as number) : (props.slug as string);
+      const [lon = 0, lat = 0] = f.geometry.coordinates;
+      const at = map.project([lon, lat]);
+      out.set(`${cluster}:${id}`, { cluster, id, count: props.point_count ?? 1, x: at.x, y: at.y });
+    }
+    return [...out.values()];
+  });
+
+export const zoomOf = (page: Page) =>
+  page.evaluate(() =>
+    (document.getElementById('museum-map') as unknown as { mjkMap: import('maplibre-gl').Map }).mjkMap.getZoom(),
+  );
+
+/** Moves the map without animation and waits until it has drawn (idle). */
+export const jumpTo = (page: Page, lon: number, lat: number, zoom: number) =>
+  page.evaluate(
+    ([lo, la, z]) =>
+      new Promise<void>((resolve) => {
+        const map = (document.getElementById('museum-map') as unknown as { mjkMap: import('maplibre-gl').Map }).mjkMap;
+        map.once('idle', () => resolve());
+        map.jumpTo({ center: [lo as number, la as number], zoom: z as number });
+      }),
+    [lon, lat, zoom],
+  );
+
+/** Museums with no other museum within `px` CSS px of them at zoom 15 (a candidate; check `rendered` after the jump). */
+export function isolatedAt15(all: Point[], px = 90): Point[] {
+  const world = 512 * 2 ** 15;
+  const xy = all.map((p) => ({
+    x: ((p.lon + 180) / 360) * world,
+    y: (0.5 - Math.log(Math.tan(Math.PI / 4 + (p.lat * Math.PI) / 360)) / (2 * Math.PI)) * world,
+  }));
+  return all.filter((_, i) => {
+    const a = xy[i] as { x: number; y: number };
+    return xy.every((b, j) => i === j || Math.hypot(a.x - b.x, a.y - b.y) > px);
+  });
+}
+
+/** The boxes of what sits over the map (its controls, the legend, the card) in the canvas's CSS px. */
+export const overlays = (page: Page) =>
+  page.evaluate(() => {
+    const canvas = document.querySelector('#museum-map canvas');
+    if (canvas === null) throw new Error('no canvas');
+    const c = canvas.getBoundingClientRect();
+    return [
+      '.maplibregl-ctrl-top-right',
+      '.maplibregl-ctrl-top-left',
+      '#museum-map-legend',
+      '#museum-map-card',
+    ].flatMap((sel) => {
+      const el = document.querySelector(sel);
+      if (el === null) return [];
+      const r = el.getBoundingClientRect();
+      return [{ sel, left: r.left - c.left, top: r.top - c.top, right: r.right - c.left, bottom: r.bottom - c.top }];
+    });
+  });
+
+/** An isolated museum (optionally of one status, with an English name) that `rendered` also shows alone at zoom 15. */
+export async function findIsolated(page: Page, all: Point[], want: (p: Point) => boolean): Promise<Point> {
+  const shared = new Map<string, number>();
+  for (const p of all) shared.set(`${p.lat},${p.lon}`, (shared.get(`${p.lat},${p.lon}`) ?? 0) + 1);
+  const candidates = isolatedAt15(all).filter((p) => want(p) && shared.get(`${p.lat},${p.lon}`) === 1);
+  for (const p of candidates.slice(0, 12)) {
+    await jumpTo(page, p.lon, p.lat, 15);
+    const near = await rendered(page);
+    const me = near.find((f) => f.id === p.slug);
+    if (me !== undefined && near.every((f) => f === me || Math.hypot(f.x - me.x, f.y - me.y) > 60)) return p;
+  }
+  throw new Error('no isolated museum at zoom 15');
+}

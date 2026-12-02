@@ -1,5 +1,5 @@
 import type { MuseumkaartStatus, MuseumPoints } from '@mjk/contracts';
-import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
+import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import type { MarkSets } from '../member.ts';
 import { MapError } from './errors.ts';
 
@@ -19,8 +19,42 @@ const IMAGE_OTHER = 'museum-other';
 const IMAGE_VISITED = 'museum-visited';
 const IMAGE_WISHLIST = 'museum-wishlist';
 
-/** A tap or click finds a marker within this many CSS pixels (a 44 px target). */
-const HIT = 22;
+/** A tap or click finds a marker within this many CSS pixels of its centre (a 44 px target). */
+export const HIT = 22;
+/** Cluster disc radius in CSS pixels by count: from each threshold up (the paint step and the hit rule share it). */
+export const CLUSTER_RADII: readonly (readonly [minCount: number, radius: number])[] = [
+  [0, 16],
+  [10, 20],
+  [50, 25],
+  [200, 30],
+];
+export const clusterRadius = (count: number): number =>
+  CLUSTER_RADII.reduce((radius, [min, r]) => (count >= min ? r : radius), CLUSTER_RADII[0]?.[1] ?? 0);
+/** The `circle-radius` step expression built from `CLUSTER_RADII`. */
+export const clusterRadiusExpression = (): ExpressionSpecification => {
+  const [[, base = 0] = [], ...steps] = CLUSTER_RADII;
+  return ['step', ['get', 'point_count'], base, ...steps.flat()];
+};
+
+export type HitCandidate = { x: number; y: number; cluster: boolean; count?: number };
+
+/**
+ * The tap's target: a marker within `HIT` px of its centre, a cluster within max(its radius, `HIT`);
+ * the nearest centre of those wins, null when nothing is hit.
+ */
+export function pickHit<T extends HitCandidate>(tap: { x: number; y: number }, candidates: readonly T[]): T | null {
+  let best: T | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const c of candidates) {
+    const distance = Math.hypot(c.x - tap.x, c.y - tap.y);
+    const reach = c.cluster ? Math.max(clusterRadius(c.count ?? 0), HIT) : HIT;
+    if (distance <= reach && distance < bestDistance) {
+      best = c;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
 const IMAGE_SIZE = 56;
 const PIXEL_RATIO = 2;
 
@@ -164,7 +198,7 @@ export function addMuseumLayers(map: MapLibreMap, points: MuseumPoints, colours:
     filter: ['has', 'point_count'],
     paint: {
       'circle-color': colours.cluster,
-      'circle-radius': ['step', ['get', 'point_count'], 16, 10, 20, 50, 25, 200, 30],
+      'circle-radius': clusterRadiusExpression(),
       'circle-stroke-color': colours.outline,
       'circle-stroke-width': 2,
     },
@@ -242,18 +276,15 @@ export function wireMuseums(map: MapLibreMap, onSelect: (museum: SelectedMuseum)
       ],
       { layers: [LAYER_CLUSTERS, LAYER_POINTS] },
     );
-    let best: (typeof hits)[number] | undefined;
-    let bestDistance = Number.POSITIVE_INFINITY;
-    for (const hit of hits) {
-      if (hit.geometry.type !== 'Point') continue;
+    const candidates = hits.flatMap((hit) => {
+      if (hit.geometry.type !== 'Point') return [];
       const [lon = 0, lat = 0] = hit.geometry.coordinates;
       const at = map.project([lon, lat]);
-      const distance = Math.hypot(at.x - x, at.y - y);
-      if (distance < bestDistance) {
-        best = hit;
-        bestDistance = distance;
-      }
-    }
+      const count = hit.properties?.point_count;
+      const cluster = typeof count === 'number';
+      return [{ x: at.x, y: at.y, cluster, ...(cluster ? { count } : {}), hit }];
+    });
+    const best = pickHit({ x, y }, candidates)?.hit;
     if (best === undefined || best.geometry.type !== 'Point') return;
     const [lon = 0, lat = 0] = best.geometry.coordinates;
     const clusterId = best.properties?.cluster_id;

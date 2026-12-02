@@ -2,7 +2,7 @@ import { MeProgress, MkList, MuseumList, Provinces, RecentReviews } from '@mjk/c
 import { Loading } from '../components/layout/Layout.tsx';
 import { MuseumCard } from '../components/museum/MuseumCard.tsx';
 import { provinceSlugOf } from '../components/museum/provinces.ts';
-import { NearMe } from '../components/near-me/NearMe.tsx';
+import { NearMe, useNearMe } from '../components/near-me/NearMe.tsx';
 import { LastStamps, stampsOfMe } from '../components/passport/LastStamps.tsx';
 import { useJson } from '../components/passport/MemberPage.tsx';
 import { ProgressSummary } from '../components/passport/ProgressSummary.tsx';
@@ -81,11 +81,15 @@ function Member({ locale }: { locale: Locale }) {
   return marks === undefined ? null : <HomeMember locale={locale} marks={marks} />;
 }
 
+const ignorePosition = () => {};
+
 export function Home({ route }: { route: Extract<Route, { page: 'home' }> }) {
   const { locale } = route;
   const provinces = useApi(apiPath.provinces, Provinces);
   const mkList = useApi(apiPath.mkList, MkList);
   const recent = useApi(apiPath.recentReviews, RecentReviews);
+  // Near me without a map: the results list is the answer, so the rounded position goes nowhere (P3i's hook).
+  const near = useNearMe(ignorePosition);
   if (provinces === undefined || mkList === undefined || recent === undefined) return <Loading />;
   return (
     <div className="stack home">
@@ -101,7 +105,7 @@ export function Home({ route }: { route: Extract<Route, { page: 'home' }> }) {
         </button>
       </GetForm>
       <div className="cluster home-actions">
-        <NearMe locale={locale} onLocated={() => {}} />
+        <NearMe near={near} locale={locale} />
         <Link className="home-link" href={pathOf({ page: 'map', locale, query: '' })}>
           {m.home_map()}
         </Link>

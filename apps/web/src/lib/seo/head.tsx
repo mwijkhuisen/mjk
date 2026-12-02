@@ -100,7 +100,9 @@ export function titleOf(route: Route, data: PageData, brand: string): string {
   }
 }
 
-const absolute = (route: Route, config: SsrConfig) => `https://${config.domain}${pathOf(route)}`;
+// The map's `museum` entry (P3i) is no page of its own: canonical and hreflang leave it out.
+const absolute = (route: Route, config: SsrConfig) =>
+  `https://${config.domain}${pathOf(route.page === 'map' ? { page: 'map', locale: route.locale, query: route.query } : route)}`;
 
 const profileOf = (route: Extract<Route, { page: 'profile' }>, data: PageData) =>
   UserProfile.parse(data.get(apiPath.user(route.handle)));
