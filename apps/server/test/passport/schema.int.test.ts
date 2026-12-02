@@ -243,3 +243,17 @@ describe('mjk_ssr', () => {
     expect(plan).not.toContain('Rows Removed');
   });
 });
+
+describe('badges (P3h)', () => {
+  it('are derived when a page renders: no table, column or function holds one', async () => {
+    const { rows } = await p.owner.query(
+      `SELECT table_name::text AS name FROM information_schema.tables
+         WHERE table_schema = 'public' AND table_name ILIKE '%badge%'
+       UNION ALL SELECT table_name || '.' || column_name FROM information_schema.columns
+         WHERE table_schema = 'public' AND column_name ILIKE '%badge%'
+       UNION ALL SELECT proname::text FROM pg_proc
+         WHERE pronamespace = 'public'::regnamespace AND proname ILIKE '%badge%'`,
+    );
+    expect(rows).toEqual([]);
+  });
+});
