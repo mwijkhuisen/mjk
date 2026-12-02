@@ -980,11 +980,10 @@ altcha-widget {
   width: var(--tap);
   height: var(--tap);
 }
-/* Near me while it locates: MapLibre dims only its own `.maplibregl-ctrl-icon`, ours is an `svg.icon`. */
+/* Near me while it locates: MapLibre dims only its own `.maplibregl-ctrl-icon`, ours is an `svg.icon`. The button
+   is transparent in its white group, so its opacity dims only the icon (no `.icon` selector: Biome's specificity order). */
 .map-region #near-me-map-button:disabled {
   cursor: progress;
-}
-.map-region #near-me-map-button:disabled .icon {
   opacity: 0.55;
 }
 /* The compact attribution (top-left) reaches a 44 px tap target: MapLibre draws the button at 24 px in a box with
