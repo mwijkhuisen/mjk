@@ -1023,6 +1023,66 @@ altcha-widget {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+.progress-card__big {
+  font-size: 3rem;
+  line-height: 1;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.progress-bar {
+  display: block;
+  width: 100%;
+}
+.progress-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-6);
+  font-variant-numeric: tabular-nums;
+}
+.progress-figures > div {
+  display: flex;
+  flex-direction: column;
+}
+.progress-figures dd {
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+}
+.progress-figures dt {
+  order: 2;
+  color: var(--color-text-muted);
+}
+.province-grid {
+  display: grid;
+  gap: var(--space-4);
+}
+@media (min-width: 40rem) {
+  .province-grid {
+    grid-template-columns: 1fr 1fr;
+    column-gap: var(--space-6);
+  }
+}
+.province-grid__row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1) var(--space-3);
+}
+.province-grid__row progress {
+  grid-column: 1 / -1;
+}
+.province-grid__count,
+.savings-card {
+  font-variant-numeric: tabular-nums;
+}
+.savings-card__figure {
+  font-size: 2.5rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.savings-card__rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
 
 /* utilities */
 .muted {

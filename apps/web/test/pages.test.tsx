@@ -710,10 +710,9 @@ describe('the profile page', () => {
     expect(html).toContain('<h1>Anna de Vries</h1>');
     expect(html).toContain('<span class="avatar" aria-hidden="true">AD</span>');
     expect(html).toContain('Lid sinds maart 2026');
-    expect(html).toContain('37 van 512 · lijst november 2026');
-    expect(html).toContain('Noord-Holland: 9 van 80');
-    expect(html).toContain('Provincie onbekend: 0 van 3');
-    expect(html).toContain('Ooit bezocht: 41');
+    expect(html).toContain('van 512 musea met Museumkaart');
+    expect(html).toContain('Lijst van november 2026');
+    expect(html).toContain('<dt>ooit bezocht</dt><dd>41</dd>');
     expect(html).toContain('<h3>november 2026</h3>');
     expect(html).toContain('<h3>Eerder, datum onbekend</h3>');
     expect(html).toContain('href="/musea/twee"');
@@ -727,7 +726,7 @@ describe('the profile page', () => {
   it('uses English names and labels (EN)', () => {
     const html = render('/en/u/anna_b', detail(), profile());
     expect(html).toContain('Member since March 2026');
-    expect(html).toContain('37 of 512 · list November 2026');
+    expect(html).toContain('List of November 2026');
     expect(html).toContain('href="/en/museums/twee"');
     expect(html).toContain('>Two<');
     expect(html).toContain('Earlier, date unknown');

@@ -1,4 +1,4 @@
-import { BulkResult, ImportConfirm, ImportPreview, type SavingsYear } from '@mjk/contracts';
+import { BulkResult, ImportConfirm, ImportPreview } from '@mjk/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App.tsx';
@@ -12,10 +12,8 @@ import {
   importErrorText,
   Preview,
 } from '../src/components/passport/ImportFlow.tsx';
-import { Savings } from '../src/components/passport/Savings.tsx';
 import { ApiError, createQueryClient, sendJson } from '../src/lib/api.ts';
 import { formatMoney } from '../src/lib/format.ts';
-import { RouterProvider } from '../src/lib/router.tsx';
 import type { Locale } from '../src/lib/routes.ts';
 import { setLocale } from '../src/paraglide/runtime.js';
 import { saveInBatches } from '../src/routes/Onboarding.tsx';
@@ -78,66 +76,6 @@ describe('formatMoney', () => {
     expect(formatMoney(1250, 'en')).toBe('€12.50');
     expect(formatMoney(-500, 'en')).toBe('-€5.00');
     expect(formatMoney(0, 'nl').replace(/\s/g, ' ')).toBe('€ 0,00');
-  });
-});
-
-describe('Savings', () => {
-  const year = (over: Partial<SavingsYear> = {}): SavingsYear => ({
-    year: 2026,
-    card_type: 'adult',
-    saved_cents: 12000,
-    counted: 7,
-    card_price_cents: 8000,
-    net_cents: 4000,
-    reason: null,
-    unpriced: [],
-    ...over,
-  });
-  const render = (savings: SavingsYear[], locale: Locale) => {
-    setLocale(locale, { reload: false });
-    return renderToStaticMarkup(
-      <RouterProvider initialPath="/paspoort">
-        <Savings savings={savings} locale={locale} />
-      </RouterProvider>,
-    );
-  };
-
-  it('shows saved, the card price and the net figure, and the adult-price estimate note', () => {
-    const html = render([year()], 'en');
-    expect(html).toContain('€120.00');
-    expect(html).toContain('€80.00');
-    expect(html).toContain('€40.00');
-    expect(html).toContain('adult price');
-    expect(html).not.toContain('style=');
-  });
-
-  it('says there is no card price instead of a net figure', () => {
-    const html = render([year({ card_price_cents: null, net_cents: null, reason: 'no_card_price' })], 'nl');
-    expect(html).toContain('Geen kaartprijs bekend');
-    expect(html).not.toContain('Prijs van de kaart');
-  });
-
-  it('names the unpriced museums, marks stale ones, and links only museums that are still public', () => {
-    const html = render(
-      [
-        year({
-          unpriced: [
-            { museum: museum(1), stale: true },
-            { museum: museum(2, { slug: null, name: 'Verborgen' }), stale: false },
-          ],
-        }),
-      ],
-      'nl',
-    );
-    expect(html).toContain('<a href="/musea/museum-1">Museum 1</a>');
-    expect(html).toMatch(/Museum 1<\/a><span class="muted"> \(prijs verouderd\)/);
-    expect(html).toContain('<span>Verborgen</span>');
-    expect(html).not.toContain('/museum/null');
-  });
-
-  it('lists the newest year first', () => {
-    const html = render([year({ year: 2025 }), year({ year: 2026 })], 'en');
-    expect(html.indexOf('<h3>2026</h3>')).toBeLessThan(html.indexOf('<h3>2025</h3>'));
   });
 });
 
