@@ -61,6 +61,8 @@ Design handoff, 2026-11-28. This block replaces the `:root` block and the dark b
   --color-map-wishlist: #7a2e8e;
   --color-map-cluster: #1f3a6e;
   --color-map-outline: #ffffff;
+  --color-map-ink: #1c1b19; /* NEW (P3i): the map legend's text, the light --color-text in both themes:
+                               the legend's panel stays light in dark mode, like the map */
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
