@@ -4,6 +4,8 @@ import {
   PhotoList,
   PhotoListQuery,
   PublicListQuery,
+  type PublicMuseum,
+  type PublicSavingsYear,
   PublicVisitList,
   PublicWishlist,
   ReviewList,
@@ -39,17 +41,32 @@ type Profile = {
   indexable: boolean;
   visits_public: boolean;
   wishlist_public: boolean;
+  savings_public: boolean;
 };
 
-type Museum = { slug: string; name: string; name_en: string | null; place: string | null };
+type Museum = PublicMuseum;
 
-const museumOf = (r: Museum): Museum => ({ slug: r.slug, name: r.name, name_en: r.name_en, place: r.place });
+const museumOf = (r: Museum): Museum => ({
+  slug: r.slug,
+  name: r.name,
+  name_en: r.name_en,
+  place: r.place,
+  province_code: r.province_code,
+  categories: r.categories,
+});
 
 async function findProfile(db: Db, handle: string): Promise<Profile | undefined> {
   const { rows } = await sql<Profile>`
-    SELECT display_name, member_since, indexable, visits_public, wishlist_public
+    SELECT display_name, member_since, indexable, visits_public, wishlist_public, savings_public
       FROM pub_profile WHERE handle = ${handle}`.execute(db);
   return rows[0];
+}
+
+/** P3h: the years whose net saving is above zero, newest first (pub_savings_of applies every rule). */
+async function savingsOf(db: Db, handle: string): Promise<PublicSavingsYear[]> {
+  const { rows } = await sql<PublicSavingsYear>`
+    SELECT year, net_cents FROM pub_savings_of(${handle}) ORDER BY year DESC`.execute(db);
+  return rows;
 }
 
 /** The decoded cursor, or a 400: a malformed one, a search cursor, or (for visits) a key that is not a month. */
@@ -75,7 +92,8 @@ async function visitPage(db: Db, handle: string, p: Page): Promise<PublicVisitLi
                OR (l.visited_month = ${cur.k}::text AND l.museum_id > ${cur.i}::uuid)
                OR l.visited_month IS NULL)`;
   const { rows } = await sql<Museum & { museum_id: string; visited_month: string | null; visits: number }>`
-    SELECT l.museum_id, l.visited_month, l.visits::int AS visits, m.slug, m.name, m.name_en, m.place
+    SELECT l.museum_id, l.visited_month, l.visits::int AS visits, m.slug, m.name, m.name_en, m.place,
+           m.province_code, m.categories
       FROM pub_visit_log(${handle}) l
       JOIN pub_museum m ON m.id = l.museum_id
      WHERE ${after}
@@ -96,7 +114,7 @@ async function wishlistPage(db: Db, handle: string, p: Page): Promise<PublicWish
   const cur = cursorOf(p.cursor, 'name');
   const after = cur === null ? sql`TRUE` : sql`(m.sort_name, m.id) > (${cur.k}::text, ${cur.i}::uuid)`;
   const { rows } = await sql<Museum & { id: string; sort_name: string }>`
-    SELECT m.id, m.sort_name, m.slug, m.name, m.name_en, m.place
+    SELECT m.id, m.sort_name, m.slug, m.name, m.name_en, m.place, m.province_code, m.categories
       FROM pub_wishlist_of(${handle}) w
       JOIN pub_museum m ON m.id = w.museum_id
      WHERE ${after}
@@ -135,6 +153,9 @@ export function mountUsers(v1: ApiApp, deps: ApiDeps): void {
         progress: p.visits_public ? await publicProgress(db, handle) : null,
         visits: p.visits_public ? await visitPage(db, handle, first) : null,
         wishlist: p.wishlist_public ? await wishlistPage(db, handle, first) : null,
+        // The key is absent while the switch is off or the visit log is private (never null), so the answer says
+        // nothing about either; pub_savings_of applies the same two conditions.
+        ...(p.savings_public && p.visits_public ? { savings: await savingsOf(db, handle) } : {}),
       },
       CACHE_PUBLIC,
     );

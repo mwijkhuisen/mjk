@@ -77,7 +77,12 @@ export function normaliseInviteCode(raw: string): string {
 }
 export const InviteCode = z.string().max(40).transform(normaliseInviteCode).pipe(z.string().regex(INVITE_CODE_RE));
 
-/** A§10 settings, as stored (every key optional; the server fills the defaults on read). */
+/**
+ * A§10 settings as PATCH /me takes them (every key optional; the server fills the defaults on read).
+ * `savings_public` (P3h) is not stored in `app_user.settings` but in its own column `app_user.savings_public`:
+ * the jsonb is parsed strictly, so a new key there would make an older image read every member's settings as the
+ * defaults after a rollback (which never runs `down`). The stored jsonb never holds it.
+ */
 export const SettingsPatch = z.strictObject({
   visits_visibility: z.enum(['private', 'public']).optional(),
   wishlist_visibility: z.enum(['private', 'public']).optional(),
@@ -85,6 +90,7 @@ export const SettingsPatch = z.strictObject({
   card_type: z.enum(['adult', 'under_19']).optional(),
   profile_indexable: z.boolean().optional(),
   locale: Locale.optional(),
+  savings_public: z.boolean().optional(),
 });
 export type SettingsPatch = z.infer<typeof SettingsPatch>;
 
@@ -95,6 +101,8 @@ export const Settings = z.strictObject({
   card_type: z.enum(['adult', 'under_19']),
   profile_indexable: z.boolean(),
   locale: Locale,
+  /** P3h: show the net saving per year on the public profile, once above zero. Off by default. */
+  savings_public: z.boolean(),
 });
 export type Settings = z.infer<typeof Settings>;
 
@@ -105,6 +113,7 @@ export const DEFAULT_SETTINGS: Settings = {
   card_type: 'adult',
   profile_indexable: false,
   locale: 'nl',
+  savings_public: false,
 };
 
 // ---- Requests -------------------------------------------------------------------------------

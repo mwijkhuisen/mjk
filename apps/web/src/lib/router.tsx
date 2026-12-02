@@ -34,24 +34,47 @@ const routeFor = (path: string): Route => {
   return resolved.kind === 'route' ? resolved.route : { page: 'not_found', locale: localeOf(path) };
 };
 
+/**
+ * Scrolls to the element with this id once it exists, for up to 3 s: a member page mounts its sections only after
+ * `GET /me` and its own data, so the browser's one fragment scroll at load finds nothing. Returns the cancel.
+ */
+function scrollToId(id: string): () => void {
+  const until = performance.now() + 3000;
+  let frame = 0;
+  const step = () => {
+    const target = document.getElementById(id);
+    if (target !== null) target.scrollIntoView();
+    else if (performance.now() < until) frame = requestAnimationFrame(step);
+  };
+  frame = requestAnimationFrame(step);
+  return () => cancelAnimationFrame(frame);
+}
+
 export function RouterProvider({ initialPath, children }: { initialPath: string; children: ReactNode }) {
   const [path, setPath] = useState(initialPath);
+  // The fragment of the last in-place navigation: a new object each time, so the same path with a hash scrolls again.
+  const [jump, setJump] = useState<{ id: string } | null>(null);
   const route = useMemo(() => routeFor(path), [path]);
   const navigated = useRef(false);
 
   useEffect(() => {
-    const onPop = () => setPath(location.pathname + location.search);
+    const onPop = () => {
+      setJump(null);
+      setPath(location.pathname + location.search);
+    };
     addEventListener('popstate', onPop);
     return () => removeEventListener('popstate', onPop);
   }, []);
 
-  // After an in-place navigation: to the top, and focus on <main> for screen readers.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on every path change by design
+  // The first load with a hash: to its element once it mounts. After an in-place navigation: to the hash's element,
+  // or to the top with focus on <main> for screen readers.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on every path change and jump by design
   useEffect(() => {
-    if (!navigated.current) return;
+    if (!navigated.current) return location.hash.length > 1 ? scrollToId(location.hash.slice(1)) : undefined;
+    if (jump !== null) return scrollToId(jump.id);
     scrollTo(0, 0);
     document.getElementById('main')?.focus();
-  }, [path]);
+  }, [path, jump]);
 
   const navigate = useCallback(
     (to: string, opts?: { replace?: boolean }) => {
@@ -64,8 +87,9 @@ export function RouterProvider({ initialPath, children }: { initialPath: string;
       }
       const target = resolved.route.page === 'not_found' ? url.pathname + url.search : pathOf(resolved.route);
       navigated.current = true;
-      if (opts?.replace === true) history.replaceState(null, '', target);
-      else history.pushState(null, '', target);
+      if (opts?.replace === true) history.replaceState(null, '', target + url.hash);
+      else history.pushState(null, '', target + url.hash);
+      setJump(url.hash.length > 1 ? { id: url.hash.slice(1) } : null);
       setPath(target);
     },
     [route.locale],
@@ -84,6 +108,7 @@ export function Link({ href, onClick, ...rest }: LinkProps) {
     onClick?.(e);
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if ((rest.target !== undefined && rest.target !== '_self') || rest.download !== undefined) return;
+    if (href.startsWith('#')) return; // an anchor on this page: the browser scrolls to it
     e.preventDefault();
     navigate(href);
   };

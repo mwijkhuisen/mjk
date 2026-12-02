@@ -37,6 +37,8 @@ export type SessionUser = {
   display_name: string;
   role: 'user' | 'moderator' | 'admin';
   settings: unknown;
+  /** P3h: the column `app_user.savings_public` (not part of the settings jsonb). */
+  savings_public: boolean;
   terms_version: string;
   has_password: boolean;
   created_at: Date;
@@ -126,6 +128,7 @@ export async function loadSession(db: AnyDb, token: string, host: SessionHost): 
       'u.display_name',
       'u.role',
       'u.settings',
+      'u.savings_public',
       'u.terms_version',
       'u.created_at',
       sql<boolean>`u.password_hash IS NOT NULL`.as('has_password'),
@@ -162,6 +165,7 @@ export async function loadSession(db: AnyDb, token: string, host: SessionHost): 
       display_name: row.display_name,
       role: row.role as SessionUser['role'],
       settings: row.settings,
+      savings_public: row.savings_public,
       terms_version: row.terms_version,
       has_password: row.has_password,
       created_at: row.created_at as Date,

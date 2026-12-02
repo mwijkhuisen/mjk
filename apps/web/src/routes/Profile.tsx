@@ -7,7 +7,10 @@ import {
 } from '@mjk/contracts';
 import { Loading } from '../components/layout/Layout.tsx';
 import { ReportLink } from '../components/moderation/ReportLink.tsx';
+import { BadgeSection } from '../components/passport/Badge.tsx';
+import { LastStamps, stampsOfProfile } from '../components/passport/LastStamps.tsx';
 import { ProgressSummary } from '../components/passport/ProgressSummary.tsx';
+import { PublicSavings } from '../components/passport/Savings.tsx';
 import { ReviewList } from '../components/reviews/ReviewList.tsx';
 import { More, useMore } from '../components/ui/more.tsx';
 import { useApi } from '../lib/api.ts';
@@ -93,7 +96,11 @@ export function Profile({ route }: { route: Extract<Route, { page: 'profile' }> 
   if (profile === undefined || reviews === undefined) return <Loading />;
   const { locale } = route;
   const sharesNothing =
-    profile.progress === null && profile.visits === null && profile.wishlist === null && reviews.items.length === 0;
+    profile.progress === null &&
+    profile.visits === null &&
+    profile.wishlist === null &&
+    reviews.items.length === 0 &&
+    (profile.savings ?? []).length === 0;
   return (
     <article className="stack">
       <header className="cluster">
@@ -105,7 +112,7 @@ export function Profile({ route }: { route: Extract<Route, { page: 'profile' }> 
           <p className="muted">
             @{profile.handle} · {m.profile_member_since({ month: formatMonth(`${profile.member_since}-01`, locale) })}
           </p>
-          <p>
+          <p className="profile-report">
             <ReportLink kind="profile" id={profile.handle} locale={locale} />
           </p>
         </div>
@@ -116,6 +123,15 @@ export function Profile({ route }: { route: Extract<Route, { page: 'profile' }> 
           <h2 id="profile-progress">{m.profile_progress_h()}</h2>
           <ProgressSummary progress={profile.progress} locale={locale} />
         </section>
+      )}
+      <PublicSavings savings={profile.savings} locale={locale} />
+      {profile.progress === null ? null : <BadgeSection progress={profile.progress} locale={locale} />}
+      {profile.visits === null ? null : (
+        <LastStamps
+          stamps={stampsOfProfile(profile.visits.items)}
+          locale={locale}
+          allHref={profile.visits.items.length > 3 || profile.visits.next !== null ? '#profile-visits' : undefined}
+        />
       )}
       {reviews.items.length === 0 ? null : (
         <section className="stack" aria-labelledby="profile-reviews">

@@ -186,6 +186,7 @@ describe('pub_profile', () => {
       visits_public: true,
       wishlist_public: true,
       indexable: true,
+      savings_public: false,
     });
     expect(await row(bare.handle)).toMatchObject({ visits_public: false, wishlist_public: false, indexable: false });
     expect(await row(odd.handle)).toMatchObject({ visits_public: false, wishlist_public: false, indexable: false });
@@ -204,6 +205,7 @@ describe('pub_profile', () => {
       'visits_public',
       'wishlist_public',
       'indexable',
+      'savings_public',
     ]);
   });
 });
@@ -239,5 +241,19 @@ describe('mjk_ssr', () => {
     const plan = rows.map((r) => r['QUERY PLAN'] as string).join('\n');
     expect(plan).toContain('Function Scan on pub_visit_log');
     expect(plan).not.toContain('Rows Removed');
+  });
+});
+
+describe('badges (P3h)', () => {
+  it('are derived when a page renders: no table, column or function holds one', async () => {
+    const { rows } = await p.owner.query(
+      `SELECT table_name::text AS name FROM information_schema.tables
+         WHERE table_schema = 'public' AND table_name ILIKE '%badge%'
+       UNION ALL SELECT table_name || '.' || column_name FROM information_schema.columns
+         WHERE table_schema = 'public' AND column_name ILIKE '%badge%'
+       UNION ALL SELECT proname::text FROM pg_proc
+         WHERE pronamespace = 'public'::regnamespace AND proname ILIKE '%badge%'`,
+    );
+    expect(rows).toEqual([]);
   });
 });

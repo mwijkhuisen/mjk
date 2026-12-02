@@ -10,11 +10,14 @@ export const turnOf = (id: string): number => {
   return h < 7 ? h - 7 : h - 6;
 };
 
-/** "3 MRT 2026" from `YYYY-MM-DD` by splitting the string: no `Date` or `Intl`, whose month names differ per engine. */
+/**
+ * "3 MRT 2026" from `YYYY-MM-DD`, "MRT 2026" from `YYYY-MM` (a public profile), by splitting the string: no `Date`
+ * or `Intl`, whose month names differ per engine.
+ */
 const dateText = (iso: string): string => {
   const [year, month, day] = iso.split('-');
   const name = m.stamp_months().split(' ')[Number(month) - 1] ?? '';
-  return `${Number(day)} ${name} ${year}`;
+  return day === undefined ? `${name} ${year}` : `${Number(day)} ${name} ${year}`;
 };
 
 /** A decorative postmark for one visit (the same facts are text beside it). */

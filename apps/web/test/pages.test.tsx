@@ -670,6 +670,8 @@ describe('the profile page', () => {
     name: `Museum ${slug}`,
     name_en: null,
     place: 'Haarlem',
+    province_code: 'NL-NH',
+    categories: ['art'],
     ...over,
   });
   const profile = (over: Record<string, unknown> = {}) =>
@@ -708,10 +710,9 @@ describe('the profile page', () => {
     expect(html).toContain('<h1>Anna de Vries</h1>');
     expect(html).toContain('<span class="avatar" aria-hidden="true">AD</span>');
     expect(html).toContain('Lid sinds maart 2026');
-    expect(html).toContain('37 van 512 · lijst november 2026');
-    expect(html).toContain('Noord-Holland: 9 van 80');
-    expect(html).toContain('Provincie onbekend: 0 van 3');
-    expect(html).toContain('Ooit bezocht: 41');
+    expect(html).toContain('van 512 musea met Museumkaart');
+    expect(html).toContain('Lijst van november 2026');
+    expect(html).toContain('<dt>ooit bezocht</dt><dd>41</dd>');
     expect(html).toContain('<h3>november 2026</h3>');
     expect(html).toContain('<h3>Eerder, datum onbekend</h3>');
     expect(html).toContain('href="/musea/twee"');
@@ -725,7 +726,7 @@ describe('the profile page', () => {
   it('uses English names and labels (EN)', () => {
     const html = render('/en/u/anna_b', detail(), profile());
     expect(html).toContain('Member since March 2026');
-    expect(html).toContain('37 of 512 · list November 2026');
+    expect(html).toContain('List of November 2026');
     expect(html).toContain('href="/en/museums/twee"');
     expect(html).toContain('>Two<');
     expect(html).toContain('Earlier, date unknown');
@@ -755,6 +756,46 @@ describe('the profile page', () => {
     expect(withReview).not.toContain('deelt nog niets');
     const none = render('/u/anna_b', detail(), profile());
     expect(none).not.toContain('profile-reviews');
+  });
+
+  it('keeps the design order: progress, saving, badges, stamps, then the log and the wishlist', () => {
+    const html = render('/u/anna_b', detail(), profile({ savings: [{ year: 2026, net_cents: 11150 }] }));
+    const at = (needle: string) => {
+      const i = html.indexOf(needle);
+      expect(i, needle).toBeGreaterThan(-1);
+      return i;
+    };
+    const order = [
+      'id="profile-progress"',
+      'id="profile-savings"',
+      'id="badges-h"',
+      'id="stamps-h"',
+      'id="profile-visits"',
+      'id="profile-wishlist"',
+    ].map(at);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(html).toMatch(/2026: €\s111,50 netto/);
+    expect(html).toContain('href="#profile-visits"'); // the first page has a next page
+    expect(html).not.toContain('style=');
+  });
+
+  it('has no saving block and no word of it while the switch is off', () => {
+    const html = render('/u/anna_b', detail(), profile());
+    expect(html).not.toContain('profile-savings');
+    expect(html).not.toContain('netto');
+    expect(render('/u/anna_b', detail(), profile({ savings: [] }))).not.toContain('profile-savings');
+  });
+
+  it('counts a saving as something shared, and leaves badges and stamps out of a private progress and log', () => {
+    const only = render(
+      '/u/anna_b',
+      detail(),
+      profile({ progress: null, visits: null, wishlist: null, savings: [{ year: 2026, net_cents: 500 }] }),
+    );
+    expect(only).toContain('id="profile-savings"');
+    expect(only).not.toContain('deelt nog niets');
+    expect(only).not.toContain('badges-h');
+    expect(only).not.toContain('stamps-h');
   });
 
   it('escapes a hostile name', () => {

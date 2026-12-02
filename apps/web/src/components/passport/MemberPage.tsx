@@ -1,3 +1,4 @@
+import type { MeUser } from '@mjk/contracts';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import type { z } from 'zod';
 import { getJson } from '../../lib/api.ts';
@@ -9,7 +10,8 @@ import { Loading } from '../layout/Layout.tsx';
 
 // The page frame of the member pages (A§15.1): the server render and the first client render are
 // the heading and "Loading", the same for everyone; `children` mount once `GET /me` has answered
-// with a member. A signed-out visitor is sent to sign-in (a replace: Back does not come here).
+// with a member (a function child gets that member, so a page needs no second `GET /me`). A signed-out visitor is
+// sent to sign-in (a replace: Back does not come here).
 
 export function MemberPage({
   route,
@@ -18,7 +20,7 @@ export function MemberPage({
 }: {
   route: Extract<Route, { page: 'shell' }>;
   title: string;
-  children: ReactNode;
+  children: ReactNode | ((user: MeUser) => ReactNode);
 }) {
   const { locale } = route;
   const { navigate } = useRouter();
@@ -43,7 +45,7 @@ export function MemberPage({
   } else if (me === undefined || me.user === null) {
     body = <Loading />;
   } else {
-    body = children;
+    body = typeof children === 'function' ? children(me.user) : children;
   }
   return (
     <div className="stack">

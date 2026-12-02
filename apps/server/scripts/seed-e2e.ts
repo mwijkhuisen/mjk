@@ -17,6 +17,12 @@ const HOSTILE_REVIEW_BODY = '</script><b>x</b> [x](y)\nTweede regel 🦊';
 // P2c: one passport member per engine with two dated visits logged three days ago (a public visit log shows
 // a visit only 24 hours after it is logged, A§10, so the passport spec cannot create those itself).
 // One each, because a new code voids the last one and the two engines may sign in on the admin host at once.
+// P3h (the passport in the new design): each passport member also has a dated visit (2026-11-14, logged three days
+// ago) to M, the last visible `participating` museum by id, whose facts are set so the net saving is above zero for an
+// adult card (adult price 8000, verified 30 days ago, no Museumkaart dates; the card costs 7500): 2026 nets 500 or
+// more (a seeded visit may add more). Three more museums, the next by id from the end, are on the member's wishlist.
+// `layout_<engine>` (passport-layout.spec.ts) is the same, with a public visit log and wishlist and the saving switched
+// on, so the profile shows the stamps and the saving; `layoutempty_<engine>` has nothing (the empty passport).
 // P3a (ratings and reviews), for the specs of the later work packages; every museum below is neither hostile,
 // closed, hidden nor one of the passport members' two visited museums (the first two by id), and none is
 // relied on for a fixed list position by an older spec (the default list is rank-ordered now: reviewed
@@ -204,6 +210,33 @@ try {
     )
     .returning('id')
     .execute();
+  const layout = await db
+    .insertInto('app_user')
+    .values(
+      (['chromium', 'webkit'] as const).flatMap((engine) => [
+        {
+          email: `layout-${engine}@mjk.test`,
+          email_verified_at: now,
+          handle: `layout_${engine}`,
+          display_name: `E2E Layout ${engine}`,
+          age_confirmed_at: now,
+          terms_version: TERMS_VERSION,
+          terms_accepted_at: now,
+          settings: JSON.stringify({ visits_visibility: 'public', wishlist_visibility: 'public' }),
+        },
+        {
+          email: `layoutempty-${engine}@mjk.test`,
+          email_verified_at: now,
+          handle: `layoutempty_${engine}`,
+          display_name: `E2E Layout Empty ${engine}`,
+          age_confirmed_at: now,
+          terms_version: TERMS_VERSION,
+          terms_accepted_at: now,
+        },
+      ]),
+    )
+    .returning(['id', 'handle'])
+    .execute();
   // created_at is not the api's to write: the table's owner backdates the visits.
   const owner = new pg.Client({ connectionString: urls.mjk_migrator });
   await owner.connect();
@@ -219,6 +252,41 @@ try {
           `INSERT INTO visit (user_id, museum_id, visited_on, source, created_at) VALUES ($1, $2, $3, 'manual', now() - interval '3 days')`,
           [userId, museum.id, ['2026-09-12', '2026-10-03'][i]],
         );
+    // P3h: the saving's museum M and the wishlist, for the passport and the layout members.
+    const m = (
+      await owner.query<{ id: string }>(
+        `SELECT id FROM museum WHERE NOT hidden AND closed_on IS NULL AND museumkaart_status = 'participating'
+            AND slug <> $1 ORDER BY id DESC LIMIT 4`,
+        ['hostile-museum-zwolle'],
+      )
+    ).rows;
+    const [priced, ...wished] = m;
+    if (priced === undefined || wished.length < 3) throw new Error('seed-e2e: no participating museums');
+    await owner.query(
+      `UPDATE museum SET admission_adult_cents = 8000, price_verified_at = now() - interval '30 days',
+              mk_since = NULL, mk_until = NULL WHERE id = $1`,
+      [priced.id],
+    );
+    const withData = [
+      ...passport.map((u) => u.id),
+      ...layout.filter((u) => u.handle.startsWith('layout_')).map((u) => u.id),
+    ];
+    for (const userId of withData) {
+      // The layout members have the two seeded visits too (the passport members' loop above is theirs only).
+      if (!passport.some((u) => u.id === userId))
+        for (const [i, museum] of museums.entries())
+          await owner.query(
+            `INSERT INTO visit (user_id, museum_id, visited_on, source, created_at) VALUES ($1, $2, $3, 'manual', now() - interval '3 days')`,
+            [userId, museum.id, ['2026-09-12', '2026-10-03'][i]],
+          );
+      await owner.query(
+        `INSERT INTO visit (user_id, museum_id, visited_on, source, created_at) VALUES ($1, $2, '2026-11-14', 'manual', now() - interval '3 days')`,
+        [userId, priced.id],
+      );
+      for (const museum of wished)
+        await owner.query('INSERT INTO wishlist (user_id, museum_id) VALUES ($1, $2)', [userId, museum.id]);
+    }
+    await owner.query("UPDATE app_user SET savings_public = true WHERE handle IN ('layout_chromium', 'layout_webkit')");
     await seedReviews(owner);
   } finally {
     await owner.end();

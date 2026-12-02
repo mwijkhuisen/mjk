@@ -1,5 +1,5 @@
-import type { Visit, VisitMuseum } from '@mjk/contracts';
-import { IsoDate } from '@mjk/contracts';
+import type { Stamp, Visit, VisitMuseum } from '@mjk/contracts';
+import { IsoDate, STAMPS_MAX } from '@mjk/contracts';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { todayAmsterdam } from '../admin/dates.ts';
@@ -49,6 +49,36 @@ export const toVisit = (r: VisitRow): Visit => ({
   source: r.source,
   created_at: r.created_at.toISOString(),
 });
+
+/**
+ * The member's newest visits by the time they were logged, as stamps (P3h): a one-step visit has no date, so the
+ * order is `created_at`, not the visit date. Visible museums only (`pub_museum`), as in the progress.
+ */
+export async function memberStamps(db: Db, userId: string): Promise<Stamp[]> {
+  const { rows } = await sql<{
+    visit_id: string;
+    visited_on: string | null;
+    museum_id: string;
+    slug: string;
+    name: string;
+    name_en: string | null;
+    place: string | null;
+    province_code: Stamp['province_code'];
+    categories: Stamp['categories'];
+  }>`SELECT v.id AS visit_id, v.visited_on::text AS visited_on, m.id AS museum_id, m.slug, m.name, m.name_en,
+            m.place, m.province_code, m.categories
+       FROM visit v JOIN pub_museum m ON m.id = v.museum_id
+      WHERE v.user_id = ${userId}::uuid
+      ORDER BY v.created_at DESC, v.id DESC
+      LIMIT ${STAMPS_MAX}`.execute(db);
+  return rows.map((r) => ({
+    visit_id: r.visit_id,
+    visited_on: r.visited_on,
+    museum: toVisitMuseum(r),
+    province_code: r.province_code,
+    categories: r.categories,
+  }));
+}
 
 /** The member's visit by id, or undefined (another member's visit is none). */
 export async function visitById(db: Db, userId: string, id: string): Promise<Visit | undefined> {

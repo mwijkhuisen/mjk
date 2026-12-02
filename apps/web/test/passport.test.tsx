@@ -1,7 +1,16 @@
-import { BulkResult, ImportConfirm, ImportPreview, type SavingsYear } from '@mjk/contracts';
+import {
+  BulkResult,
+  ImportConfirm,
+  ImportPreview,
+  MePatchRequest,
+  type MeProgress,
+  type MeUser,
+  MuseumListItem,
+} from '@mjk/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App.tsx';
+import { PassportSettings } from '../src/components/account/PassportSettings.tsx';
 import { ExportSection, exportErrorText } from '../src/components/passport/ExportSection.tsx';
 import {
   bodyTooBig,
@@ -12,13 +21,14 @@ import {
   importErrorText,
   Preview,
 } from '../src/components/passport/ImportFlow.tsx';
-import { Savings } from '../src/components/passport/Savings.tsx';
 import { ApiError, createQueryClient, sendJson } from '../src/lib/api.ts';
 import { formatMoney } from '../src/lib/format.ts';
 import { RouterProvider } from '../src/lib/router.tsx';
 import type { Locale } from '../src/lib/routes.ts';
 import { setLocale } from '../src/paraglide/runtime.js';
 import { saveInBatches } from '../src/routes/Onboarding.tsx';
+import { PassportView } from '../src/routes/Passport.tsx';
+import { WishlistView } from '../src/routes/Wishlist.tsx';
 
 // The screens of P2c (WP9). Server rendering never gets past the heading and "Loading" (the member
 // is not known before the browser asks, A§15.1) and the node environment has no DOM, so the
@@ -78,66 +88,6 @@ describe('formatMoney', () => {
     expect(formatMoney(1250, 'en')).toBe('€12.50');
     expect(formatMoney(-500, 'en')).toBe('-€5.00');
     expect(formatMoney(0, 'nl').replace(/\s/g, ' ')).toBe('€ 0,00');
-  });
-});
-
-describe('Savings', () => {
-  const year = (over: Partial<SavingsYear> = {}): SavingsYear => ({
-    year: 2026,
-    card_type: 'adult',
-    saved_cents: 12000,
-    counted: 7,
-    card_price_cents: 8000,
-    net_cents: 4000,
-    reason: null,
-    unpriced: [],
-    ...over,
-  });
-  const render = (savings: SavingsYear[], locale: Locale) => {
-    setLocale(locale, { reload: false });
-    return renderToStaticMarkup(
-      <RouterProvider initialPath="/paspoort">
-        <Savings savings={savings} locale={locale} />
-      </RouterProvider>,
-    );
-  };
-
-  it('shows saved, the card price and the net figure, and the adult-price estimate note', () => {
-    const html = render([year()], 'en');
-    expect(html).toContain('€120.00');
-    expect(html).toContain('€80.00');
-    expect(html).toContain('€40.00');
-    expect(html).toContain('adult price');
-    expect(html).not.toContain('style=');
-  });
-
-  it('says there is no card price instead of a net figure', () => {
-    const html = render([year({ card_price_cents: null, net_cents: null, reason: 'no_card_price' })], 'nl');
-    expect(html).toContain('Geen kaartprijs bekend');
-    expect(html).not.toContain('Prijs van de kaart');
-  });
-
-  it('names the unpriced museums, marks stale ones, and links only museums that are still public', () => {
-    const html = render(
-      [
-        year({
-          unpriced: [
-            { museum: museum(1), stale: true },
-            { museum: museum(2, { slug: null, name: 'Verborgen' }), stale: false },
-          ],
-        }),
-      ],
-      'nl',
-    );
-    expect(html).toContain('<a href="/musea/museum-1">Museum 1</a>');
-    expect(html).toMatch(/Museum 1<\/a><span class="muted"> \(prijs verouderd\)/);
-    expect(html).toContain('<span>Verborgen</span>');
-    expect(html).not.toContain('/museum/null');
-  });
-
-  it('lists the newest year first', () => {
-    const html = render([year({ year: 2025 }), year({ year: 2026 })], 'en');
-    expect(html.indexOf('<h3>2026</h3>')).toBeLessThan(html.indexOf('<h3>2025</h3>'));
   });
 });
 
@@ -306,5 +256,180 @@ describe('saveInBatches', () => {
     vi.stubGlobal('fetch', fetcher);
     expect(await saveInBatches([], send)).toEqual({ added: 0, skipped: 0, done: 0, error: null });
     expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+describe('the passport, the wishlist and the settings switch (P3h)', () => {
+  const view = (node: React.ReactNode, locale: Locale, path = '/paspoort') => {
+    setLocale(locale, { reload: false });
+    const out = renderToStaticMarkup(<RouterProvider initialPath={path}>{node}</RouterProvider>);
+    expect(out).not.toContain('style=');
+    return out;
+  };
+  const at = (out: string, needle: string) => {
+    const i = out.indexOf(needle);
+    expect(i, `${needle} is on the page`).toBeGreaterThan(-1);
+    return i;
+  };
+  const data = (over: Partial<MeProgress> = {}): MeProgress => ({
+    progress: {
+      list: {
+        published_on: '2026-11-05',
+        n: 512,
+        visited: 37,
+        provinces: [
+          { code: 'NL-NH', n: 80, visited: 9 },
+          { code: 'NL-FL', n: 8, visited: 0 },
+        ],
+      },
+      all_time: 44,
+      years: [{ year: 2026, museums: 12 }],
+    },
+    savings: [
+      {
+        year: 2026,
+        card_type: 'adult',
+        saved_cents: 18650,
+        counted: 12,
+        card_price_cents: 7500,
+        net_cents: 11150,
+        reason: null,
+        unpriced: [],
+      },
+    ],
+    stamps: [
+      {
+        visit_id: ID(1),
+        visited_on: '2026-11-14',
+        museum: museum(1),
+        province_code: 'NL-NH',
+        categories: ['art'],
+      },
+    ],
+    ...over,
+  });
+
+  it('lays the passport out in the design order and links the two ways on', () => {
+    const out = view(<PassportView data={data()} locale="nl" shared={false} onChanged={() => {}} />, 'nl');
+    const order = [
+      'progress-card__big',
+      'id="progress-provinces"',
+      'id="stamps-h"',
+      'id="badges-h"',
+      'id="passport-savings"',
+      'id="passport-visits"',
+      'href="/welkom">Bezoeken toevoegen of importeren</a>',
+    ].map((needle) => at(out, needle));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(out).toContain('href="#passport-visits"');
+    expect(out).toContain('href="/account#account-export">Mijn gegevens downloaden</a>');
+    expect(out).toContain('Delen op je profiel'); // the switch is off
+  });
+
+  it('shows the same order in English, with the saving shared', () => {
+    const out = view(
+      <PassportView data={data()} locale="en" shared={true} onChanged={() => {}} />,
+      'en',
+      '/en/passport',
+    );
+    expect(at(out, 'id="stamps-h"')).toBeLessThan(at(out, 'id="badges-h"'));
+    expect(at(out, 'id="badges-h"')).toBeLessThan(at(out, 'id="passport-savings"'));
+    expect(out).not.toContain('Share on your profile');
+    expect(out).toContain('href="/en/welcome">Add or import visits</a>');
+  });
+
+  it('shows the empty passport as the progress card and the way to the first stamp', () => {
+    const empty = data({
+      progress: { list: { published_on: '2026-11-05', n: 512, visited: 0, provinces: [] }, all_time: 0, years: [] },
+      savings: [],
+      stamps: [],
+    });
+    const out = view(<PassportView data={empty} locale="nl" shared={false} onChanged={() => {}} />, 'nl');
+    expect(out).toContain('progress-card__big');
+    expect(out).toContain('Nog geen stempels');
+    expect(out).toContain('Waar ben je al geweest?');
+    expect(out).toContain('<a href="/welkom" class="button">Musea aanvinken</a>');
+    expect(out).toContain('href="/welkom#import">Of importeer een lijst (CSV)</a>');
+    for (const gone of [
+      'id="stamps-h"',
+      'id="badges-h"',
+      'id="passport-savings"',
+      'id="passport-visits"',
+      'progress-provinces',
+    ])
+      expect(out).not.toContain(gone);
+  });
+
+  const card = (n: number, over: Record<string, unknown> = {}) =>
+    MuseumListItem.parse({
+      id: ID(n),
+      slug: `museum-${n}`,
+      name: `Museum ${n}`,
+      name_en: null,
+      place: 'Haarlem',
+      municipality_code: 'GM0392',
+      municipality_name: 'Haarlem',
+      province_code: 'NL-NH',
+      lat: 52.38,
+      lon: 4.63,
+      categories: ['art'],
+      museumkaart_status: 'participating',
+      registered: true,
+      closed_on: null,
+      temp_closed: false,
+      rating_count: 0,
+      rating_mean: null,
+      ...over,
+    });
+
+  it('lists the wishlist as catalogue cards with the count and "Meer tonen" while there is a next page', () => {
+    const items = [card(1), card(2)];
+    const out = view(
+      <WishlistView items={items} total={61} locale="nl" more={{ busy: false, failed: false, onMore: () => {} }} />,
+      'nl',
+      '/verlanglijst',
+    );
+    expect(out).toContain('61 op je verlanglijst');
+    expect(out).toContain('class="card-list"');
+    expect(out).toContain('<h2 class="museum-card__name"><a href="/musea/museum-1">Museum 1</a></h2>');
+    expect(out).toContain('>Meer tonen<');
+    const last = view(<WishlistView items={items} total={2} locale="nl" more={null} />, 'nl', '/verlanglijst');
+    expect(last).not.toContain('Meer tonen');
+  });
+
+  it('says the wishlist is empty and where to look', () => {
+    const out = view(<WishlistView items={[]} total={0} locale="nl" more={null} />, 'nl', '/verlanglijst');
+    expect(out).toContain('Je verlanglijst is leeg.');
+    expect(out).toContain('<a href="/musea" class="button">Musea bekijken</a>');
+    expect(out).not.toContain('card-list');
+    expect(view(<WishlistView items={[]} total={0} locale="en" more={null} />, 'en', '/en/wishlist')).toContain(
+      '<a href="/en/museums" class="button">Browse museums</a>',
+    );
+  });
+
+  it('renders the switch for the public saving with its hint, and the PATCH accepts it', () => {
+    const user: MeUser = {
+      handle: 'anna_b',
+      display_name: 'Anna',
+      email: 'anna@example.org',
+      role: 'user',
+      settings: {
+        visits_visibility: 'private',
+        wishlist_visibility: 'private',
+        hide_ratings_until_visited: false,
+        card_type: 'adult',
+        profile_indexable: false,
+        locale: 'nl',
+        savings_public: true,
+      },
+      terms_current: true,
+      has_password: false,
+      created_at: '2026-03-01T10:00:00.000Z',
+    };
+    const out = view(<PassportSettings user={user} locale="nl" onChanged={() => {}} />, 'nl', '/account');
+    expect(out).toMatch(/<input[^>]*name="savings_public"[^>]*checked=""/);
+    expect(out).toContain('Toon mijn netto besparing op mijn openbare profiel');
+    expect(out).toContain('nooit de entreeprijzen of de musea');
+    expect(MePatchRequest.safeParse({ settings: { savings_public: true } }).success).toBe(true);
   });
 });

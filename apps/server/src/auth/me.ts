@@ -7,9 +7,17 @@ import type { SessionUser } from './session.ts';
 // Stored settings may be partial or from an older shape: they are read leniently and completed
 // with the defaults, so a stored value never makes an answer fail its contract.
 
-export function settingsOf(stored: unknown): Settings {
+// `savings_public` (P3h) lives in the column `app_user.savings_public`, never in the jsonb: the caller passes the
+// column's value, and a stored key of that name is ignored (an older image parses the jsonb strictly, A§10).
+export function settingsOf(stored: unknown, savingsPublic = false): Settings {
   const parsed = SettingsPatch.safeParse(stored);
-  return Settings.parse({ ...DEFAULT_SETTINGS, ...(parsed.success ? parsed.data : {}) });
+  return Settings.parse({ ...DEFAULT_SETTINGS, ...(parsed.success ? parsed.data : {}), savings_public: savingsPublic });
+}
+
+/** The settings as the jsonb column keeps them: everything but `savings_public`. */
+export function storedSettings(s: Settings): Omit<Settings, 'savings_public'> {
+  const { savings_public: _column, ...stored } = s;
+  return stored;
 }
 
 export function toMeUser(u: SessionUser): MeUser {
@@ -18,7 +26,7 @@ export function toMeUser(u: SessionUser): MeUser {
     display_name: u.display_name,
     email: u.email,
     role: u.role,
-    settings: settingsOf(u.settings),
+    settings: settingsOf(u.settings, u.savings_public),
     terms_current: u.terms_version === TERMS_VERSION,
     has_password: u.has_password,
     created_at: u.created_at.toISOString(),
@@ -36,6 +44,7 @@ export async function loadUser(db: Db, id: string): Promise<SessionUser | undefi
       'display_name',
       'role',
       'settings',
+      'savings_public',
       'terms_version',
       'created_at',
       sql<boolean>`password_hash IS NOT NULL`.as('has_password'),
@@ -50,6 +59,7 @@ export async function loadUser(db: Db, id: string): Promise<SessionUser | undefi
     display_name: row.display_name,
     role: row.role as SessionUser['role'],
     settings: row.settings,
+    savings_public: row.savings_public,
     terms_version: row.terms_version,
     has_password: row.has_password,
     created_at: row.created_at as Date,

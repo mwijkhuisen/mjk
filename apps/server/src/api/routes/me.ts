@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 import { checkCode, consumeCode, issueCode } from '../../auth/codes.ts';
 import { BUCKETS, codeEmailLimits, enforce, hit, hitIp, ipKeys, peek, refund } from '../../auth/limiter.ts';
-import { settingsOf, toMeUser } from '../../auth/me.ts';
+import { settingsOf, storedSettings, toMeUser } from '../../auth/me.ts';
 import { endUserSessions, requireReauth, type SessionHost, type SessionMethod } from '../../auth/session.ts';
 import { enqueueMailNotice } from '../../mail/payloads.ts';
 import { assertPostingOpen, postingState } from '../../posting.ts';
@@ -45,7 +45,10 @@ export function mountMe(v1: ApiApp, deps: ApiDeps): void {
     const body = await readJson(c, MePatchRequest);
     const user = session.user;
     const displayName = body.display_name ?? user.display_name;
-    const settings = { ...settingsOf(user.settings), ...body.settings };
+    const settings = settingsOf(
+      { ...settingsOf(user.settings), ...body.settings },
+      body.settings?.savings_public ?? user.savings_public,
+    );
     const nameChanged = displayName !== user.display_name;
     // P3c: the name is public on every review and the profile, so a pause stops a change; settings stay open.
     if (nameChanged) await assertPostingOpen(db);
@@ -54,7 +57,12 @@ export function mountMe(v1: ApiApp, deps: ApiDeps): void {
     await db.transaction().execute(async (trx) => {
       await trx
         .updateTable('app_user')
-        .set({ display_name: displayName, settings: JSON.stringify(settings) })
+        .set({
+          display_name: displayName,
+          settings: JSON.stringify(storedSettings(settings)),
+          // Only when the body names it: an overlapping PATCH must not write back the value its session loaded.
+          ...(body.settings?.savings_public === undefined ? {} : { savings_public: body.settings.savings_public }),
+        })
         .where('id', '=', user.id)
         .execute();
       if (client !== undefined) {
@@ -67,7 +75,10 @@ export function mountMe(v1: ApiApp, deps: ApiDeps): void {
     return sendJson(
       c,
       Me,
-      { user: toMeUser({ ...user, display_name: displayName, settings }), posting: await postingState(db) },
+      {
+        user: toMeUser({ ...user, display_name: displayName, settings, savings_public: settings.savings_public }),
+        posting: await postingState(db),
+      },
       CACHE_PRIVATE,
     );
   });
