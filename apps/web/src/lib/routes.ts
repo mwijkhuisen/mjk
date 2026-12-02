@@ -168,7 +168,13 @@ export function routeOf(path: string): Resolved {
   if (more.length > 0) return route({ page: 'not_found', locale });
   if (second === undefined) {
     if (first === SEGMENT.museums[locale]) return route({ page: 'museums', locale, query: keep(search, KEPT.museums) });
-    if (first === SEGMENT.map[locale]) return route({ page: 'map', locale, query: keep(search, KEPT.map) });
+    if (first === SEGMENT.map[locale]) {
+      const museum = new URLSearchParams(search).get('museum');
+      const query = keep(search, KEPT.map);
+      return route(
+        museum !== null && isSlug(museum) ? { page: 'map', locale, query, museum } : { page: 'map', locale, query },
+      );
+    }
     if (first === SEGMENT.search[locale]) return route({ page: 'search', locale, query: keep(search, KEPT.search) });
     if (first === SEGMENT.report[locale]) return route({ page: 'report', locale, item: reportItemOf(search) });
     if (first === SEGMENT.appeal[locale]) return route({ page: 'appeal', locale });
@@ -210,7 +216,12 @@ export function pathOf(route: Route): string {
     case 'search':
       return withQuery(`${prefix}/${SEGMENT.search[locale]}`, route.query);
     case 'map':
-      return withQuery(`${prefix}/${SEGMENT.map[locale]}`, route.query);
+      return withQuery(
+        `${prefix}/${SEGMENT.map[locale]}`,
+        route.museum === undefined
+          ? route.query
+          : `${route.query === '' ? '' : `${route.query}&`}museum=${route.museum}`,
+      );
     case 'legal':
       return `${prefix}/${LEGAL[route.doc][locale]}`;
     case 'shell':
@@ -295,7 +306,9 @@ export type ListRoute = Extract<Route, { page: 'museums' | 'map' | 'province' | 
 function withEdit(route: ListRoute, edit: (query: URLSearchParams) => void): string {
   const query = new URLSearchParams(route.query);
   edit(query);
-  return pathOf({ ...route, query: keep(`?${query}`, KEPT[route.page]) });
+  const kept = keep(`?${query}`, KEPT[route.page]);
+  // `museum` is a one-shot entry (P3i): no list link carries it.
+  return pathOf(route.page === 'map' ? { page: 'map', locale: route.locale, query: kept } : { ...route, query: kept });
 }
 
 /** One removable chip per active filter of a list page; its `href` drops that filter and `cursor`. `q` of a search page is the page, not a chip. */

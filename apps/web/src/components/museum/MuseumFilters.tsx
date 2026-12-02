@@ -71,7 +71,10 @@ export function MuseumFilters({ route, provinces }: { route: ListRoute; province
   // "Filters · 2" with active filters; just "Filters" without (a 0 reads as a fault).
   const active = chipsOf(route).length;
   return (
-    <GetForm action={pathOf({ ...route, query: '' })} className="filters">
+    <GetForm
+      action={pathOf(route.page === 'map' ? { page: 'map', locale: route.locale, query: '' } : { ...route, query: '' })}
+      className="filters"
+    >
       {searchPage ? (
         <div className="filters__search cluster">
           <QueryField id="s-q" label={m.field_q()} value={field('q')} />

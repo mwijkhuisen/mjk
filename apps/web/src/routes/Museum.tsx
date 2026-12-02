@@ -153,11 +153,13 @@ export function Museum({ route }: { route: Extract<Route, { page: 'museum' }> })
             {museum.website === null ? <Unknown /> : <External href={museum.website} />}
           </Fact>
         </dl>
-        <p>
-          <Link href={pathOf({ page: 'map', locale, query: '' })}>
-            <IconMapPin /> {m.museum_on_map()}
-          </Link>
-        </p>
+        {museum.lat === null || museum.lon === null ? null : (
+          <p>
+            <Link href={pathOf({ page: 'map', locale, query: '', museum: museum.slug })}>
+              <IconMapPin /> {m.museum_on_map()}
+            </Link>
+          </p>
+        )}
       </section>
       <section className="stack" aria-labelledby="museum-score">
         <h2 id="museum-score">{m.score_h()}</h2>
