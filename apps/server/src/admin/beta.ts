@@ -182,8 +182,8 @@ export const betaReport: Command['run'] = async (ctx) => {
   }
   out('');
   out(
-    `**Gate 1, retention:** of ${s.cohort} members who signed up at least 56 days ago and logged a visit on the ` +
-      `site in their first 7 days, ${s.returned} (${pct(s.returned, s.cohort)}) ${s.returned === 1 ? 'was' : 'were'} ` +
+    `**Gate 1, retention:** of ${s.cohort} members who signed up at least 56 days ago and logged a visit one at ` +
+      `a time in their first 7 days, ${s.returned} (${pct(s.returned, s.cohort)}) ${s.returned === 1 ? 'was' : 'were'} ` +
       'active again in days 28–55.',
   );
   out('');

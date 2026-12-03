@@ -282,7 +282,7 @@ it('cuts the weeks at Monday 00:00 in Europe/Amsterdam', () => {
 
 it('answers gates 1 to 4 with the owner definitions', () => {
   expect(out).toContain(
-    '**Gate 1, retention:** of 6 members who signed up at least 56 days ago and logged a visit on the site in their first 7 days, 5 (83 %) were active again in days 28–55.',
+    '**Gate 1, retention:** of 6 members who signed up at least 56 days ago and logged a visit one at a time in their first 7 days, 5 (83 %) were active again in days 28–55.',
   );
   expect(out).toContain(
     '**Gate 2, content:** 10 members active in the 12 weeks: 0.5 reviews and 0.2 photos per active member. Museumkaart museums with a visible review: 1 of 3 (33 %), list of 2026-11-01.',
