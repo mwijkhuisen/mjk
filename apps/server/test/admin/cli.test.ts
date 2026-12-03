@@ -31,11 +31,13 @@ describe('runAdmin', () => {
       'user',
       'terms',
       'deletion',
+      'beta',
     ]);
-    for (const group of ['invite', 'user', 'terms', 'deletion']) {
+    for (const group of ['invite', 'user', 'terms', 'deletion', 'beta']) {
       const h = harness();
       expect(await runAdmin([group, 'nope'], {}, h.io)).toBe(64);
       expect(h.err[0]).toContain('invite create | user role');
+      expect(h.err[0]).toContain('deletion replay | beta report');
     }
   });
 

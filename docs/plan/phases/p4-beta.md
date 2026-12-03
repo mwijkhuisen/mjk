@@ -17,8 +17,8 @@ Status: draft for the owner's approval (2026-11-01). It holds the questions, des
 | # | Question | Recommendation |
 |---|---|---|
 | Q1 | How many invites, in what waves? | First the owner's own and test accounts, then a small first wave from the A11 channels, growing week by week while the moderation hours (gate question 3) stay low. A new wave only with backups, the sync and the queues green |
-| Q2 | How long does the beta run? (D16: no dates) | Until the gate questions can be answered: at least four weeks after the last wave's first visits (gate question 1 needs them), and at least one monthly restore drill |
-| Q3 | How are the numbers gathered? Agents have no production access | One read-only report on the box that prints aggregates only (members active per week, visits, reviews, photos, notices and queue items per week, median time to a decision, the share of Museumkaart museums with a review), added as the first beta fix (`admin beta-report`, with P3c's labels and reviews). The owner pastes its output into #24; R2 and Lettermint numbers come from their dashboards |
+| Q2 | How long does the beta run? (D16: no dates) | Until the gate questions can be answered: at least eight weeks after the last wave's sign-ups (gate question 1's window, Q3), and at least one monthly restore drill. Owner, 2026-12-03 (#24): accepted; eight weeks, not four, since the retention window is weeks 5–8 |
+| Q3 | How are the numbers gathered? Agents have no production access | One read-only report on the box that prints aggregates only (members active per week, visits, reviews, photos, notices and queue items per week, median time to a decision, the share of Museumkaart museums with a review), added as the first beta fix (`admin beta report`, #87, with P3c's labels and reviews). The owner pastes its output into #24; R2 and Lettermint numbers come from their dashboards. Owner, 2026-12-03: accepted, with these definitions. Members are accounts with the role `user`, not awaiting erasure. Active means a visit, a wishlist add, a review written or edited, or a photo in that week (sign-ins are not recorded). Visits are those logged one at a time; the sign-up's "already visited" ticks and imports are earlier visits, counted apart (they still count as activity). Gate question 1's cohort is the members signed up at least 56 days ago who logged a visit one at a time within 7 days of signing up; returned means any activity in days 28–55, the same window for everyone. The repository is public, so a weekly count of notices, appeals or photo decisions of 1 or 2 prints as `<3`, gate question 3's n of each kind follows the same rule, and its median prints only from n = 3 (owner, 2026-12-03, after the PR 88 reviews) |
 | Q4 | Where does feedback come in? | Through `/contact` only. The owner files issues that hold a contact or notice id, never a member's words, handle or address. No feedback form: that would be a new feature |
 | Q5 | Fix branches and labels | One PR per finding from `claude/p4-fix-<issue>-<slug>`, "Closes #<finding>" and "Part of #24" (never "Closes #24"), with the labels and reviews of the phase it touches, the strictest when it touches several |
 | Q6 | Who drafts the gate report? PHASES names no model for it | A Sonnet 5.5 `high` session from the owner's pasted aggregates. The owner answers the judgement questions and decides the gate and A12 |
@@ -49,12 +49,12 @@ P4 has no build packages. These jobs repeat until the gate; models per PHASES §
 | B | Beta fix: one PR per finding | Opus 5.5 · high (lead) | per finding | the touched phase's reviews pass; `ci` and `security` green; the owner's box check after deploy |
 | R | Reviews of a fix | the touched phase's review models, fresh sub-agents | after each fix PR opens | one PR comment each with a verdict |
 | F | Fix loop | Opus 5.5 · high | after the reviews | no open High or Critical |
-| W | Weekly box check | owner | weekly | backups, sync and health green; aggregates pasted into #24 |
+| W | Weekly box check | owner | weekly | backups, sync and health green; the output of `mjkc --profile tools run --rm admin beta report` pasted into #24 |
 | D | Restore drill | owner | monthly | row counts match; the result in #24 |
 | G | Gate report and write-backs | Sonnet 5.5 · high (Q6) | at the end | the five answers in #24; a docs PR for A§17.2, A§19 and A§20 |
 | C | GitHub chores | Haiku 5.5 · low | as needed | labels, sub-issues and PR text in order |
 
-**Order:** Q1–Q7 answered ► the `admin beta-report` fix (Q3) ► A11's first wave ► every week T and W, per finding B ► R ► F, every month D ► G ► the owner's go or no-go for P5a and A12 for P7.
+**Order:** Q1–Q7 answered ► the `admin beta report` fix (Q3, #87) ► A11's first wave ► every week T and W, per finding B ► R ► F, every month D ► G ► the owner's go or no-go for P5a and A12 for P7.
 
 ## 4. Acceptance criteria → evidence
 
@@ -62,7 +62,7 @@ P4 has no build packages. These jobs repeat until the gate; models per PHASES §
 |---|---|
 | [owner] invites went out through the A11 channels; feedback is triaged into issues | The owner's note in #24; the triage comments on the finding issues |
 | [box] every nightly backup during the beta succeeded, and a monthly restore drill passed with matching row counts | The `mjk-backup` healthchecks history; each drill's counts pasted into #24 |
-| [box] the weekly museum sync ran every week; each manual fix it needed is an issue | The week's `museum_sync_run` rows (status panel or `admin beta-report`) in #24; the linked issues |
+| [box] the weekly museum sync ran every week; each manual fix it needed is an issue | The week's `museum_sync_run` rows (status panel or `admin beta report`) in #24; the linked issues |
 | [box] resource use over the beta goes into A§17.2, and A3 is confirmed or revised | The weekly `docker stats` peaks; the gate docs PR (A§17.2) |
 | [box] R2 storage and operations and the Lettermint volume go into A§19; the free tiers hold or the cost is stated [U] | The dashboard figures in #24; the gate docs PR (A§19) |
 | [owner] the five gate questions are answered in the P4 issue | The gate-report comment on #24, approved by the owner |

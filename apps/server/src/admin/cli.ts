@@ -43,6 +43,7 @@ import {
 import { TILES_REFRESH_JOB, TILES_ROLLBACK_JOB } from '../tiles/job.ts';
 import { enqueueUnique } from '../worker/queue.ts';
 import { TILES_REFRESH_ATTEMPTS } from '../worker/schedule.ts';
+import { betaReport } from './beta.ts';
 import { deletionReplay } from './deletion.ts';
 import { museumImage } from './image.ts';
 import { inviteCreate } from './invite.ts';
@@ -362,13 +363,27 @@ const deletion: Group = {
   replay: { spec: { min: 0, max: 0, values: ['ids-file', 'timeout-s'], bools: ['wait'] }, run: deletionReplay },
 };
 
+// P4 (#24 Q3, #87): the gate questions' aggregates, read-only.
+const beta: Group = { report: { spec: { min: 0, max: 0 }, run: betaReport } };
+
 /** The groups that are built. */
-export const GROUPS: Record<string, Group> = { museum, list, match, change, tiles, invite, user, terms, deletion };
+export const GROUPS: Record<string, Group> = {
+  museum,
+  list,
+  match,
+  change,
+  tiles,
+  invite,
+  user,
+  terms,
+  deletion,
+  beta,
+};
 /** Groups of later phases: exit 2 (none is left after P2a). */
 export const NOT_BUILT: readonly string[] = [];
 
 const USAGE =
-  'usage: admin <museum flag|price|pin|slug|image|export|import | list publish|show | match list|resolve | change list|apply|reject | tiles refresh|rollback | invite create | user role|trust | terms announce | deletion replay> …';
+  'usage: admin <museum flag|price|pin|slug|image|export|import | list publish|show | match list|resolve | change list|apply|reject | tiles refresh|rollback | invite create | user role|trust | terms announce | deletion replay | beta report> …';
 
 // --- dispatch ------------------------------------------------------------------------------------
 
