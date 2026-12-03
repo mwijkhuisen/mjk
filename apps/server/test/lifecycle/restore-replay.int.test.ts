@@ -18,6 +18,7 @@ import { ACCOUNT_DELETE_JOB, accountDeleteJob, requestDeletion } from '../../src
 import { mediaPublishJob } from '../../src/media/publish.ts';
 import type { R2Client } from '../../src/media/r2.ts';
 import { makeTestKeys } from '../auth/test-keys.ts';
+import { dropWhenIdle } from '../db.ts';
 import { dropBucket, listKeys, minioBucket, minioUrl, pendingPhoto } from '../media/pending.ts';
 import { openPassportDb, type PassportDb } from '../passport/fixtures.ts';
 
@@ -296,7 +297,7 @@ if (minioUrl === '') {
       server.use(http.all(`${origin}/*`, () => passthrough()));
       await restoredAdmin?.end();
       await restoredWorker?.destroy();
-      await p?.admin.query(`DROP DATABASE IF EXISTS ${restoredName} WITH (FORCE)`).catch(() => undefined);
+      if (p !== undefined) await dropWhenIdle(p.admin, restoredName).catch(() => undefined);
       if (c !== undefined) await dropBucket(c);
       await p?.close();
       for (const d of dirs) await rm(d, { recursive: true, force: true });
