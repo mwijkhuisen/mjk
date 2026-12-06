@@ -20,11 +20,11 @@ ARG RESTIC_VERSION=0.19.1
 
 # ---------------------------------------------------------------------------------------------
 # The runtime base on its own, so the library stages can ask which libraries it already has.
-FROM gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa2 AS runtime
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:46bae1955087b0be4992274c775bbc94896c664fad4a45c0ab0cbbb6d4cf47ea AS runtime
 
 # ---------------------------------------------------------------------------------------------
 # Build stage: the toolchain, pnpm 12.5.1 from the sha512-checked script (no corepack).
-FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS toolchain
+FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS toolchain
 # apt stays here, and only here: scripts/install-pnpm.sh needs curl and the CA bundle to fetch pnpm,
 # which it checks against its pinned sha512 itself. Debian's packages are signed; this is a build stage,
 # and nothing from apt reaches an image (only node_modules and the build output leave it).
@@ -60,7 +60,7 @@ RUN pnpm --filter @mjk/web build
 # messages stay behind (the ssr bundle is one self-contained file).
 
 # The Node binary and the libraries it links that the runtime base lacks (libatomic).
-FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS node-rt
+FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS node-rt
 COPY --from=runtime / /rt/
 RUN set -eu; \
     mkdir -p /out/usr/local/bin /out/usr/lib/x86_64-linux-gnu; \
@@ -73,13 +73,13 @@ RUN set -eu; \
 
 # go-pmtiles for the worker's quarterly `tiles_refresh` job (A§15.3, P1d): the tarball is checked by BuildKit,
 # and only the binary leaves this stage.
-FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS pmtiles
+FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS pmtiles
 ADD --checksum=sha256:3ed7dbf4ec2e6dfe5e25b6f70d1ffc932729f93c86db353bf514dd71010a312f \
     https://github.com/protomaps/go-pmtiles/releases/download/v1.31.2/go-pmtiles_1.31.2_Linux_x86_64.tar.gz /tmp/go-pmtiles.tar.gz
 RUN mkdir /out && tar -xzf /tmp/go-pmtiles.tar.gz -C /out pmtiles
 
 # The revision gate: a build without a git sha fails here, and the sha is also kept in the image.
-FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS gate
+FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS gate
 ARG REVISION
 RUN test -n "${REVISION}" && printf '%s' "${REVISION}" | grep -Eq '^[0-9a-f]{7,64}$' \
  && printf '%s\n' "${REVISION}" > /REVISION
@@ -121,7 +121,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
 # ---------------------------------------------------------------------------------------------
 # The backup image's tools. pg_dump 18 comes from the pinned postgres image, with exactly the
 # libraries ldd lists for it that the runtime base does not already have.
-FROM postgres:18.6-trixie@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42 AS pg
+FROM postgres:19.0-trixie@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e AS pg
 COPY --from=runtime / /rt/
 RUN set -eu; \
     mkdir -p /out/usr/local/bin /out/usr/lib/x86_64-linux-gnu; \
