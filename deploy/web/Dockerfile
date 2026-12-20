@@ -13,7 +13,7 @@
 
 # ---------------------------------------------------------------------------------------------
 # The client assets: Paraglide, then Vite's client bundle (the same build as the server image's).
-FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS build
+FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS build
 # apt stays here, and only here: scripts/install-pnpm.sh needs curl and the CA bundle to fetch pnpm,
 # which it checks against its pinned sha512 itself. Debian's packages are signed; this is a build stage,
 # and nothing from apt reaches an image (only node_modules and the build output leave it).
@@ -38,7 +38,7 @@ RUN pnpm --filter @mjk/web build \
  && rm -rf apps/web/dist/client/.vite
 
 # The revision gate: a build without a git sha fails here.
-FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS gate
+FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS gate
 ARG REVISION
 RUN test -n "${REVISION}" && printf '%s' "${REVISION}" | grep -Eq '^[0-9a-f]{7,64}$' \
  && printf '%s\n' "${REVISION}" > /REVISION
